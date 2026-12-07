@@ -68,11 +68,10 @@ contiene "agente: users drafts create pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECO
 contiene "agente: --dry-run pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail users messages send --dry-run 2>/dev/null)"
 contiene "agente: leer correo pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail +triage 2>/dev/null)"
 contiene "sin agente (tu Terminal): +send pasa" "a1=gmail" "$(cd "$FORM" && "$B/gws" gmail +send --to a@b.c --subject s --body b 2>/dev/null)"
-# Sin variables, por la cadena de procesos: un «claude» de mentira lanza gws.
-printf '#!/usr/bin/env bash\n"$@"\nrc=$?\nexit "$rc"\n' >"$T/bin/claude"
-chmod 755 "$T/bin/claude"
+# Sin variables, por la cadena de procesos: una copia de bash llamada «claude» (/proc/<pid>/comm = claude) lanza gws.
+cp /bin/bash "$T/bin/claude"
 esperar "sin variables, por la cadena de procesos: bloqueado" "3:" \
-    "$(cd "$FORM" && GCUENTAS_PROC=/proc "$T/bin/claude" "$B/gws" gmail +send --to a@b.c 2>/dev/null; echo "$?:")"
+    "$(cd "$FORM" && GCUENTAS_PROC=/proc "$T/bin/claude" -c '"$@"; exit $?' _ "$B/gws" gmail +send --to a@b.c 2>/dev/null; echo "$?:")"
 
 echo "Cepo de .env:"
 printf 'FOO=1\n# GOOGLE_X=1 comentado\n' >"$FORM/.env"
