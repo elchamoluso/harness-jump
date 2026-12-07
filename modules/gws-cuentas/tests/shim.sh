@@ -69,7 +69,7 @@ contiene "agente: --dry-run pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/g
 contiene "agente: leer correo pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail +triage 2>/dev/null)"
 contiene "sin agente (tu Terminal): +send pasa" "a1=gmail" "$(cd "$FORM" && "$B/gws" gmail +send --to a@b.c --subject s --body b 2>/dev/null)"
 # Sin variables, por la cadena de procesos: un «claude» de mentira lanza gws.
-printf '#!/usr/bin/env bash\n"$@"\n' >"$T/bin/claude"
+printf '#!/usr/bin/env bash\n"$@"\nrc=$?\nexit "$rc"\n' >"$T/bin/claude"
 chmod 755 "$T/bin/claude"
 esperar "sin variables, por la cadena de procesos: bloqueado" "3:" \
     "$(cd "$FORM" && GCUENTAS_PROC=/proc "$T/bin/claude" "$B/gws" gmail +send --to a@b.c 2>/dev/null; echo "$?:")"
