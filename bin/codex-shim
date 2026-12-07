@@ -46,7 +46,7 @@ fi
 if [ "${1-}" = mcp ] && [ "${2-}" = login ] && [ -n "${3-}" ]; then
     extra+=(-c "mcp_servers.$3.enabled=true")
 fi
-# S1: limpia tokens de otros proveedores/servicios del entorno del host (respetando OPENAI_API_KEY).
+# S1 + M2: limpia tokens/claves/passwords de otros servicios del entorno del host (respetando OPENAI_API_KEY, CODEX_* y AGENTES_*).
 if [ "${AGENTES_NO_SCRUB:-0}" != "1" ]; then
     unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL \
         GOOGLE_API_KEY GOOGLE_GENERATIVE_AI_API_KEY GEMINI_API_KEY \
@@ -55,5 +55,12 @@ if [ "${AGENTES_NO_SCRUB:-0}" != "1" ]; then
         CLOUDFLARE_API_TOKEN SUPABASE_ACCESS_TOKEN VERCEL_TOKEN \
         FIGMA_ACCESS_TOKEN JIRA_API_TOKEN SLACK_TOKEN DISCORD_TOKEN \
         NOTION_TOKEN STRIPE_API_KEY DATABASE_URL
+    while IFS= read -r _var; do
+        case $_var in
+            OPENAI_API_KEY | CODEX_* | AGENTES_*) continue ;;
+            *_API_KEY | *_SECRET | *_SECRET_KEY | *_PRIVATE_KEY | *_ACCESS_TOKEN | *_API_TOKEN | *_TOKEN | *_PASSWORD | *_PASSWD)
+                unset "$_var" ;;
+        esac
+    done < <(compgen -e)
 fi
 exec "$real" "${extra[@]}" "$@"

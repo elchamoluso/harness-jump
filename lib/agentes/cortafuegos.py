@@ -66,8 +66,8 @@ import sys
 import time
 from typing import Any, Iterator, List, Optional, Tuple
 
-from . import ledger, shell
-from .reglas import REGLAS, cargar_reglas, ruta_rules_json
+from . import ledger, maquina, shell
+from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
 DECISION = {"forbidden": "deny", "prompt": "force_ask"}
@@ -77,11 +77,69 @@ POR_QUE_SECRETS = ("~/secrets no se lee nunca (reglas del Cerebro): la herramien
 REGISTRO = "~/.cache/agentes/cortafuegos.log"
 
 
+_GWS_FLAGS_CON_VALOR = frozenset({
+    "--params", "--json", "--upload", "--upload-content-type", "--output", "--format",
+    "--api-version", "--page-limit", "--page-delay", "--to", "--subject", "--body",
+    "--cc", "--bcc", "--message-id", "--thread-id", "--from", "--reply-to", "--q", "-q",
+})
+_CEREBRO_CACHE: Optional[Tuple[Tuple[Optional[str], Optional[str]], Optional[str]]] = None
+
+
+def _cerebro_dir() -> Optional[str]:
+    global _CEREBRO_CACHE
+    clave = (os.environ.get("AGENTES_MAQUINA_CONF"), os.environ.get("HOME"))
+    if _CEREBRO_CACHE is not None and _CEREBRO_CACHE[0] == clave:
+        return _CEREBRO_CACHE[1]
+    try:
+        cerebro = maquina.cargar().cerebro
+    except Exception:  # noqa: BLE001
+        cerebro = None
+    _CEREBRO_CACHE = (clave, cerebro)
+    return cerebro
+
+
+def _posicionales_gws(tokens: List[str]) -> List[str]:
+    out: List[str] = []
+    saltar = False
+    for i, t in enumerate(tokens):
+        if i == 0:
+            out.append(os.path.basename(t))
+            continue
+        if saltar:
+            saltar = False
+            continue
+        if t.startswith("-"):
+            if t in _GWS_FLAGS_CON_VALOR:
+                saltar = True
+            continue
+        out.append(t)
+    return out
+
+
+def _casa_en_orden(patron: List[Any], posicionales: List[str]) -> bool:
+    idx = 0
+    for p in patron:
+        while idx < len(posicionales) and not ((posicionales[idx] in p) if isinstance(p, list) else (posicionales[idx] == p)):
+            idx += 1
+        if idx >= len(posicionales):
+            return False
+        idx += 1
+    return True
+
+
 # --- Las reglas ------------------------------------------------------------------------------------------------
 def _casa(patron: List[Any], tokens: List[str]) -> bool:
     if len(tokens) < len(patron):
         return False
     return all((t in p) if isinstance(p, list) else (t == p) for p, t in zip(patron, tokens))
+
+
+def _casa_regla(patron: List[Any], tokens: List[str]) -> bool:
+    if _casa(patron, tokens):
+        return True
+    if patron and patron[0] == "gws" and tokens and os.path.basename(tokens[0]) == "gws":
+        return _casa_en_orden(patron, _posicionales_gws(tokens))
+    return False
 
 
 def _es_secrets(valor: str) -> bool:
@@ -442,14 +500,14 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
         return ("deny", POR_QUE_SECRETS)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
-    reglas_activas = cargar_reglas() if ruta_rules_json() else REGLAS
+    reglas_activas = cargar_reglas(_cerebro_dir())
     mejor: Optional[Tuple[str, str]] = None
     for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
         if any(_es_secrets(t) for t in tokens):
             return ("deny", POR_QUE_SECRETS)
         for patron, decision, por_que, _, _ in reglas_activas:
             d = DECISION.get(decision)
-            if d and _casa(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
+            if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
                 mejor = (d, por_que)
     if enc is not None:
         if mejor and mejor[0] == "force_ask":
@@ -467,9 +525,9 @@ def _apuntar(texto: str) -> None:
     try:
         ruta = os.path.expanduser(REGISTRO)
         os.makedirs(os.path.dirname(ruta), exist_ok=True)
-        with open(ruta, "a", encoding="utf-8") as fh:
+        with open(ruta, "a", encoding="utf-8", errors="backslashreplace") as fh:
             fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {texto}\n")
-    except OSError:
+    except Exception:  # noqa: BLE001
         pass
 
 
@@ -502,7 +560,7 @@ def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> s
         detail=r[1][:160],
         extra={"encargo": enc.get("trabajo") or ""} if enc else None,
     )
-    return json.dumps({"decision": r[0], "reason": r[1]}, ensure_ascii=False)
+    return json.dumps({"decision": r[0], "reason": r[1]}, ensure_ascii=True)
 
 
 def main(argv: List[str]) -> int:
@@ -514,5 +572,9 @@ def main(argv: List[str]) -> int:
             entrada = ""
     salida = principal(entrada)
     if salida:
-        sys.stdout.write(salida + "\n")
+        try:
+            sys.stdout.write(salida + "\n")
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((salida + "\n").encode("utf-8", "backslashreplace"))
+            sys.stdout.buffer.flush()
     return 0

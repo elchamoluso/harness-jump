@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import KIT, toml_simple
 from .maquina import Maquina
-from .reglas import cargar_reglas     # las mismas que el cortafuegos de agy
+from .reglas import cargar_reglas, cargar_reglas_seguro     # las mismas que el cortafuegos de agy
 from .runmark import atomic_write_text
 from .surface import get_surface
 from .util import bonita, leer_texto, listar
@@ -374,8 +374,13 @@ def _comprueba_reglas(ruta: str, reglas: Optional[List[Any]] = None) -> Optional
     return None if decision == "forbidden" else f"«{' '.join(muestra)}» sale «{decision}», no «forbidden»"
 
 
-def planear_reglas(validar: bool = True, cerebro: Optional[str] = None) -> Optional[Cambio]:
-    reglas = cargar_reglas(cerebro)
+def planear_reglas(validar: bool = True, cerebro: Optional[str] = None,
+                   maquina: Optional[Maquina] = None) -> Optional[Cambio]:
+    if maquina is not None and (maquina.fallo_drive() or (maquina.drive and not maquina.drive_montada())):
+        return None
+    reglas = cargar_reglas_seguro(cerebro)
+    if reglas is None:
+        return None
     ruta = os.path.join(home_codex(), "rules", ARCHIVO_REGLAS)
     texto = texto_reglas(reglas)
     if leer_texto(ruta) == texto:
@@ -497,7 +502,7 @@ def planear(maquina: Maquina) -> List[Cambio]:
     mapa = Mapa(maquina)
     return [c for c in (planear_shim(), planear_config(maquina, mapa), planear_tsv(maquina),
                         planear_mcp_ilegible(maquina), planear_hooks(),
-                        planear_reglas(cerebro=maquina.cerebro), planear_skills()) if c]
+                        planear_reglas(cerebro=maquina.cerebro, maquina=maquina), planear_skills()) if c]
 
 
 def estado(maquina: Maquina) -> Dict[str, bool]:
@@ -505,4 +510,5 @@ def estado(maquina: Maquina) -> Dict[str, bool]:
     mapa = Mapa(maquina)
     return {"shim": planear_shim() is None, "config": planear_config(maquina, mapa) is None,
             "mcp": planear_tsv(maquina) is None, "hook": planear_hooks() is None,
-            "reglas": planear_reglas(validar=False, cerebro=maquina.cerebro) is None, "skills": planear_skills() is None}
+            "reglas": planear_reglas(validar=False, cerebro=maquina.cerebro, maquina=maquina) is None,
+            "skills": planear_skills() is None}

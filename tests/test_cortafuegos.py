@@ -848,3 +848,38 @@ class ReglasConLaShellNueva(Entorno):
                       "time --out /dev/null git push", "nice --adj 5 git push"):
             r = self.orden(linea)
             self.assertEqual(r and r[0], "force_ask", linea)
+
+    def test_k1_gws_flags_entre_subcomandos_bloqueado(self):
+        for linea in (
+            "gws gmail users --format json messages send --json '{}'",
+            "gws --format json gmail users drafts send --params '{}'",
+            "gws --format json auth login",
+        ):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+        self.assertIsNone(self.orden("gws gmail users --format json drafts create --json '{}'"))
+
+    def test_k2_sustituto_unicode_suelto_emite_deny_valido(self):
+        payload = '{"toolCall":{"name":"run_command","args":{"CommandLine":"cat ~/secrets/\\udc80x"}}}'
+        out = cortafuegos.principal(payload)
+        obj = json.loads(out)
+        self.assertEqual(obj["decision"], "deny")
+        # ensure_ascii=True guarantees valid UTF-8 output on stdout without UnicodeEncodeError
+        out.encode("ascii")
+
+    def test_k3_cortafuegos_lee_rules_json_de_cerebro_sin_env(self):
+        os.environ.pop("AGENTES_RULES_JSON", None)
+        cortafuegos._CEREBRO_CACHE = None
+        ruta_rules = self.u("Cerebro", "rules.json")
+        os.makedirs(os.path.dirname(ruta_rules), exist_ok=True)
+        with open(ruta_rules, "w", encoding="utf-8") as fh:
+            json.dump(
+                {
+                    "version": 1,
+                    "extend": True,
+                    "rules": [{"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado en Cerebro"}],
+                },
+                fh,
+            )
+        r = self.orden("canal-cli send hola")
+        self.assertEqual(r and r[0], "deny")

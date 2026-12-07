@@ -204,6 +204,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if orden == "eval":
         h_dir = os.path.abspath(os.path.expanduser(a.harness or os.getcwd()))
+        err_h = _validar_harness_seguro(h_dir)
+        if err_h:
+            print(f"agentes eval: {err_h}", file=sys.stderr)
+            return 2
         suite_arg = a.suite
         if not suite_arg:
             for cand in (
@@ -240,6 +244,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1 if (inf.fallidas or inf.errores_tecnicos) else 0
     if orden == "reflexionar":
         h_dir = os.path.abspath(os.path.expanduser(a.harness or os.getcwd()))
+        err_h = _validar_harness_seguro(h_dir)
+        if err_h:
+            print(f"agentes reflexionar: {err_h}", file=sys.stderr)
+            return 2
         if not os.path.isdir(h_dir):
             print(f"agentes reflexionar: «{h_dir}» no es una carpeta", file=sys.stderr)
             return 2
@@ -327,6 +335,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         print(contexto.texto(ctx))
     return 0
+
+
+def _validar_harness_seguro(h_dir: str) -> Optional[str]:
+    r = real(h_dir)
+    if r in (real("/"), real(os.path.expanduser("~"))):
+        return f"por seguridad (secrets/credenciales), pasa --harness con una carpeta de proyecto (no {bonita(r)})"
+    return None
 
 
 def _maquina(maquina, escribir: bool) -> int:

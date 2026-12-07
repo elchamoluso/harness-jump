@@ -91,16 +91,43 @@ def ruta_rules_json(cerebro: Optional[str] = None) -> Optional[str]:
     return None
 
 
-def cargar_reglas(cerebro: Optional[str] = None) -> List[Regla]:
-    """Carga las reglas desde `AGENTES_RULES_JSON` o `<cerebro>/rules.json`, con fallback a `REGLAS_DEFECTO`."""
-    ruta = ruta_rules_json(cerebro)
-    if not ruta or not os.path.isfile(ruta):
+def cargar_reglas_seguro(cerebro: Optional[str] = None) -> Optional[List[Regla]]:
+    """Como `cargar_reglas`, pero devuelve `None` si Drive/Cerebro o rules.json existe pero no se deja leer."""
+    env_path = os.environ.get("AGENTES_RULES_JSON")
+    if env_path:
+        ruta = os.path.expanduser(env_path)
+        try:
+            os.stat(ruta)
+        except FileNotFoundError:
+            return list(REGLAS_DEFECTO)
+        except OSError:
+            return None
+        return _leer_reglas_archivo(ruta)
+
+    if not cerebro:
         return list(REGLAS_DEFECTO)
+    try:
+        os.stat(cerebro)
+    except FileNotFoundError:
+        return list(REGLAS_DEFECTO)
+    except OSError:
+        return None
+    ruta = os.path.join(cerebro, "rules.json")
+    try:
+        os.stat(ruta)
+    except FileNotFoundError:
+        return list(REGLAS_DEFECTO)
+    except OSError:
+        return None
+    return _leer_reglas_archivo(ruta)
+
+
+def _leer_reglas_archivo(ruta: str) -> Optional[List[Regla]]:
     try:
         with open(ruta, encoding="utf-8") as fh:
             data = json.load(fh)
     except (OSError, ValueError):
-        return list(REGLAS_DEFECTO)
+        return None
     if not isinstance(data, dict):
         return list(REGLAS_DEFECTO)
     parsed = [r for item in (data.get("rules") or []) if (r := _parse_rule(item)) is not None]
@@ -109,3 +136,9 @@ def cargar_reglas(cerebro: Optional[str] = None) -> List[Regla]:
     if data.get("extend"):
         return list(REGLAS_DEFECTO) + parsed
     return parsed
+
+
+def cargar_reglas(cerebro: Optional[str] = None) -> List[Regla]:
+    """Carga las reglas desde `AGENTES_RULES_JSON` o `<cerebro>/rules.json`, con fallback a `REGLAS_DEFECTO`."""
+    cargadas = cargar_reglas_seguro(cerebro)
+    return list(REGLAS_DEFECTO) if cargadas is None else cargadas

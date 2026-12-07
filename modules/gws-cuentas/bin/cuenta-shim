@@ -33,6 +33,8 @@ bloquear() {
 # separado («--account x», «-u x»), para que «gcloud --account x auth login» o
 # «clasp -u x login» no escondan el subcomando.
 case $herramienta in
+    gws)
+        con_valor=" --params --json --upload --upload-content-type --output --format --api-version --page-limit --page-delay --to --subject --body --cc --bcc --message-id --thread-id --from --reply-to --q -q " ;;
     gcloud | gsutil | bq)
         con_valor=" --project --account --configuration --verbosity --billing-project --impersonate-service-account --format --flags-file --trace-token --access-token-file " ;;
     clasp) con_valor=" -u --user -A --auth -P --project -I --ignore " ;;
@@ -65,21 +67,35 @@ tiene() {
     return 1
 }
 
+# tiene_en_orden <p1> <p2>… → ¿aparecen esas palabras en ese orden entre los posicionales (incluso con flags/palabras en medio)?
+tiene_en_orden() {
+    local idx=0 total=${#posicionales[@]} p
+    for p in "$@"; do
+        while [ "$idx" -lt "$total" ] && [ "${posicionales[idx]}" != "$p" ]; do
+            idx=$((idx + 1))
+        done
+        [ "$idx" -lt "$total" ] || return 1
+        idx=$((idx + 1))
+    done
+    return 0
+}
+
 case $herramienta in
     gws)
-        if tiene auth login || tiene auth logout || tiene auth setup; then
+        if tiene_en_orden auth login || tiene_en_orden auth logout || tiene_en_orden auth setup; then
             bloquear "usa «gcuenta login $id gws» (comprueba la cuenta antes de guardar las credenciales)"
         fi
-        if tiene auth export; then
+        if tiene_en_orden auth export; then
             for arg in "$@"; do
                 [ "$arg" = "--unmasked" ] && bloquear "imprimiría el refresh token de $id en claro"
             done
         fi
-        # Los agentes no envían correo (regla del Cerebro): solo dejan borradores. Desde tu Terminal sí pasa.
+        # Los agentes no envían correo (regla del Cerebro): solo dejan borradores.
+        # C1 (fail-closed): si /proc no es verificable o no hay TTY humana (ni GCUENTAS_HUMANO=1), se bloquea.
         envia=""
-        if tiene gmail +send || tiene gmail +reply || tiene gmail +reply-all || tiene gmail +forward; then
+        if tiene_en_orden gmail +send || tiene_en_orden gmail +reply || tiene_en_orden gmail +reply-all || tiene_en_orden gmail +forward; then
             envia=atajo
-        elif tiene gmail users messages send || tiene gmail users drafts send; then
+        elif tiene_en_orden gmail users messages send || tiene_en_orden gmail users drafts send; then
             envia=api
         fi
         for arg in "$@"; do
@@ -88,10 +104,18 @@ case $herramienta in
                 --draft) [ "$envia" = atajo ] && envia="" ;;
             esac
         done
-        if [ -n "$envia" ] && agente=$(cuentas_agente); then
-            [ "$envia" = atajo ] &&
-                bloquear "los agentes no envían correo ($agente): añade --draft y queda en borrador; lo envía el usuario a mano"
-            bloquear "los agentes no envían correo ($agente): deja un borrador (gws gmail +send … --draft o gws gmail users drafts create); lo envía el usuario a mano"
+        if [ -n "$envia" ]; then
+            agente=$(cuentas_agente)
+            rc_ag=$?
+            if [ $rc_ag -eq 0 ]; then
+                [ "$envia" = atajo ] &&
+                    bloquear "los agentes no envían correo ($agente): añade --draft y queda en borrador; lo envía el usuario a mano"
+                bloquear "los agentes no envían correo ($agente): deja un borrador (gws gmail +send … --draft o gws gmail users drafts create); lo envía el usuario a mano"
+            elif [ $rc_ag -eq 2 ] && [ "${GCUENTAS_HUMANO:-}" != "1" ]; then
+                bloquear "no se pudo verificar el origen en /proc; añade --draft o confirma ejecución humana con GCUENTAS_HUMANO=1"
+            elif [ "${GCUENTAS_HUMANO:-}" != "1" ] && [ ! -t 0 ]; then
+                bloquear "envío directo sin terminal interactiva ni GCUENTAS_HUMANO=1; añade --draft o confirma con GCUENTAS_HUMANO=1"
+            fi
         fi
         # gws carga el primer .env que encuentra subiendo desde la carpeta (dotenvy). Si ese
         # .env define variables GOOGLE_* o de proxy, podría cambiar de cuenta o de cliente.

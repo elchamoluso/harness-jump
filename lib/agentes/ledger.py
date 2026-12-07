@@ -84,10 +84,10 @@ def registrar(
         evento["extra"] = dict(extra)
 
     destino = ruta_ledger(ruta)
-    linea = json.dumps(evento, ensure_ascii=False, separators=(",", ":")) + "\n"
+    linea = json.dumps(evento, ensure_ascii=True, separators=(",", ":")) + "\n"
     try:
         os.makedirs(os.path.dirname(destino), exist_ok=True)
-        with open(destino, "a", encoding="utf-8") as fh:
+        with open(destino, "a", encoding="utf-8", errors="backslashreplace") as fh:
             if fcntl is not None:
                 try:
                     fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
@@ -103,7 +103,7 @@ def registrar(
                     except OSError:
                         pass
         return evento
-    except OSError:
+    except Exception:  # noqa: BLE001
         if not silencioso:
             raise
         return None

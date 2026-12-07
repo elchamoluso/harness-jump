@@ -19,12 +19,19 @@ class EnvGuard(unittest.TestCase):
             "ANTHROPIC_API_KEY": "sk-ant-2",
             "CUSTOM_SERVICE_API_KEY": "secret-3",
             "MY_PRIVATE_KEY": "pem-4",
+            "SERVICE_TOKEN": "tok-5",
+            "BILLING_API_TOKEN": "tok-6",
+            "DB_PASSWORD": "pw-7",
+            "ADMIN_PASSWD": "pw-8",
             "NORMAL_VAR": "ok",
         }
         cleaned = envguard.scrub_env(base)
         self.assertEqual(cleaned["PATH"], "/usr/bin:/bin")
         self.assertEqual(cleaned["NORMAL_VAR"], "ok")
-        for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CUSTOM_SERVICE_API_KEY", "MY_PRIVATE_KEY"):
+        for key in (
+            "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CUSTOM_SERVICE_API_KEY", "MY_PRIVATE_KEY",
+            "SERVICE_TOKEN", "BILLING_API_TOKEN", "DB_PASSWORD", "ADMIN_PASSWD",
+        ):
             self.assertNotIn(key, cleaned)
         # Input mapping must not be mutated
         self.assertIn("OPENAI_API_KEY", base)

@@ -136,3 +136,14 @@ class ReflexionarTest(unittest.TestCase):
         data = json.loads(r.stdout)
         self.assertEqual(data["modo"], "parallel")
         self.assertEqual(data["aplicadas"], [])
+
+    def test_k5_cli_rejects_home_and_root_as_harness(self):
+        for orden in ("eval", "reflexionar"):
+            r = subprocess.run(
+                [sys.executable, "-I", f"{apoyo.KIT}/bin/agentes", orden, "--harness", os.path.expanduser("~")],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("secrets", r.stderr)

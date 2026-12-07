@@ -19,13 +19,31 @@ MARK = ".adapt_complete"
 VERSION = 1
 
 
+_IGNORED_DIRS = frozenset({
+    "__pycache__", ".git", ".venv", "venv", "node_modules",
+    "secrets", ".ssh", ".gnupg", ".aws", ".config", ".cache", ".local",
+})
+
+
 def _ignored(p: Path) -> bool:
     return (
-        "__pycache__" in p.parts
+        any(part in _IGNORED_DIRS for part in p.parts)
         or p.suffix in (".pyc", ".pyo")
         or p.name == ".DS_Store"
         or p.name.endswith(".tmp")
     )
+
+
+def _walk_sorted_files(base: Path):
+    """Yield sorted files under `base`, pruning sensitive or noisy directories before descending."""
+    for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in _IGNORED_DIRS)
+        for fn in sorted(filenames):
+            p = Path(dirpath) / fn
+            if p.name == MARK or _ignored(p):
+                continue
+            if p.is_file():
+                yield p
 
 
 def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> None:
@@ -58,9 +76,7 @@ def tree_fingerprint(root: Optional[str]) -> str:
     if not base.is_dir():
         return "absent"
     h = hashlib.sha256()
-    for p in sorted(base.rglob("*")):
-        if not p.is_file() or p.name == MARK or _ignored(p):
-            continue
+    for p in _walk_sorted_files(base):
         h.update(str(p.relative_to(base)).encode("utf-8"))
         h.update(b"\0")
         try:
@@ -79,9 +95,7 @@ def inputs_fingerprint(prompt_text: str, files_dir: Optional[str] = None) -> str
     h.update(b"\0")
     root = Path(os.path.expanduser(str(files_dir))) if files_dir is not None else None
     if root is not None and root.is_dir():
-        for p in sorted(root.rglob("*")):
-            if not p.is_file() or _ignored(p):
-                continue
+        for p in _walk_sorted_files(root):
             h.update(str(p.relative_to(root)).encode("utf-8"))
             h.update(b"\0")
             try:

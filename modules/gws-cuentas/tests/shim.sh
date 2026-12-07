@@ -67,7 +67,15 @@ contiene "agente: +send --draft pasa" "a1=gmail" \
 contiene "agente: users drafts create pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail users drafts create --json {} 2>/dev/null)"
 contiene "agente: --dry-run pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail users messages send --dry-run 2>/dev/null)"
 contiene "agente: leer correo pasa" "a1=gmail" "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail +triage 2>/dev/null)"
-contiene "sin agente (tu Terminal): +send pasa" "a1=gmail" "$(cd "$FORM" && "$B/gws" gmail +send --to a@b.c --subject s --body b 2>/dev/null)"
+contiene "sin agente (tu Terminal): +send pasa" "a1=gmail" "$(cd "$FORM" && GCUENTAS_HUMANO=1 "$B/gws" gmail +send --to a@b.c --subject s --body b 2>/dev/null)"
+esperar "C1 fail-closed sin TTY ni GCUENTAS_HUMANO: bloqueado" "3:" \
+    "$(cd "$FORM" && "$B/gws" gmail +send --to a@b.c --subject s --body b </dev/null 2>/dev/null; echo "$?:")"
+esperar "C1 fail-closed con /proc inaccesible: bloqueado" "3:" \
+    "$(cd "$FORM" && GCUENTAS_PROC=/tmp/no-existe-proc-$$ "$B/gws" gmail +send --to a@b.c </dev/null 2>/dev/null; echo "$?:")"
+esperar "K1 opcion con valor entre subcomandos (messages send): bloqueado" "3:" \
+    "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail users --format json messages send --json '{}' 2>/dev/null; echo "$?:")"
+esperar "K1 opcion con valor antes de +send: bloqueado" "3:" \
+    "$(cd "$FORM" && CLAUDECODE=1 "$B/gws" gmail --format json +send --to a@b.c 2>/dev/null; echo "$?:")"
 # Sin variables, por la cadena de procesos: una copia de bash llamada «claude» (/proc/<pid>/comm = claude) lanza gws.
 cp /bin/bash "$T/bin/claude"
 esperar "sin variables, por la cadena de procesos: bloqueado" "3:" \
@@ -128,7 +136,7 @@ done
 esperar "clasp -u x login bloqueado" "3:" "$(cd "$HOME/dev/formacion" && "$B/clasp" -u x login 2>/dev/null; echo "$?:")"
 esperar "clasp -A f logout bloqueado" "3:" "$(cd "$HOME/dev/formacion" && "$B/clasp" -A f logout 2>/dev/null; echo "$?:")"
 contiene "texto libre con «auth login» no bloquea gws" "a1=gmail" \
-    "$(cd "$FORM" && "$B/gws" gmail +send --subject "auth login" --body x 2>/dev/null)"
+    "$(cd "$FORM" && GCUENTAS_HUMANO=1 "$B/gws" gmail +send --subject "auth login" --body x 2>/dev/null)"
 contiene "--format value(auth login) no bloquea gcloud" "cuenta=asociacion" \
     "$(cd "$ASOC" && "$B/gcloud" projects list --format "auth login" 2>/dev/null)"
 printf 'FOO=1\n' >"$FORM/01-sub/.env"

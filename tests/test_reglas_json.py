@@ -69,3 +69,11 @@ class ReglasJson(Entorno):
         txt = codex.texto_reglas(cargadas)
         self.assertIn('pattern = ["custom-tool", "send"]', txt)
         self.assertNotIn('pattern = ["git", "push"]', txt)
+
+    def test_k12_drive_caida_o_ilegible_no_degrada_reglas_codex(self):
+        from unittest import mock
+        from agentes import maquina
+        m = maquina.cargar()
+        with mock.patch("os.stat", side_effect=OSError(107, "Transport endpoint is not connected")):
+            self.assertIsNone(reglas.cargar_reglas_seguro(m.cerebro))
+            self.assertIsNone(codex.planear_reglas(validar=False, cerebro=m.cerebro, maquina=m))

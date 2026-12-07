@@ -194,6 +194,8 @@ class Shim(EntornoCodex):
                 "GEMINI_API_KEY": "gm-drop",
                 "CLOUDFLARE_API_TOKEN": "cf-drop",
                 "GITHUB_TOKEN": "gh-drop",
+                "CUSTOM_SERVICE_TOKEN": "tok-drop",
+                "DB_PASSWORD": "pw-drop",
             }
         )
         r = subprocess.run([shim, "--version"], env=env, capture_output=True, text=True, timeout=15)
@@ -202,6 +204,8 @@ class Shim(EntornoCodex):
         self.assertEqual(out.get("OPENAI_API_KEY"), "sk-openai-keep")
         for k in set(envguard.SCRUB_ENV) - set(envguard.channel_keys("codex")):
             self.assertNotIn(k, out)
+        self.assertNotIn("CUSTOM_SERVICE_TOKEN", out)
+        self.assertNotIn("DB_PASSWORD", out)
 
         env["AGENTES_NO_SCRUB"] = "1"
         r2 = subprocess.run([shim, "--version"], env=env, capture_output=True, text=True, timeout=15)

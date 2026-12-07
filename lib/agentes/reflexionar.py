@@ -23,7 +23,14 @@ from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from . import evaluar, ledger, runmark, surface, validar
 from .util import leer_texto, listar, real
 
-_IGNORE_COPY = shutil.ignore_patterns("__pycache__", ".git", ".venv", "venv", "node_modules", "*.pyc")
+_SALTAR_SENSIBLES = frozenset({
+    "__pycache__", ".git", ".venv", "venv", "node_modules",
+    "secrets", ".ssh", ".gnupg", ".aws", ".config", ".cache", ".local",
+})
+_IGNORE_COPY = shutil.ignore_patterns(
+    "__pycache__", ".git", ".venv", "venv", "node_modules",
+    "secrets", ".ssh", ".gnupg", ".aws", ".config", ".cache", ".local", "*.pyc",
+)
 
 
 @dataclass
@@ -302,7 +309,7 @@ def aplicar_parche_en_dir(base_dir: str, propuesta: Propuesta) -> str:
 def _snapshot_tree(root: str) -> Dict[str, str]:
     snap: Dict[str, str] = {}
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".git", ".venv", "venv"))
+        dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_SENSIBLES)
         for fn in sorted(filenames):
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, root).replace("\\", "/")

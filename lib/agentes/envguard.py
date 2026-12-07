@@ -46,6 +46,10 @@ _SENSITIVE_SUFFIXES = (
     "_SECRET_KEY",
     "_PRIVATE_KEY",
     "_ACCESS_TOKEN",
+    "_API_TOKEN",
+    "_TOKEN",
+    "_PASSWORD",
+    "_PASSWD",
 )
 
 CHANNEL_KEYS: Dict[str, Tuple[str, ...]] = {

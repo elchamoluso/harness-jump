@@ -32,9 +32,14 @@ class Runmark(unittest.TestCase):
         tree_dir = os.path.join(self.tmp, "tree")
         runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# Root\n")
         runmark.atomic_write_text(os.path.join(tree_dir, "__pycache__", "x.pyc"), "ignored")
+        runmark.atomic_write_text(os.path.join(tree_dir, "secrets", "token.txt"), "secret-ignored")
+        runmark.atomic_write_text(os.path.join(tree_dir, ".ssh", "id_rsa"), "secret-ignored")
         runmark.atomic_write_text(os.path.join(tree_dir, ".DS_Store"), "ignored")
         fp1 = runmark.tree_fingerprint(tree_dir)
         self.assertEqual(len(fp1), 16)
+        self.assertEqual(fp1, runmark.tree_fingerprint(tree_dir))
+        # Modifying files inside secrets/ or .ssh/ must not affect tree_fingerprint
+        runmark.atomic_write_text(os.path.join(tree_dir, "secrets", "token.txt"), "changed-secret")
         self.assertEqual(fp1, runmark.tree_fingerprint(tree_dir))
 
         runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# Root v2\n")
