@@ -47,11 +47,44 @@ def _walk_sorted_files(base: Path):
                 yield p
 
 
+def _en_drive(target: str) -> bool:
+    """¿`target` (ya resuelto) está en la Drive? Según maquina.conf y, si no se puede cargar, los montajes conocidos."""
+    from . import maquina  # aquí y no arriba: maquina no debe depender de runmark al importarse
+
+    try:
+        return maquina.cargar().en_drive(target)
+    except Exception:  # noqa: BLE001 — sin maquina.conf legible, al menos los montajes conocidos
+        for r in maquina.RAICES_DRIVE:
+            base = os.path.realpath(os.path.expanduser(r)).rstrip(os.sep)
+            if target == base or target.startswith(base + os.sep):
+                return True
+        return False
+
+
+def _escribir_en_su_sitio(target: str, content: str, mode: Optional[int]) -> None:
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(content)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if mode is not None:
+        try:
+            os.chmod(target, mode)
+        except OSError:
+            pass  # la Drive no guarda permisos
+
+
 def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> None:
-    """Write UTF-8 text atomically via a sibling temp file, fsync, preserving mode/symlinks, and os.replace."""
+    """Write UTF-8 text atomically via a sibling temp file, fsync, preserving mode/symlinks, and os.replace.
+
+    In the Drive no temp file is created (Cerebro rule: no temporaries in the Drive; DriveFS would upload them):
+    the file is written in place, as the kit did before atomic writes.
+    """
     target = os.path.realpath(os.path.expanduser(path))
     parent = os.path.dirname(target)
     os.makedirs(parent, exist_ok=True)
+    if _en_drive(target):
+        _escribir_en_su_sitio(target, content, mode)
+        return
     if mode is None:
         try:
             mode = stat.S_IMODE(os.stat(target).st_mode)

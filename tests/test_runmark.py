@@ -4,8 +4,9 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
-import apoyo  # noqa: F401
+import apoyo
 from agentes import runmark
 
 
@@ -78,3 +79,28 @@ class Runmark(unittest.TestCase):
 
         inp2 = runmark.inputs_fingerprint("changed prompt", src_dir)
         self.assertFalse(runmark.is_complete(run_dir, match_harness=False, inputs=inp2))
+
+
+class RunmarkDrive(apoyo.Entorno):
+    """M3: en la Drive no se crean temporales; fuera de ella, la escritura sigue siendo atómica."""
+
+    def test_en_la_drive_escribe_en_su_sitio_sin_temporales(self):
+        destino = self.u("Cerebro", "memoria", "MEMORY.md")
+        enlace = os.path.join(self.home, "MEMORY.md")      # de local a la Drive, como en la Mac
+        with mock.patch.object(runmark.tempfile, "mkstemp", wraps=tempfile.mkstemp) as m:
+            runmark.atomic_write_text(destino, "# Memoria\n")
+            os.symlink(destino, enlace)
+            runmark.atomic_write_text(enlace, "# Memoria\nlinea\n")
+        self.assertEqual(m.call_count, 0)
+        self.assertTrue(os.path.islink(enlace))
+        with open(destino, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "# Memoria\nlinea\n")
+        self.assertEqual([f for f in os.listdir(os.path.dirname(destino)) if f.endswith(".tmp")], [])
+
+    def test_fuera_de_la_drive_sigue_siendo_atomica(self):
+        destino = os.path.join(self.home, "fuera.txt")
+        with mock.patch.object(runmark.tempfile, "mkstemp", wraps=tempfile.mkstemp) as m:
+            runmark.atomic_write_text(destino, "x\n")
+        self.assertEqual(m.call_count, 1)
+        with open(destino, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "x\n")
