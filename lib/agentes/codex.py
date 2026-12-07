@@ -346,19 +346,23 @@ def texto_reglas(reglas: Optional[List[Any]] = None) -> str:
     return "\n".join(s)
 
 
-def _comando_prueba_reglas(reglas: List[Any]) -> List[str]:
-    for patron, decision, _, si, _ in reglas:
-        if decision == "forbidden":
-            if si:
-                return si[0].split()
-            return [x[0] if isinstance(x, list) else str(x) for x in patron]
-    return ["gws", "auth", "login"]
+def _comando_prueba_reglas(reglas: List[Any]) -> Optional[Tuple[List[str], str]]:
+    for buscada in ("forbidden", "prompt"):
+        for patron, decision, _, si, _ in reglas:
+            if decision == buscada:
+                if si:
+                    return si[0].split(), buscada
+                return [x[0] if isinstance(x, list) else str(x) for x in patron], buscada
+    return None
 
 
 def _comprueba_reglas(ruta: str, reglas: Optional[List[Any]] = None) -> Optional[str]:
-    """Carga las reglas con «codex execpolicy check» (valida los ejemplos) y mira que bloqueen de verdad."""
+    """Carga las reglas con «codex execpolicy check» (valida los ejemplos) y mira que apliquen la decisión."""
     reglas = cargar_reglas() if reglas is None else reglas
-    muestra = _comando_prueba_reglas(reglas)
+    prueba = _comando_prueba_reglas(reglas)
+    if prueba is None:
+        return None
+    muestra, esperada = prueba
     try:
         r = subprocess.run([real(), "execpolicy", "check", "--rules", ruta, "--resolve-host-executables",
                             "--", *muestra],
@@ -371,7 +375,7 @@ def _comprueba_reglas(ruta: str, reglas: Optional[List[Any]] = None) -> Optional
         decision = json.loads(r.stdout).get("decision")
     except ValueError:
         return "la salida de execpolicy no es JSON"
-    return None if decision == "forbidden" else f"«{' '.join(muestra)}» sale «{decision}», no «forbidden»"
+    return None if decision == esperada else f"«{' '.join(muestra)}» sale «{decision}», no «{esperada}»"
 
 
 def planear_reglas(validar: bool = True, cerebro: Optional[str] = None,

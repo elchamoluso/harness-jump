@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
-from . import evaluar, ledger, runmark, surface, validar
+from . import evaluar, ledger, memoria, runmark, surface, validar
 from .util import leer_texto, listar, real
 
 _SALTAR_SENSIBLES = frozenset({
@@ -110,9 +110,9 @@ def _slug(texto: str) -> str:
 
 
 def _dir_memoria_rel(harness_dir: str) -> str:
-    if os.path.isdir(os.path.join(harness_dir, "memoria")):
-        return "memoria"
-    return "memory"
+    if os.path.isdir(os.path.join(harness_dir, "memory")) and not os.path.isdir(os.path.join(harness_dir, "memoria")):
+        return "memory"
+    return "memoria"
 
 
 def recoger_senales(
@@ -324,6 +324,11 @@ def _copiar_sandbox(src: str) -> str:
     return dest
 
 
+def _errores_validacion(raiz: str) -> Set[Tuple[str, str, str]]:
+    vres = validar.validar_arbol(raiz)
+    return {(p.codigo, os.path.relpath(p.ruta, raiz), p.mensaje) for p in vres.errores}
+
+
 def _evaluar_sandbox(
     sandbox_dir: str,
     eval_suite: Optional[str],
@@ -331,6 +336,7 @@ def _evaluar_sandbox(
     score_antes: Optional[float],
     propuesta: Propuesta,
     archivos_tocados: List[str],
+    base_errores: Optional[Set[Tuple[str, str, str]]] = None,
 ) -> ResultadoProbe:
     rel_esperada = surface.normalize_rel(propuesta.ruta_rel)
     extras = [a for a in archivos_tocados if a != rel_esperada]
@@ -347,12 +353,13 @@ def _evaluar_sandbox(
             archivos_tocados=archivos_tocados,
         )
 
-    vres = validar.validar_arbol(sandbox_dir)
-    if not vres.ok:
+    cur_errores = _errores_validacion(sandbox_dir)
+    nuevos_errores = cur_errores - (base_errores or set())
+    if nuevos_errores:
         return ResultadoProbe(
             propuesta_id=propuesta.id,
             promovible=False,
-            razon=f"falló validación estática ({len(vres.errores)} errores)",
+            razon=f"añadió errores de validación estática ({len(nuevos_errores)} nuevos)",
             validar_ok=False,
             score_antes=score_antes,
             score_despues=None,
@@ -431,6 +438,7 @@ def probar_propuestas(
 
     base_sandbox = _copiar_sandbox(harness_dir)
     try:
+        base_errores = _errores_validacion(base_sandbox)
         score_base: Optional[float] = None
         if eval_suite:
             base_inf = evaluar.ejecutar_suite(
@@ -447,13 +455,16 @@ def probar_propuestas(
                     aplicar_parche_en_dir(sb, prop)
                     despues = _snapshot_tree(sb)
                     tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
-                    resultados.append(_evaluar_sandbox(sb, eval_suite, rollouts, score_base, prop, tocados))
+                    resultados.append(
+                        _evaluar_sandbox(sb, eval_suite, rollouts, score_base, prop, tocados, base_errores)
+                    )
                 finally:
                     shutil.rmtree(os.path.dirname(sb), ignore_errors=True)
             return resultados
 
         # Sequential mode: evolve one sandbox, keeping verified wins and reverting failures
         cur_score = score_base
+        cur_errores = set(base_errores)
         for prop in propuestas:
             rel = surface.normalize_rel(prop.ruta_rel)
             destino = os.path.join(base_sandbox, rel)
@@ -465,11 +476,12 @@ def probar_propuestas(
             despues = _snapshot_tree(base_sandbox)
             tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
 
-            probe_res = _evaluar_sandbox(base_sandbox, eval_suite, rollouts, cur_score, prop, tocados)
+            probe_res = _evaluar_sandbox(base_sandbox, eval_suite, rollouts, cur_score, prop, tocados, cur_errores)
             resultados.append(probe_res)
             if probe_res.promovible:
                 if probe_res.score_despues is not None:
                     cur_score = probe_res.score_despues
+                cur_errores = _errores_validacion(base_sandbox)
             else:
                 if existed and prev_content is not None:
                     runmark.atomic_write_text(destino, prev_content)
@@ -562,10 +574,18 @@ def reflexionar(
     aplicadas: List[str] = []
     exp_path = ""
     if aplicar:
+        mem_rel = _dir_memoria_rel(h_dir)
         for pid in promovidas_ids:
             aplicar_parche_en_dir(h_dir, prop_map[pid])
             aplicadas.append(prop_map[pid].ruta_rel)
-        exp_target = experience_out or os.path.join(h_dir, _dir_memoria_rel(h_dir), "EXPERIENCE.md")
+        if any(r.startswith(mem_rel + "/") for r in aplicadas):
+            mem_abs = os.path.join(h_dir, mem_rel)
+            os.makedirs(mem_abs, exist_ok=True)
+            indice = os.path.join(mem_abs, "MEMORY.md")
+            if not os.path.isfile(indice):
+                runmark.atomic_write_text(indice, "# Memoria\n")
+            memoria.arreglar(mem_abs)
+        exp_target = experience_out or os.path.join(h_dir, mem_rel, "EXPERIENCE.md")
         exp_path = _escribir_experience(exp_target, entry)
     elif experience_out:
         exp_path = _escribir_experience(experience_out, entry)

@@ -26,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.parse
 from typing import Dict, List, Optional, Tuple
 
 from . import claude, instrucciones, mcp, memoria, validar
@@ -50,7 +51,7 @@ def _cwd(agente: str, datos: dict) -> str:
         rutas = datos.get("workspacePaths") or []
         if rutas:
             r = rutas[0]
-            return r[7:] if r.startswith("file://") else r
+            return urllib.parse.unquote(r[7:]) if r.startswith("file://") else r
     return datos.get("cwd") or os.getcwd()
 
 
@@ -343,14 +344,41 @@ def principal(agente: str, entrada: str) -> str:
             partes += ["", f"### {titulo}", "", t.strip()]
         return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                   "additionalContext": "\n".join(partes)}}, ensure_ascii=False)
-    # agy: el texto corto en el primer mensaje; cada instrucción de arriba, en los siguientes.
-    mensajes = [texto + ("\n\n" + "\n".join(_bloque_arriba(arriba, fuera)) if arriba or fuera else "")]
+    # agy: el texto corto en el primer mensaje; las instrucciones de arriba empaquetadas en los siguientes,
+    # priorizando las más cercanas a la carpeta si exceden MAX_MENSAJES_AGY - 1.
+    bloques_por_nivel: List[Tuple[str, int, List[str]]] = []
+    tope_extra = TOPE_MENSAJE_AGY - 300
     for titulo, t in arriba:
-        trozos = _trozos(t.strip(), TOPE_MENSAJE_AGY - 300)
+        t_limpio = t.strip()
+        b_bytes = len(t_limpio.encode("utf-8"))
+        trozos = _trozos(t_limpio, tope_extra)
+        partes_msg: List[str] = []
         for i, trozo in enumerate(trozos, 1):
             parte = f" (parte {i} de {len(trozos)})" if len(trozos) > 1 else ""
-            mensajes.append(f"### {titulo}{parte} — instrucciones de una carpeta de arriba\n\n{trozo}")
-    mensajes = mensajes[:MAX_MENSAJES_AGY]
+            partes_msg.append(f"### {titulo}{parte} — instrucciones de una carpeta de arriba\n\n{trozo}")
+        bloques_por_nivel.append((titulo, b_bytes, partes_msg))
+
+    # Empaqueta bloques pequeños consecutivos y descarta primero los más lejanos si superan el cupo.
+    max_extras = max(0, MAX_MENSAJES_AGY - 1)
+    empaquetados: List[Tuple[str, List[str]]] = []
+    for titulo, b_bytes, partes_msg in bloques_por_nivel:
+        if len(partes_msg) == 1 and empaquetados and len(empaquetados[-1][0]) + 2 + len(partes_msg[0]) <= tope_extra:
+            prev_txt, prev_titulos = empaquetados[-1]
+            empaquetados[-1] = (prev_txt + "\n\n" + partes_msg[0], prev_titulos + [(titulo, b_bytes)])
+        else:
+            for j, msg in enumerate(partes_msg):
+                tits = [(titulo, b_bytes)] if j == 0 else []
+                empaquetados.append((msg, tits))
+
+    fuera_final = list(fuera)
+    if len(empaquetados) > max_extras:
+        sobrantes = empaquetados[: len(empaquetados) - max_extras]
+        empaquetados = empaquetados[len(empaquetados) - max_extras :]
+        omitidos = [t for _, tits in sobrantes for t in tits]
+        fuera_final = omitidos + fuera_final
+
+    mensajes = [texto + ("\n\n" + "\n".join(_bloque_arriba(arriba, fuera_final)) if arriba or fuera_final else "")]
+    mensajes.extend(msg for msg, _ in empaquetados)
     return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": m}} for m in mensajes]},
                       ensure_ascii=False)
 

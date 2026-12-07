@@ -46,10 +46,29 @@ class OnboardingAndDemo(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "AGENTS.md")))
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "rules.json")))
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "proyectos.json")))
+        self.assertTrue(os.path.isfile(os.path.join(cerebro, "memoria", "MEMORY.md")))
+        self.assertTrue(os.path.isfile(os.path.join(cerebro, "maquinas", "example-workstation.md")))
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "sub_agents", "reviewer", "AGENT.md")))
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "evals", "starter.json")))
         with open(os.path.join(cerebro, "rules.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["version"], 1)
+
+    def test_c3_init_preserves_existing_drive_and_m6_shared_drives_name(self):
+        home = os.path.join(self.tmp, "home2")
+        drive_mac = os.path.join(self.tmp, "GoogleDriveMac")
+        os.makedirs(os.path.join(drive_mac, "Shared drives"), exist_ok=True)
+        os.environ["HOME"] = home
+        conf_path = os.path.join(home, ".config", "agentes", "maquina.conf")
+        os.environ["AGENTES_MAQUINA_CONF"] = conf_path
+        os.makedirs(os.path.dirname(conf_path), exist_ok=True)
+        with open(conf_path, "w", encoding="utf-8") as fh:
+            fh.write(f"maquina|mac-box\ndrive|{drive_mac}\ncompartidas|{drive_mac}/Shared drives\n")
+
+        res = onboarding.init_maquina(brain_template=True, force=False)
+        self.assertFalse(res["wrote_conf"])
+        self.assertEqual(res["drive"], drive_mac)
+        self.assertEqual(res["cerebro"], os.path.join(drive_mac, "Shared drives", "Cerebro"))
+        self.assertTrue(os.path.isfile(os.path.join(drive_mac, "Shared drives", "Cerebro", "memoria", "MEMORY.md")))
 
     def test_demo_runs_offline_and_restores_environ(self):
         os.environ["SENTINEL_VAR"] = "keep-me"

@@ -25,6 +25,19 @@ class Runmark(unittest.TestCase):
         leftovers = [f for f in os.listdir(os.path.dirname(target)) if f.endswith(".tmp")]
         self.assertEqual(leftovers, [])
 
+        # M3: default mode is 0o644 (not 0o600), preserves existing mode, and writes through symlinks
+        default_file = os.path.join(self.tmp, "default.txt")
+        runmark.atomic_write_text(default_file, "a\n")
+        self.assertEqual(os.stat(default_file).st_mode & 0o777, 0o644)
+        os.chmod(default_file, 0o640)
+        link = os.path.join(self.tmp, "link.txt")
+        os.symlink(default_file, link)
+        runmark.atomic_write_text(link, "b\n")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.stat(default_file).st_mode & 0o777, 0o640)
+        with open(default_file, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "b\n")
+
     def test_tree_fingerprint_ignores_noise_and_detects_edits(self):
         self.assertEqual(runmark.tree_fingerprint(None), "base")
         self.assertEqual(runmark.tree_fingerprint(os.path.join(self.tmp, "missing")), "absent")

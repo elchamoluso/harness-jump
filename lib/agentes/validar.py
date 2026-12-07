@@ -30,6 +30,12 @@ _BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 _ESQUEMA_URL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _EXT_SCRIPT = (".py", ".sh", ".mjs", ".js", ".ts")
 _SALTAR_DIRS = frozenset({"__pycache__", ".git", ".venv", "venv", "node_modules"})
+_SKILL_DIR_SURFACE = {
+    ".claude/skills": "claude",
+    ".gemini/skills": "agy",
+    ".codex/skills": "codex",
+    ".opencode/skills": "opencode",
+}
 _SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills", ".opencode/skills")
 
 
@@ -184,8 +190,8 @@ def _validar_mapa_eventos(
             problemas.append(Problema("error", "hook_evento_invalido", ruta_json,
                                       f"evento «{evento}» no está en PascalCase", spec.name))
         elif spec.hook_events and evento not in spec.hook_events:
-            problemas.append(Problema("error", "hook_evento_no_soportado", ruta_json,
-                                      f"evento «{evento}» no soportado en superficie «{spec.name}»", spec.name))
+            problemas.append(Problema("aviso", "hook_evento_desconocido", ruta_json,
+                                      f"evento «{evento}» no reconocido en superficie «{spec.name}»", spec.name))
         problemas.extend(_validar_entradas_hook(entradas, str(evento), ruta_json, spec.name))
     return problemas
 
@@ -264,7 +270,9 @@ def _extraer_refs_locales(texto: str) -> List[Tuple[str, bool]]:
         token = m.group(1).strip()
         if not token or any(ch.isspace() for ch in token):
             continue
-        if "/" in token or token.endswith(_EXT_SCRIPT):
+        if token.startswith(("./", "../", "scripts/", "bin/")) or (
+            "/" not in token and token.endswith((".py", ".sh"))
+        ):
             refs.append((token, False))
     return refs
 
@@ -470,14 +478,14 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
     always_on_text = "\n".join(p for p in always_on_parts if p)
 
     vistos_skills: Set[str] = set()
-    skills_dirs: List[str] = []
+    skills_dirs: List[Tuple[str, Optional[str]]] = []
     for rel in _SKILL_DIRS_CANDIDATOS:
         cand = os.path.join(raiz, rel)
         if os.path.isdir(cand):
             rc = real(cand)
             if rc not in vistos_skills:
                 vistos_skills.add(rc)
-                skills_dirs.append(cand)
+                skills_dirs.append((cand, _SKILL_DIR_SURFACE.get(rel)))
 
     sub_dir = os.path.join(raiz, "sub_agents")
     vistos_problemas: Set[Tuple[str, str, str, str, str]] = set()
@@ -490,17 +498,18 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
                 res.problemas.append(p)
 
     hooks_vistos: Set[Tuple[str, str]] = set()
-    skills_contados = False
+    skills_contados: Set[str] = set()
     sub_contados = False
 
     for spec in specs:
-        for sd in skills_dirs:
+        for sd, owner in skills_dirs:
+            if owner is not None and owner != spec.name:
+                continue
             ps, n = check_skills(sd, spec, always_on_text=always_on_text)
-            if not skills_contados:
+            if sd not in skills_contados:
+                skills_contados.add(sd)
                 res.skills += n
             agregar(ps)
-        if skills_dirs:
-            skills_contados = True
 
         if os.path.isdir(sub_dir):
             ps, n = check_subagents(sub_dir, spec)

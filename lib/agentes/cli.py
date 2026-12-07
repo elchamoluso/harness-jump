@@ -9,7 +9,7 @@ import sys
 import time
 from typing import List, Optional
 
-from . import (claude, contexto, demo, doctor, envguard, evaluar, ficha, generar, hook, iniciar, instalar, ledger,
+from . import (KIT, claude, contexto, demo, doctor, envguard, evaluar, ficha, generar, hook, iniciar, instalar, ledger,
                mantener, mcp, memoria, onboarding, reflexionar, revisar, surface, validar, version)
 from .proyectos import Mapa
 from .maquina import cargar

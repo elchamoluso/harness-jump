@@ -77,3 +77,11 @@ class ReglasJson(Entorno):
         with mock.patch("os.stat", side_effect=OSError(107, "Transport endpoint is not connected")):
             self.assertIsNone(reglas.cargar_reglas_seguro(m.cerebro))
             self.assertIsNone(codex.planear_reglas(validar=False, cerebro=m.cerebro, maquina=m))
+
+    def test_k14_replace_without_forbidden_uses_prompt_example(self):
+        prompt_only = [
+            (["git", "push"], "prompt", "Confirmar push.", ["git push origin main"], ["git pull"]),
+        ]
+        self.assertEqual(codex._comando_prueba_reglas(prompt_only), (["git", "push", "origin", "main"], "prompt"))
+        self.assertIsNone(codex._comando_prueba_reglas([]))
+        self.assertIsNone(codex._comprueba_reglas("dummy.rules", []))

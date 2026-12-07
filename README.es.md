@@ -21,7 +21,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 ## Arquitectura en 4 capas
 
 1. **Plano de Control en la Nube (`templates/brain/` → `SharedDrives/Cerebro/`)**
-   - `AGENTS.md` (reglas comunes), `proyectos.json` (mapa de proyectos, silos, memoria delegada `@Proyecto`), `mcp.json` (catálogo MCP por globs), `rules.json` (reglas configurables del cortafuegos), `sub_agents/*/AGENT.md` (subagentes declarativos), `evals/starter.json`, `machines/*.md` y `memoria/`.
+   - `AGENTS.md` (reglas comunes), `proyectos.json` (mapa de proyectos, silos, memoria delegada `@Proyecto`), `mcp.json` (catálogo MCP por globs), `rules.json` (reglas configurables del cortafuegos), `sub_agents/*/AGENT.md` (subagentes declarativos), `evals/starter.json`, `maquinas/*.md` y `memoria/`.
 2. **Motor Core sin dependencias (`lib/agentes/` · 33 módulos Python, ~10.900 LOC)**
    - `surface.py`: registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`, `opencode`).
    - `runmark.py`: escrituras atómicas (`fsync` + `os.replace`) y huella SHA-256 de árbol.

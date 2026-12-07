@@ -45,7 +45,7 @@ class ValidarTest(unittest.TestCase):
         probs = validar.check_hooks(bad_claude, surface.get_surface("claude"))
         codigos = {p.codigo for p in probs}
         self.assertIn("hook_evento_invalido", codigos)
-        self.assertIn("hook_evento_no_soportado", codigos)
+        self.assertIn("hook_evento_desconocido", codigos)
         self.assertIn("hook_command_vacio", codigos)
         self.assertIn("hook_timeout_invalido", codigos)
 
@@ -171,3 +171,28 @@ class ValidarTest(unittest.TestCase):
         )
         self.assertEqual(r_strict.returncode, 1)
         self.assertIn("skill_sin_trigger", r_strict.stdout)
+
+    def test_k7_k8_k9_no_false_positives_on_claude_skills_backticks_and_events(self):
+        # K7: .claude/skills without name: is valid for claude; backticks with application/json or src/index.ts are prose (K8)
+        self._w(
+            ".claude/skills/my-skill/SKILL.md",
+            "---\ndescription: \"Valid Claude skill without explicit name field.\"\n---\n"
+            "Send `application/json`, inspect `owner/repo`, edit `src/index.ts`, run `scripts/ok.py`.\n",
+        )
+        self._w(".claude/skills/my-skill/scripts/ok.py", "print('ok')\n")
+        # K9: Claude UserPromptSubmit is valid; unknown PascalCase event is only a warning
+        self._w(
+            ".claude/settings.json",
+            json.dumps(
+                {
+                    "hooks": {
+                        "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "echo ok"}]}],
+                        "CustomFutureEvent": [{"hooks": [{"type": "command", "command": "echo future"}]}],
+                    }
+                }
+            ),
+        )
+        res = validar.validar_arbol(self.tmp, surfaces=["claude", "agy", "codex"])
+        self.assertTrue(res.ok, [p.__dict__ for p in res.errores])
+        self.assertNotIn("script_ref_rota", {p.codigo for p in res.problemas})
+        self.assertIn("hook_evento_desconocido", {p.codigo for p in res.avisos})

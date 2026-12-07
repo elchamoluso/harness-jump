@@ -322,11 +322,11 @@ def _eval_validar(task: Dict[str, Any], harness_dir: str, intento: int) -> Rollo
 
 
 def _normalizar_cmd(cmd: Any, harness_dir: str) -> Optional[List[str]]:
-    val = _sustituir_vars(cmd, harness_dir)
-    if isinstance(val, list) and val:
-        return [str(x) for x in val]
-    if isinstance(val, str) and val.strip():
-        return shlex.split(val)
+    if isinstance(cmd, list) and cmd:
+        return [str(x) for x in _sustituir_vars(cmd, harness_dir)]
+    if isinstance(cmd, str) and cmd.strip():
+        partes = shlex.split(cmd)
+        return [str(x) for x in _sustituir_vars(partes, harness_dir)]
     return None
 
 
@@ -389,7 +389,21 @@ def _juez_externo(
             error_tecnico=str(err),
         )
     razon = str(j.get("reason") or "evaluado por juez externo")
-    umbral = float(j.get("pass_threshold", 0.5))
+    try:
+        raw_umbral = j.get("pass_threshold", 0.5)
+        if isinstance(raw_umbral, bool):
+            raise ValueError(f"pass_threshold inválido: {raw_umbral!r}")
+        umbral = float(raw_umbral)
+    except (TypeError, ValueError) as err:
+        return RolloutResultado(
+            intento,
+            None,
+            "error",
+            "pass_threshold inválido en juez",
+            dur_cmd,
+            salida=salida_cmd,
+            error_tecnico=str(err),
+        )
     return RolloutResultado(intento, round(score, 4), "pass" if score >= umbral else "fail", razon, dur_cmd, salida=salida_cmd)
 
 
@@ -500,16 +514,26 @@ def _eval_command(task: Dict[str, Any], harness_dir: str, intento: int) -> Rollo
 
 
 def _ejecutar_rollout(task: Dict[str, Any], harness_dir: str, intento: int) -> RolloutResultado:
-    tipo = str(task.get("type") or "").strip().lower()
-    if tipo == "firewall":
-        return _eval_firewall(task, intento)
-    if tipo == "hook":
-        return _eval_hook(task, harness_dir, intento)
-    if tipo == "validar":
-        return _eval_validar(task, harness_dir, intento)
-    if tipo == "command":
-        return _eval_command(task, harness_dir, intento)
-    return RolloutResultado(intento, None, "error", f"tipo desconocido: {tipo}", 0, error_tecnico=f"type={tipo!r}")
+    try:
+        tipo = str(task.get("type") or "").strip().lower()
+        if tipo == "firewall":
+            return _eval_firewall(task, intento)
+        if tipo == "hook":
+            return _eval_hook(task, harness_dir, intento)
+        if tipo == "validar":
+            return _eval_validar(task, harness_dir, intento)
+        if tipo == "command":
+            return _eval_command(task, harness_dir, intento)
+        return RolloutResultado(intento, None, "error", f"tipo desconocido: {tipo}", 0, error_tecnico=f"type={tipo!r}")
+    except Exception as err:  # noqa: BLE001 — un spec mal formado nunca tumba la suite
+        return RolloutResultado(
+            intento,
+            None,
+            "error",
+            "especificación inválida en tarea",
+            0,
+            error_tecnico=f"{type(err).__name__}: {err}",
+        )
 
 
 def ejecutar_suite(
@@ -552,8 +576,15 @@ def ejecutar_suite(
             else:
                 mean_score = round(sum(valid_scores) / len(valid_scores), 4)
                 default_umbral = 0.5 if spec.get("judge_cmd") else 1.0
-                umbral = float(spec.get("pass_threshold", default_umbral))
-                status = "pass" if mean_score >= umbral else "fail"
+                try:
+                    raw_u = spec.get("pass_threshold", default_umbral)
+                    if isinstance(raw_u, bool):
+                        raise ValueError("bool")
+                    umbral = float(raw_u)
+                    status = "pass" if mean_score >= umbral else "fail"
+                except (TypeError, ValueError):
+                    mean_score = None
+                    status = "error"
                 discrepancia = len(valid_scores) > 1 and (max(valid_scores) - min(valid_scores) > 1e-9)
             resultados.append(
                 TareaResultado(

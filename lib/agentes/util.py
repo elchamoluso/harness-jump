@@ -16,7 +16,7 @@ from typing import Any, List, Optional, Tuple
 # Los .md de una carpeta memoria/ que no son notas: el índice, un README y el AGENTS.md y el puntero CLAUDE.md que
 # el protocolo pone en cada carpeta. Aquí y no en memoria.py porque claude.py también cuenta notas, y memoria.py ya
 # importa claude.py (importarlo al revés sería circular).
-NO_SON_NOTAS = frozenset({"MEMORY.md", "README.md", "AGENTS.md", "CLAUDE.md"})
+NO_SON_NOTAS = frozenset({"MEMORY.md", "README.md", "AGENTS.md", "CLAUDE.md", "EXPERIENCE.md"})
 
 
 def home() -> str:

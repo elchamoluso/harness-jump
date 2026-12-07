@@ -10,7 +10,13 @@
 #   2. Enlaza bin/agentes como ~/.local/bin/agentes.
 set -euo pipefail
 
-kit=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+_src=$0
+while [ -L "$_src" ]; do
+    _dir=$(cd -P "$(dirname "$_src")" && pwd)
+    _link=$(readlink "$_src")
+    case $_link in /*) _src=$_link ;; *) _src=$_dir/$_link ;; esac
+done
+kit=$(cd -P "$(dirname "$_src")" && pwd)
 BIN=$HOME/.local/bin
 CONF_DIR=$HOME/.config/agentes
 CONF=$CONF_DIR/maquina.conf

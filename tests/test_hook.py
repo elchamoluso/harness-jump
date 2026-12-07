@@ -87,6 +87,35 @@ class Hook(Entorno):
                 json.loads(hook.principal("agy", entrada))
                 self.assertTrue(contexto_codex(hook.principal("codex", entrada)).startswith("[agentes]"))
 
+    def test_m4_agy_file_uri_unquoted_and_k15_keeps_closest_when_over_max_messages(self):
+        spaced_dir = self.u("Study", "04-Track", "1001%20-%20Course%20One")
+        # M4: percent-encoded file:// URI resolves to Study/04-Track/1001 - Course One
+        out_uri = hook.principal("agy", json.dumps({"workspacePaths": [f"file://{spaced_dir}"]}))
+        self.assertIn("1001 - Course One", out_uri)
+
+        # K15: create 9 deep levels so single-level messages would exceed MAX_MENSAJES_AGY when not packed,
+        # and force large files so closest levels stay and farthest dropped ones appear in 'fuera'.
+        base = self.u("Study", "04-Track")
+        rel_parts = ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"]
+        cur = base
+        for idx, part in enumerate(rel_parts, 1):
+            cur = os.path.join(cur, part)
+            escribir(os.path.join(cur, "AGENTS.md"), f"# Nivel {idx} {part}\n" + ("regla\n" * 600))
+        leaf = os.path.join(cur, "leaf")
+        os.makedirs(leaf, exist_ok=True)
+        viejo = hook.TOPE_MENSAJE_AGY
+        hook.TOPE_MENSAJE_AGY = 4_000
+        try:
+            pasos = [p["systemMessage"]["systemMessage"]
+                     for p in json.loads(hook.principal("agy", json.dumps({"workspacePaths": [leaf]})))["injectSteps"]]
+        finally:
+            hook.TOPE_MENSAJE_AGY = viejo
+        self.assertLessEqual(len(pasos), hook.MAX_MENSAJES_AGY)
+        unido = "\n".join(pasos[1:])
+        self.assertIn("# Nivel 8 n8", unido)
+        self.assertIn("No caben aquí", pasos[0])
+        self.assertIn("AGENTS.md", pasos[0])
+
 
 class Instalar(Entorno):
     def setUp(self):

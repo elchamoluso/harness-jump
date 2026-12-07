@@ -192,3 +192,53 @@ class EvaluarTest(unittest.TestCase):
         self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
         payload = json.loads(r2.stdout)
         self.assertEqual(payload["comparacion"]["delta_score_medio"], 0.0)
+
+        # K4: calling `agentes eval --harness ...` without suite argument must work (no NameError on KIT)
+        r_default = subprocess.run(
+            [sys.executable, "-I", f"{apoyo.KIT}/bin/agentes", "eval", "--harness", brain, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(r_default.returncode, 0, r_default.stderr + r_default.stdout)
+
+    def test_k11_paths_with_spaces_and_m1_malformed_spec_as_tech_error(self):
+        spaced_dir = os.path.join(self.tmp, "My Drive", "Workspace One")
+        self._w(os.path.join("My Drive", "Workspace One", "check.py"), "print('SPACED_OK')\n")
+        suite = self._w(
+            "spaced.json",
+            json.dumps(
+                {
+                    "name": "spaced-and-malformed",
+                    "tasks": [
+                        {
+                            "id": "spaced-cmd",
+                            "type": "command",
+                            "cmd": f"{sys.executable} {{harness_dir}}/check.py",
+                            "checks": {"exit_code": 0, "stdout_contains": ["SPACED_OK"]},
+                        },
+                        {
+                            "id": "malformed-timeout",
+                            "type": "command",
+                            "cmd": [sys.executable, "-c", "print(1)"],
+                            "timeout": "not-a-number",
+                        },
+                        {
+                            "id": "malformed-threshold",
+                            "type": "firewall",
+                            "tool": "run_command",
+                            "args": {"CommandLine": "ls"},
+                            "expect": "allow",
+                            "pass_threshold": "bad-float",
+                        },
+                    ],
+                }
+            ),
+        )
+        inf = evaluar.ejecutar_suite(suite, harness_dir=spaced_dir, registrar_ledger=False)
+        by_id = {t.id: t for t in inf.tareas}
+        self.assertEqual(by_id["spaced-cmd"].status, "pass")
+        self.assertEqual(by_id["malformed-timeout"].status, "error")
+        self.assertIsNone(by_id["malformed-timeout"].mean_score)
+        self.assertEqual(by_id["malformed-threshold"].status, "error")
+        self.assertIsNone(by_id["malformed-threshold"].mean_score)

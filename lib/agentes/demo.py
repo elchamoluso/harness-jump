@@ -184,7 +184,7 @@ def run_demo(output_dir: Optional[str] = None, keep: bool = False) -> Tuple[int,
             fail(f"9. Behavioral evals failed: starter={ev_inf.aprobadas}/{ev_inf.evaluadas}, err={err_inf.errores_tecnicos}, score={err_inf.score_medio}")
 
         # 10. Recursive Experience Reflector (Propose -> Probe -> Compose + EXPERIENCE.md)
-        exp_path = os.path.join(cerebro_dir, "memory", "EXPERIENCE.md")
+        exp_path = os.path.join(cerebro_dir, "memoria", "EXPERIENCE.md")
         ref_inf = reflexionar.reflexionar(
             harness_dir=cerebro_dir,
             ledger_path=os.environ["AGENTES_LEDGER_PATH"],

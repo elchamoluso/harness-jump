@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 import apoyo  # noqa: F401
-from agentes import ledger, reflexionar
+from agentes import ledger, memoria, reflexionar
 
 
 class ReflexionarTest(unittest.TestCase):
@@ -28,7 +28,7 @@ class ReflexionarTest(unittest.TestCase):
 
     def test_collects_signals_and_respects_read_only_by_default(self):
         ledger.registrar("firewall", "deny", agent="agy", target="run_command", detail="cat ~/secrets/key")
-        handoff_file = os.path.join(self.harness, "memory", "handoffs", "HANDOFF-demo.md")
+        handoff_file = os.path.join(self.harness, "memoria", "handoffs", "HANDOFF-demo.md")
         with open(handoff_file, "w", encoding="utf-8") as fh:
             fh.write("# Handoff pendiente de prueba\n\nFalta revisar hooks.\n")
         eval_rep = {
@@ -48,8 +48,8 @@ class ReflexionarTest(unittest.TestCase):
         self.assertEqual(len(inf.promovidas), len(inf.propuestas))
         # Read-only default must NOT mutate harness_dir
         self.assertEqual(inf.aplicadas, [])
-        self.assertFalse(os.path.exists(os.path.join(self.harness, "memory", "EXPERIENCE.md")))
-        self.assertFalse(any(fn.startswith("leccion-") for fn in os.listdir(os.path.join(self.harness, "memory"))))
+        self.assertFalse(os.path.exists(os.path.join(self.harness, "memoria", "EXPERIENCE.md")))
+        self.assertFalse(any(fn.startswith("leccion-") for fn in os.listdir(os.path.join(self.harness, "memoria"))))
 
     def test_omitted_is_inherited_and_sequential_reverts_bad_proposals(self):
         bad_escape = reflexionar.Propuesta(
@@ -70,7 +70,7 @@ class ReflexionarTest(unittest.TestCase):
             id="p-good",
             tipo="nota_memoria",
             titulo="Good lesson",
-            ruta_rel="memory/leccion-good.md",
+            ruta_rel="memoria/leccion-good.md",
             modo_edicion="crear",
             contenido="---\nname: good\ndescription: \"Valid lesson.\"\n---\nBody\n",
             razon="good",
@@ -109,12 +109,26 @@ class ReflexionarTest(unittest.TestCase):
             aplicar=True,
         )
         self.assertGreaterEqual(len(inf.aplicadas), 1)
-        exp = os.path.join(self.harness, "memory", "EXPERIENCE.md")
+        exp = os.path.join(self.harness, "memoria", "EXPERIENCE.md")
         self.assertTrue(os.path.isfile(exp))
         with open(exp, encoding="utf-8") as fh:
             txt = fh.read()
         self.assertIn("Experience Library", txt)
         self.assertIn("Promovidas:", txt)
+        # K13: applied notes must be indexed in MEMORY.md and EXPERIENCE.md ignored by NO_SON_NOTAS
+        rev = memoria.revisar(os.path.join(self.harness, "memoria"))
+        self.assertEqual(rev.sin_indice, [])
+        self.assertEqual(rev.sin_frontmatter, [])
+        self.assertEqual(rev.problemas, 0)
+
+    def test_k6_baseline_validation_error_does_not_block_valid_proposal(self):
+        bad_skill = os.path.join(self.harness, ".gemini", "skills", "broken", "SKILL.md")
+        os.makedirs(os.path.dirname(bad_skill), exist_ok=True)
+        with open(bad_skill, "w", encoding="utf-8") as fh:
+            fh.write("---\ndescription: \"Missing name for agy.\"\n---\nBody\n")
+        ledger.registrar("firewall", "deny", agent="agy", target="run_command", detail="cat ~/secrets/k")
+        inf = reflexionar.reflexionar(harness_dir=self.harness, ledger_path=self.ledger_path)
+        self.assertGreaterEqual(len(inf.promovidas), 1)
 
         r = subprocess.run(
             [

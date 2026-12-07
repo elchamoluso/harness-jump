@@ -21,7 +21,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 ## 4-Layer Architecture
 
 1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
-   - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `machines/*.md`, and `memoria/`.
+   - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `maquinas/*.md`, and `memoria/`.
 2. **Zero-Dependency Core Engine (`lib/agentes/` · 33 Python modules, ~10.900 LOC)**
    - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`, `opencode`).
    - `runmark.py`: atomic writes (`fsync` + `os.replace`) and SHA-256 tree fingerprinting.

@@ -172,6 +172,6 @@ La extracción *clean-room* eliminó las **64 referencias personales** detectada
 |---|---:|---|
 | **1. Reglas de negocio en código** | 2 reglas (6 líneas) | Extraídas reglas específicas de un canal interno de mensajería a `Cerebro/rules.json` configurable (con defaults genéricos seguros: `git push`, `gws/gcloud/clasp login`, `gmail ... send`). |
 | **2. Autotest de execpolicy** | 2 líneas | `codex.py` valida `codex execpolicy check` contra una regla genérica del catálogo (`gws auth login`). |
-| **3. Lista de servidores puente** | 2 líneas | `bin/figma-puente` lee servidores Figma específicos de una cuenta desde configuración o variable `AGENTES_FIGMA_SERVERS`, usando `envguard.scrub_env()`. |
+| **3. Lista de servidores puente** | 2 líneas | `bin/figma-puente` lee servidores Figma específicos de una cuenta desde configuración o variable `FIGMA_PUENTE_SERVERS`, usando `envguard.scrub_env()`. |
 | **4. Configs y plantillas de ejemplo** | 28 líneas | Reemplazados por `config/proyectos.json` y `templates/brain/` 100% genéricos (`Workspace/ClientA`, `Study`, `Personal`). |
 | **5. Comentarios, docstrings y tests** | ~30 líneas | Reescritos a terminología neutra (`ClientA`, `ClientBeta`, `ClientGamma`, `workstation-a`), verificados con escaneo estricto (0 fugas). |

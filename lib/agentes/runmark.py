@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -47,18 +48,22 @@ def _walk_sorted_files(base: Path):
 
 
 def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> None:
-    """Write UTF-8 text atomically via a sibling temp file, fsync, optional chmod, and os.replace."""
-    target = os.path.abspath(os.path.expanduser(path))
+    """Write UTF-8 text atomically via a sibling temp file, fsync, preserving mode/symlinks, and os.replace."""
+    target = os.path.realpath(os.path.expanduser(path))
     parent = os.path.dirname(target)
     os.makedirs(parent, exist_ok=True)
+    if mode is None:
+        try:
+            mode = stat.S_IMODE(os.stat(target).st_mode)
+        except OSError:
+            mode = 0o644
     fd, tmp_path = tempfile.mkstemp(prefix=f".{os.path.basename(target)}.", suffix=".tmp", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
-        if mode is not None:
-            os.chmod(tmp_path, mode)
+        os.chmod(tmp_path, mode)
         os.replace(tmp_path, target)
     except Exception:
         try:
