@@ -1,0 +1,145 @@
+"""Atomic file writes, stable tree fingerprints, and execution completion markers.
+
+Adapted from Google Research's Harness2 (`harness2/core/runmark.py`): never leave partial
+files behind on slow/FUSE mounts (like 9p Drive or macOS FileProvider), and fingerprint
+harness trees deterministically so unchanged configs and valid cached runs are skipped safely.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+MARK = ".adapt_complete"
+VERSION = 1
+
+
+def _ignored(p: Path) -> bool:
+    return (
+        "__pycache__" in p.parts
+        or p.suffix in (".pyc", ".pyo")
+        or p.name == ".DS_Store"
+        or p.name.endswith(".tmp")
+    )
+
+
+def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> None:
+    """Write UTF-8 text atomically via a sibling temp file, fsync, optional chmod, and os.replace."""
+    target = os.path.abspath(os.path.expanduser(path))
+    parent = os.path.dirname(target)
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{os.path.basename(target)}.", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        os.replace(tmp_path, target)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def tree_fingerprint(root: Optional[str]) -> str:
+    """Return a 16-hex SHA-256 digest of a directory tree, 'base' if None, or 'absent' if missing."""
+    if root is None:
+        return "base"
+    base = Path(os.path.expanduser(str(root)))
+    if not base.is_dir():
+        return "absent"
+    h = hashlib.sha256()
+    for p in sorted(base.rglob("*")):
+        if not p.is_file() or p.name == MARK or _ignored(p):
+            continue
+        h.update(str(p.relative_to(base)).encode("utf-8"))
+        h.update(b"\0")
+        try:
+            h.update(p.read_bytes())
+        except OSError:
+            h.update(b"<unreadable>")
+        h.update(b"\0")
+    return h.hexdigest()[:16]
+
+
+def inputs_fingerprint(prompt_text: str, files_dir: Optional[str] = None) -> str:
+    """Stable digest of a task prompt plus any sorted source files under files_dir."""
+    h = hashlib.sha256()
+    h.update(b"prompt\0")
+    h.update(str(prompt_text).encode("utf-8"))
+    h.update(b"\0")
+    root = Path(os.path.expanduser(str(files_dir))) if files_dir is not None else None
+    if root is not None and root.is_dir():
+        for p in sorted(root.rglob("*")):
+            if not p.is_file() or _ignored(p):
+                continue
+            h.update(str(p.relative_to(root)).encode("utf-8"))
+            h.update(b"\0")
+            try:
+                h.update(p.read_bytes())
+            except OSError:
+                h.update(b"<unreadable>")
+            h.update(b"\0")
+    return h.hexdigest()[:16]
+
+
+def mark_complete(
+    where: str,
+    *,
+    run_id: str,
+    harness_dir: Optional[str] = None,
+    inputs: Optional[str] = None,
+    extra: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Atomically write a completion marker inside `where` after a run finishes cleanly."""
+    payload: Dict[str, Any] = {
+        "version": VERSION,
+        "run_id": run_id,
+        "at": time.time(),
+        "harness": tree_fingerprint(harness_dir),
+    }
+    if extra:
+        payload.update(extra)
+    if inputs is not None:
+        payload["inputs"] = inputs
+    marker_path = os.path.join(os.path.expanduser(str(where)), MARK)
+    atomic_write_text(marker_path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    return marker_path
+
+
+def read_mark(where: str) -> Optional[Dict[str, Any]]:
+    """Read and parse the completion marker in `where`, or return None if absent/invalid."""
+    marker_path = os.path.join(os.path.expanduser(str(where)), MARK)
+    try:
+        with open(marker_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def is_complete(
+    where: str,
+    *,
+    harness_dir: Optional[str] = None,
+    match_harness: bool = True,
+    inputs: Optional[str] = None,
+) -> bool:
+    """Check whether `where` holds a valid completion marker matching harness and inputs."""
+    data = read_mark(where)
+    if not data or data.get("version") != VERSION:
+        return False
+    if match_harness and data.get("harness") != tree_fingerprint(harness_dir):
+        return False
+    if inputs is not None and data.get("inputs") != inputs:
+        return False
+    return True

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "pattern": ["gws", "gmail", "users", ["messages", "drafts"], "send"],
+      "decision": "forbidden",
+      "reason": "Emails must stay as drafts and be sent manually by the user.",
+      "match": ["gws gmail users messages send --json {}", "gws gmail users drafts send"],
+      "not_match": ["gws gmail users drafts create"]
+    },
+    {
+      "pattern": ["gws", "auth", "login"],
+      "decision": "forbidden",
+      "reason": "OAuth login must be performed interactively by the user.",
+      "match": ["gws auth login"],
+      "not_match": ["gws auth status"]
+    },
+    {
+      "pattern": ["gcloud", "auth", "login"],
+      "decision": "forbidden",
+      "reason": "OAuth login must be performed interactively by the user.",
+      "match": ["gcloud auth login"],
+      "not_match": ["gcloud auth list"]
+    },
+    {
+      "pattern": ["gcloud", "init"],
+      "decision": "forbidden",
+      "reason": "gcloud init mutates global account configuration.",
+      "match": ["gcloud init"],
+      "not_match": []
+    },
+    {
+      "pattern": ["clasp", "login"],
+      "decision": "forbidden",
+      "reason": "OAuth login must be performed interactively by the user.",
+      "match": ["clasp login"],
+      "not_match": ["clasp push"]
+    },
+    {
+      "pattern": ["git", "push"],
+      "decision": "prompt",
+      "reason": "git push requires explicit human confirmation.",
+      "match": ["git push", "git push origin main"],
+      "not_match": ["git pull"]
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+"""Codex: su config.toml, su hook, sus reglas, sus skills y su shim; y la cascada con sus marcas de raíz."""
+
+import json
+import os
+import shutil
+import subprocess
+import unittest
+
+from apoyo import KIT, Entorno, contexto_codex, escribir
+from agentes import codex, envguard, hook, instrucciones as ins, toml_simple
+from agentes.maquina import cargar
+from agentes.proyectos import Mapa
+
+CON_TOML = unittest.skipUnless(toml_simple.disponible(), "sin tomllib (Python < 3.11)")
+
+
+@CON_TOML
+class Toml(unittest.TestCase):
+    def test_ida_y_vuelta(self):
+        texto = (
+            'model = "gpt-5.5"\n'
+            'notify = ["a", "b"]\n'
+            '[projects."/mnt/x/Study"]\n'
+            'trust_level = "trusted"\n'
+            '[hooks.state."/h/.codex/hooks.json:session_start:0:0"]\n'
+            'trusted_hash = "sha256:abc"\n'
+            '[mcp_servers.study-mcp]\n'
+            'command = "study-mcp"\n'
+            'args = ["--x", "comillas \\" y \\\\ barra", "ñ"]\n'
+            'env = { A = "1" }\n'
+            '[[skills.config]]\n'
+            'path = "/a"\n'
+            'enabled = false\n'
+            '[tui]\n'
+        )
+        datos = toml_simple.cargar(texto)
+        vuelta = toml_simple.volcar(datos, ["una cabecera"])
+        self.assertTrue(vuelta.startswith("# una cabecera\n"))
+        self.assertEqual(toml_simple.cargar(vuelta), datos)
+
+
+class EntornoCodex(Entorno):
+    """Con un Codex «instalado» de mentira en ~/.local/opt/codex, que no valida nada."""
+
+    def setUp(self):
+        super().setUp()
+        b = os.path.join(self.home, ".local", "opt", "codex", "bin", "codex")
+        escribir(b, "#!/bin/sh\nexit 0\n")
+        os.chmod(b, 0o755)
+        os.environ["AGENTES_CODEX_SIN_VALIDAR"] = "1"
+        self.maquina = cargar()
+        self.mapa = Mapa(self.maquina)
+        self.codex_home = os.environ["CODEX_HOME"]
+
+
+@CON_TOML
+class Config(EntornoCodex):
+    def test_marcadores_salen_del_mapa(self):
+        self.assertEqual(codex.marcadores(self.mapa), [".git", ".claude/memory/MEMORY.md", "memoria/MEMORY.md"])
+
+    def test_fija_lo_suyo_y_respeta_lo_demas(self):
+        ruta = os.path.join(self.codex_home, "config.toml")
+        escribir(ruta, 'model = "gpt-5.5"\nproject_doc_max_bytes = 1000\n\n[projects."/x"]\ntrust_level = "trusted"\n\n'
+                       '[hooks.state."k"]\ntrusted_hash = "sha256:abc"\n\n[features]\nhooks = true\n\n'
+                       '[sandbox_workspace_write]\nwritable_roots = ["/mnt/shared/GoogleDrive"]\n')
+        que, _, aplicar = codex.planear_config(self.maquina, self.mapa)
+        self.assertIn("project_doc_max_bytes", que)
+        aplicar()
+        with open(ruta, encoding="utf-8") as fh:
+            d = toml_simple.cargar(fh.read())
+        self.assertEqual(d["model"], "gpt-5.5")                               # lo de Codex y el usuario se queda
+        self.assertEqual(d["projects"]["/x"]["trust_level"], "trusted")
+        self.assertEqual(d["hooks"]["state"]["k"]["trusted_hash"], "sha256:abc")
+        self.assertEqual(d["features"], {"hooks": True, "memories": False})
+        self.assertEqual(d["project_doc_max_bytes"], codex.MAX_BYTES_DOCS)
+        self.assertEqual(d["project_doc_fallback_filenames"], ["CLAUDE.md"])
+        self.assertEqual(d["sandbox_mode"], "danger-full-access")
+        self.assertEqual(d["sandbox_workspace_write"], {"network_access": True})   # sin las raíces de antes
+        self.assertIsNone(codex.planear_config(self.maquina, self.mapa))      # idempotente
+        self.assertTrue(os.path.exists(ruta + ".antes-agentes"))
+
+    def test_config_ilegible_no_se_toca(self):
+        ruta = os.path.join(self.codex_home, "config.toml")
+        escribir(ruta, "esto = no es toml [\n")
+        que, _, aplicar = codex.planear_config(self.maquina, self.mapa)
+        self.assertIn("no se puede leer", que)
+        with self.assertRaises(RuntimeError):
+            aplicar()
+        with open(ruta, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "esto = no es toml [\n")
+
+
+class Hooks(EntornoCodex):
+    def test_anade_el_suyo_y_respeta_los_demas(self):
+        ruta = os.path.join(self.codex_home, "hooks.json")
+        otro = {"matcher": "startup", "hooks": [{"type": "command", "command": "echo hola"}]}
+        escribir(ruta, json.dumps({"hooks": {"SessionStart": [otro], "Stop": [otro]}}))
+        codex.planear_hooks()[2]()
+        with open(ruta, encoding="utf-8") as fh:
+            d = json.load(fh)
+        self.assertEqual(d["hooks"]["Stop"], [otro])
+        self.assertEqual(d["hooks"]["SessionStart"][0], otro)               # en su sitio: su confianza no se pierde
+        nuestro = d["hooks"]["SessionStart"][1]["hooks"][0]
+        self.assertEqual(nuestro["command"], codex.ORDEN_HOOK)
+        self.assertEqual(nuestro["additionalContextLimit"], codex.LIMITE_CONTEXTO)
+        self.assertIsNone(codex.planear_hooks())
+
+    @CON_TOML
+    def test_sabe_si_esta_confiado(self):
+        codex.planear_hooks()[2]()
+        self.assertIs(codex.hook_confiado(), False)
+        escribir(os.path.join(self.codex_home, "config.toml"),
+                 f'[hooks.state."{self.codex_home}/hooks.json:session_start:0:0"]\ntrusted_hash = "sha256:x"\n')
+        self.assertIs(codex.hook_confiado(), True)
+
+
+class Reglas(EntornoCodex):
+    def test_reglas(self):
+        codex.planear_reglas()[2]()
+        with open(os.path.join(self.codex_home, "rules", "agentes.rules"), encoding="utf-8") as fh:
+            t = fh.read()
+        self.assertIn('pattern = ["gws", "auth", "login"],\n    decision = "forbidden"', t)
+        self.assertIn('pattern = ["git", "push"],\n    decision = "prompt"', t)
+        self.assertNotIn('"+send"', t)                       # los atajos de gws hacen borradores con --draft
+        self.assertIsNone(codex.planear_reglas())
+
+
+class Skills(EntornoCodex):
+    def test_un_enlace_por_skill_sin_las_de_claude_ai_ni_pisar_otras(self):
+        sk = os.path.join(self.home, ".claude", "skills")
+        for n in ("una", "otra", os.path.join("synced", "x", "remota")):
+            escribir(os.path.join(sk, n, "SKILL.md"), "---\nname: x\n---\n")
+        ajena = os.path.join(self.home, ".codex", "skills", "otra")
+        escribir(os.path.join(ajena, "SKILL.md"), "hecha a mano")
+        que, _, aplicar = codex.planear_skills()
+        self.assertIn("ocupadas por otras: otra", que)
+        aplicar()
+        una = os.path.join(self.home, ".codex", "skills", "una")
+        self.assertEqual(os.readlink(una), os.path.join(sk, "una"))
+        self.assertFalse(os.path.islink(ajena))                               # la ajena sigue igual
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".codex", "skills", "synced")))
+        self.assertIsNone(codex.planear_skills())
+        shutil.rmtree(os.path.join(sk, "una"))                                # si la skill se va, su enlace también
+        codex.planear_skills()[2]()
+        self.assertFalse(os.path.lexists(una))
+
+    def test_se_mudan_desde_agents_skills_sin_tocar_lo_ajeno(self):
+        """Hasta el 2026-10-20 iban en ~/.agents/skills, que agy abierto en ~ toma por skills del proyecto."""
+        sk = os.path.join(self.home, ".claude", "skills")
+        escribir(os.path.join(sk, "una", "SKILL.md"), "---\nname: una\n---\n")
+        vieja = os.path.join(self.home, ".agents", "skills")
+        os.makedirs(vieja)
+        os.symlink(os.path.join(sk, "una"), os.path.join(vieja, "una"))
+        escribir(os.path.join(vieja, "de-npx", "SKILL.md"), "de npx skills")
+        escribir(os.path.join(self.home, ".codex", ".agentes-skills.json"),
+                 json.dumps({"enlaces": {"una": os.path.join(sk, "una")}}))      # el registro de antes, sin «dir»
+        que, _, aplicar = codex.planear_skills()
+        self.assertIn("1 se mudan desde ~/.agents/skills", que)
+        aplicar()
+        self.assertFalse(os.path.lexists(os.path.join(vieja, "una")))
+        self.assertTrue(os.path.isfile(os.path.join(vieja, "de-npx", "SKILL.md")))
+        self.assertEqual(os.readlink(os.path.join(self.home, ".codex", "skills", "una")), os.path.join(sk, "una"))
+        self.assertIsNone(codex.planear_skills())
+
+
+class Shim(EntornoCodex):
+    def test_enlaza_el_shim_y_no_pisa_un_archivo(self):
+        codex.planear_shim()[2]()
+        enlace = os.path.join(self.home, ".local", "bin", "codex")
+        self.assertEqual(os.path.realpath(enlace), os.path.realpath(os.path.join(KIT, "bin", "codex-shim")))
+        self.assertIsNone(codex.planear_shim())
+        os.remove(enlace)
+        escribir(enlace, "un codex de verdad")
+        que, _, aplicar = codex.planear_shim()
+        self.assertIn("no lo piso", que)
+        with self.assertRaises(RuntimeError):
+            aplicar()
+
+    def test_sin_codex_no_hay_nada_que_hacer(self):
+        shutil.rmtree(os.path.join(self.home, ".local", "opt"))
+        self.assertEqual(codex.planear(self.maquina), [])
+
+    def test_codex_shim_limpia_claves_ajenas_y_respeta_no_scrub(self):
+        fake_codex = os.path.join(self.home, ".local", "opt", "codex", "bin", "codex")
+        escribir(fake_codex, "#!/usr/bin/env python3\nimport json, os\nprint(json.dumps(dict(os.environ)))\n")
+        os.chmod(fake_codex, 0o755)
+        shim = os.path.join(KIT, "bin", "codex-shim")
+
+        env = dict(os.environ)
+        env.update(
+            {
+                "OPENAI_API_KEY": "sk-openai-keep",
+                "ANTHROPIC_API_KEY": "sk-ant-drop",
+                "GEMINI_API_KEY": "gm-drop",
+                "CLOUDFLARE_API_TOKEN": "cf-drop",
+                "GITHUB_TOKEN": "gh-drop",
+            }
+        )
+        r = subprocess.run([shim, "--version"], env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out.get("OPENAI_API_KEY"), "sk-openai-keep")
+        for k in set(envguard.SCRUB_ENV) - set(envguard.channel_keys("codex")):
+            self.assertNotIn(k, out)
+
+        env["AGENTES_NO_SCRUB"] = "1"
+        r2 = subprocess.run([shim, "--version"], env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        out2 = json.loads(r2.stdout)
+        self.assertEqual(out2.get("ANTHROPIC_API_KEY"), "sk-ant-drop")
+        self.assertEqual(out2.get("GEMINI_API_KEY"), "gm-drop")
+
+
+@CON_TOML
+class Cascada(EntornoCodex):
+    def setUp(self):
+        super().setUp()
+        escribir(self.u("Study", "memoria", "MEMORY.md"), "# Memoria — Study\n")
+        self.ufcd = self.u("Study", "04-Track", "1001 - Course One")
+        codex.planear_config(self.maquina, self.mapa)[2]()
+
+    def test_la_raiz_de_codex_es_la_de_la_unidad(self):
+        cx = ins.config_codex()
+        self.assertEqual(cx["max_bytes"], codex.MAX_BYTES_DOCS)
+        self.assertEqual(ins.raiz_codex(self.ufcd, cx["marcadores"]), self.u("Study"))
+        v = ins.vista_codex(ins.cadena(self.ufcd), self.ufcd, self.u("Study"), cx["max_bytes"], cx["alternativos"])
+        self.assertEqual(v[self.u("Study")], [("AGENTS.md", "carga")])
+        self.assertEqual(v[self.u("Study", "04-Track")], [("AGENTS.md", "carga")])
+        os.makedirs(self.u("ClientBeta"))
+        self.assertIsNone(ins.raiz_codex(self.u("ClientBeta"), cx["marcadores"]))   # sin memoria/: sin raíz
+
+    def test_el_hook_no_repite_lo_que_codex_ya_carga(self):
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd, "source": "startup"})))
+        self.assertNotIn("Instrucciones de las carpetas de arriba", texto)
+        self.assertIn("# Memoria — Study", texto)
+
+    def test_en_un_repo_dentro_de_la_unidad_da_lo_de_encima(self):
+        ctesp = self.u("Study", "05-Program")
+        os.makedirs(os.path.join(ctesp, ".git"))
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ctesp})))
+        self.assertIn("### Study/AGENTS.md", texto)
+        self.assertNotIn("### Study/05-Program/AGENTS.md", texto)
+
+    def test_bifurcar_es_corto(self):
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd, "source": "fork"})))
+        self.assertNotIn("# Memoria", texto)

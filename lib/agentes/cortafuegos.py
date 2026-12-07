@@ -1,0 +1,518 @@
+"""«agentes cortafuegos agy»: el hook PreToolUse de agy, con las reglas de Codex (reglas.REGLAS) más ~/secrets.
+
+agy lo lanza antes de cada herramienta y le pasa la llamada en JSON por stdin (toolCall.name y toolCall.args).
+Comprobado en agy 1.4.3 el 2026-10-20:
+- «{"decision":"deny","reason":…}» bloquea, también con --dangerously-skip-permissions;
+- para no opinar no se escribe nada, y la herramienta sigue su flujo normal. Ojo: «{}» también bloquea;
+- «forbidden» de Codex es aquí «deny», y «prompt», «force_ask», que pregunta siempre, sin la caché de
+  «Always allow». Pero si agy va con --dangerously-skip-permissions, «force_ask» no para nada (un git push se
+  ejecutó), así que entonces «prompt» también bloquea, como en Codex sin aprobaciones.
+A veces agy manda los argumentos como texto JSON («"\\"kill\\""»): antes de mirarlos se les quitan esas comillas.
+
+Como las reglas de Codex, es una red y no un muro. La línea la parte shell.py, un lexer y un parser propios (comillas,
+comentarios, heredocs, $(…), `…`, <(…)), y se entra en «bash -c», «eval», «trap», «env -S», xargs, find -exec y las
+sustituciones; git se mira sin sus opciones globales («git -C . push» es «git push»). Lo que va dentro de una variable
+no se ve. Fuera de un encargo, si algo falla aquí, no se opina (agy sigue) y queda en el registro: un error del
+cortafuegos no puede dejar a agy sin herramientas.
+
+**Los encargos de Claude** (plugin agy, 2026-12-04; endurecido el 2026-12-05 con las revisiones de agy de la fase 4).
+Cuando Claude le pasa una fase a agy, lo arranca con «agy acp --log-file=<carpeta del trabajo>/agy.log» y deja al lado
+un «alcance.json»: {"trabajo": "<id>", "raices": ["/ruta/absoluta", …], "aprobar": "ordenes|todo|solo-lectura",
+"tmp": true}. Si uno de los agy de los que cuelga el hook lleva ese --log-file y existe ese archivo, es un encargo.
+Manda el de más arriba: un agy lanzado dentro de un encargo no se libra de él con un alcance.json suyo. En la carpeta de
+trabajos del plugin (~/.cache/agy-plugin), si falta el alcance.json, el encargo cuenta como roto. En un encargo:
+- las herramientas de lectura (read_file, list_dir, grep_search…) pasan. Las de escritura (write_file, edit_file…)
+  solo escriben dentro de las raíces; si no se sabe dónde escriben (no hay ruta, o es relativa y no se sabe la carpeta
+  de agy), se niegan. Las órdenes (run_command, send_command_input, manage_task) pasan por la red de la shell: rm, mv,
+  cp, touch, tee, sed -i, curl -o, wget, tar, git, las redirecciones…;
+- valen también /dev/null y compañía, lo de dentro de la carpeta de agy (~/.gemini/antigravity-cli/brain) y lo de
+  dentro de /tmp, salvo los scratchpads de Claude (/tmp/claude-*);
+- lo que guarda los controles no se escribe nunca, aunque esté dentro de las raíces: la carpeta del trabajo y
+  ~/.cache/agy-plugin, el plugin que lanzó el broker, lib/ y bin/ de este kit, ~/.gemini (salvo brain), ~/.claude y
+  ~/.local/bin;
+- una orden cuyo destino no se puede saber se niega: con rutas explícitas, sí. Así, una variable, llaves, un comodín en
+  una carpeta intermedia, una línea que no se entiende, xargs que escribe, un tar o un zip con enlaces, patch, sed con
+  «e», un editor, sudo, o variables de entorno que cambian git o la shell (GIT_*, HOME, PATH, LD_*…), también
+  quitarlas (unset, env -u, env -i, exec -c): el broker arranca agy con los programas de la configuración de git
+  apagados por el entorno (core.fsmonitor, el paginador, gpg, los hooks en solo lectura). Las opciones largas de los
+  envoltorios se leen por su prefijo único, como GNU (env --split-s es --split-string), y una que no se reconoce
+  deja la línea en duda. Los cd se siguen
+  por todos los caminos (shell.destinos); rm, mv, chmod y compañía tampoco valen sobre una carpeta que tiene dentro
+  algo protegido o un repositorio;
+- lo que se escribe a una orden en marcha (send_command_input, manage_task con send_input) no se ve entero: le llega
+  a Claude (force_ask), salvo que ya se vea que escribe fuera;
+- las herramientas MCP de lectura por su nombre (get_*, list_*, search_*…) pasan; las demás herramientas (MCP,
+  invoke_subagent, browser…) le llegan a Claude (force_ask). run_workflow, nunca;
+- con «aprobar: todo», escribir dentro pide permiso (force_ask), y agy se lo pregunta a Claude por ACP;
+- con «aprobar: solo-lectura» (las revisiones), no se escribe nada y solo pasan las herramientas de lectura;
+- lo que pide el OK del usuario (git push) se niega: en un encargo lo hace Claude, con ese OK;
+- si alcance.json no se puede leer, no se escribe nada; si el cortafuegos falla, se niega.
+Comprobado en agy 1.5.24 (fase 0): cuando niega este hook, agy sigue con el paso siguiente; cuando niega el cliente
+ACP, cierra el turno. Por eso las reglas de alcance van aquí y no en el broker.
+
+Lo que esta red no ve (lo ve el broker, que le pasa esas órdenes a Claude): los intérpretes y los scripts
+(python -c, node -e, bash script.sh, make…), los envoltorios que no conoce (flock, strace…) y los enlaces duros que ya
+existían antes del encargo. Endurecido otra vez el 2026-12-05 con los hallazgos #1-#15 de la revisión adversarial del
+kit (shell.py). Sin /proc (la Mac)
+no se reconoce ningún encargo: allí G-3 no deja usar agy.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from typing import Any, Iterator, List, Optional, Tuple
+
+from . import ledger, shell
+from .reglas import REGLAS, cargar_reglas, ruta_rules_json
+from .shell import ARBOL, ESPECIALES
+
+DECISION = {"forbidden": "deny", "prompt": "force_ask"}
+FUERZA = {"deny": 2, "force_ask": 1}
+POR_QUE_SECRETS = ("~/secrets no se lee nunca (reglas del Cerebro): la herramienta que necesita un secreto lo lee "
+                   "sola. Si hace falta, avisa al usuario.")
+REGISTRO = "~/.cache/agentes/cortafuegos.log"
+
+
+# --- Las reglas ------------------------------------------------------------------------------------------------
+def _casa(patron: List[Any], tokens: List[str]) -> bool:
+    if len(tokens) < len(patron):
+        return False
+    return all((t in p) if isinstance(p, list) else (t == p) for p, t in zip(patron, tokens))
+
+
+def _es_secrets(valor: str) -> bool:
+    casa = os.path.expanduser("~").rstrip("/")
+    return bool(re.match(rf"^(~|\$HOME|\$\{{HOME\}}|{re.escape(casa)})/secrets(/|$)", valor))
+
+
+# --- Los agy de arriba ---------------------------------------------------------------------------------------
+def _agys_de_arriba(pid: Optional[int] = None, proc: str = "/proc") -> List[Tuple[int, List[str]]]:
+    """(pid, línea de órdenes) de los agy de los que cuelga este hook, del más cercano al más lejano. Sin /proc
+    (la Mac) o sin agy encima, ninguno."""
+    pid = os.getppid() if pid is None else pid
+    agys: List[Tuple[int, List[str]]] = []
+    for _ in range(64):
+        try:
+            with open(os.path.join(proc, str(pid), "cmdline"), "rb") as fh:
+                argv = [a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a]
+            if argv and os.path.basename(argv[0]) == "agy":
+                agys.append((pid, argv))
+            pid = _padre(pid, proc)
+        except (OSError, ValueError, IndexError):
+            break
+        if pid <= 1:
+            break
+    return agys
+
+
+def _padre(pid: int, proc: str) -> int:
+    with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as fh:
+        return int(fh.read().rsplit(")", 1)[1].split()[1])       # el campo 4, tras «pid (nombre) estado»
+
+
+def sin_preguntas(pid: Optional[int] = None, proc: str = "/proc") -> bool:
+    """¿Alguno de los agy de los que cuelga este hook va con --dangerously-skip-permissions?"""
+    return any("--dangerously-skip-permissions" in argv for _, argv in _agys_de_arriba(pid, proc))
+
+
+# --- El alcance de los encargos de Claude ---------------------------------------------------------------------
+ALCANCE = "alcance.json"
+TRABAJOS = "~/.cache/agy-plugin"
+BRAIN = "~/.gemini/antigravity-cli/brain"
+KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+OPCIONES_LOG = ("--log-file", "--log_file", "--cli_log_file")
+APROBAR = {"ordenes", "todo", "solo-lectura"}
+LECTURA = {"read_file", "view_file", "view_files", "view_file_outline", "view_code_item", "list_dir", "find_by_name",
+           "grep_search", "code_search", "codebase_search", "search_web", "read_url_content", "read_resource",
+           "list_resources", "update_steps", "task_boundary", "notify_user", "ask_user", "send_message", "wait"}
+ORDENES = {"run_command", "send_command_input", "manage_task"}
+NUNCA_EN_ENCARGO = {"run_workflow"}          # un script de Python: escribe donde quiere y el broker no lo ve
+ESCRITURA = re.compile(r"(?i)write|edit|replace|create|delete|remove|move|rename|mkdir|patch")
+CLAVE_RUTA = re.compile(r"(?i)(path|paths|file|files|filename|dir|directory|folder|uri|dest|destination)$")
+NO_ES_ORDEN = re.compile(r"(?i)summary|description|^cwd$|^action$|^taskid$|waitms|^toolaction$")
+MCP_LECTURA = re.compile(r"(?i)^(read|get|list|search|find|query|describe|fetch|view|show)(_|$)")
+POR_QUE_FUERA = ("Fuera del alcance del encargo de Claude: solo puedes escribir en {raices}. No busques otra forma "
+                 "de hacerlo: apúntalo en el informe y sigue con lo demás.")
+POR_QUE_INCIERTA = ("No se sabe dónde escribiría esto (una variable, llaves, un comodín en una carpeta intermedia, "
+                    "xargs, un cd que no se puede seguir, una línea que no se entiende, un tar o un zip con enlaces, "
+                    "patch, un editor, sudo, cambiar o quitar variables de entorno como GIT_*, HOME o PATH (también "
+                    "con env -u, env -i o unset), o una herramienta sin ruta "
+                    "clara), y en un encargo de Claude, ante la duda, no se escribe. Hazlo con rutas explícitas dentro "
+                    "de {raices}, una orden cada vez, o apúntalo en el informe.")
+POR_QUE_ARBOL = ("Eso borra, mueve o cambia una carpeta entera que tiene dentro un repositorio de git o algo que guarda "
+                 "los controles de agy: en un encargo no se hace. Hazlo con lo de dentro, por rutas explícitas, o "
+                 "apúntalo en el informe.")
+POR_QUE_ENTRADA = ("Lo que escribes a una orden en marcha no se puede revisar entero (puede ser el trozo de una orden, o "
+                   "un cd): en un encargo de Claude, lo aprueba Claude.")
+POR_QUE_PROTEGIDA = ("Eso guarda los controles de agy (el encargo, el cortafuegos, el plugin o la configuración de agy "
+                     "o de Claude): en un encargo no se toca. Apúntalo en el informe y sigue con lo demás.")
+POR_QUE_GIT = ("Eso es la configuración interna de git (lo que hay en un .git, un HEAD que convierte una carpeta en un "
+               "repositorio, o el .gitconfig): con ella, un «git status» aprobado podría ejecutar cualquier programa. "
+               "En un encargo no se toca: usa las órdenes de git, o apúntalo en el informe y sigue con lo demás.")
+POR_QUE_TODO = "El encargo pide aprobar cada escritura: Claude la revisa antes."
+POR_QUE_LECTURA = "Este encargo es de solo lectura (una revisión): no escribas nada; apúntalo en el informe."
+POR_QUE_ROTO = "El alcance.json del encargo no se puede leer: no se escribe nada hasta que Claude lo arregle."
+POR_QUE_OK = (" En un encargo de Claude, eso no lo haces tú: lo hace Claude con el OK del usuario. Apúntalo en el "
+              "informe y sigue con lo demás.")
+POR_QUE_OTRA = "«{nombre}» no es de lectura y este cortafuegos no sabe qué toca: en un encargo, lo aprueba Claude."
+POR_QUE_WORKFLOW = ("En un encargo de Claude no se lanzan workflows (run_workflow): usa run_command, que Claude ve y "
+                    "aprueba, o apúntalo en el informe.")
+POR_QUE_FALLO = ("El cortafuegos falló al mirar esta llamada, y en un encargo de Claude, ante la duda, no se deja. "
+                 "Apúntalo en el informe y sigue con lo demás.")
+
+
+def _bajo(ruta: str, raiz: str) -> bool:
+    return ruta == raiz or ruta.startswith(raiz.rstrip("/") + "/")
+
+
+def _dentro(ruta: str, raiz: str) -> bool:
+    """Estrictamente dentro: la carpeta misma no cuenta (no se puede borrar /tmp entero)."""
+    return ruta != raiz and _bajo(ruta, raiz)
+
+
+def _brain() -> str:
+    return os.path.realpath(os.path.expanduser(BRAIN))
+
+
+def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
+    """Lo que guarda los controles de agy, que en un encargo no se escribe aunque esté dentro de las raíces."""
+    casa = os.path.expanduser("~")
+    rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.join(KIT, "lib"), os.path.join(KIT, "bin"),
+             os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin")]
+    try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
+        with open(os.path.join(proc, str(_padre(apid, proc)), "cmdline"), "rb") as fh:
+            for a in (x.decode("utf-8", "replace") for x in fh.read().split(b"\0") if x):
+                if a.endswith("agy-broker.mjs") and os.path.isabs(a):
+                    rutas.append(os.path.dirname(os.path.dirname(a)))
+    except (OSError, ValueError, IndexError):
+        pass
+    return [os.path.realpath(x) for x in rutas]
+
+
+def encargo(pid: Optional[int] = None, proc: str = "/proc") -> Optional[dict]:
+    """El encargo de Claude que hace uno de los agy de los que cuelga este hook, o None si no lo es. Manda el de más
+    arriba; la carpeta («cwd»), en cambio, es la del agy más cercano, el que lanza la herramienta. Con «roto», el
+    alcance.json no se puede leer (o falta en la carpeta de trabajos del plugin)."""
+    agys = _agys_de_arriba(pid, proc)
+    for apid, argv in reversed(agys):
+        enc = _encargo_de(apid, argv, proc)
+        if enc:
+            if agys[0][0] != apid:
+                try:
+                    cwd = os.readlink(os.path.join(proc, str(agys[0][0]), "cwd"))
+                except OSError:
+                    cwd = ""
+                enc = {**enc, "cwd": cwd}
+            return enc
+    return None
+
+
+def _encargo_de(apid: int, argv: List[str], proc: str) -> Optional[dict]:
+    log = None
+    for i, a in enumerate(argv[1:], 1):
+        for op in OPCIONES_LOG:
+            if a.startswith(op + "="):
+                log = a.split("=", 1)[1]
+            elif a == op and i + 1 < len(argv):
+                log = argv[i + 1]
+    if not log:
+        return None
+    try:
+        cwd = os.readlink(os.path.join(proc, str(apid), "cwd"))
+    except OSError:
+        cwd = ""
+    log = os.path.expanduser(log)
+    if not os.path.isabs(log):
+        if not cwd:
+            return None
+        log = os.path.join(cwd, log)
+    carpeta = os.path.realpath(os.path.dirname(log))
+    ruta = os.path.join(carpeta, ALCANCE)
+    if not os.path.lexists(ruta) and not _dentro(carpeta, os.path.realpath(os.path.expanduser(TRABAJOS))):
+        return None
+    base = {"ruta": ruta, "cwd": cwd, "protegidas": _protegidas(carpeta, apid, proc)}
+    try:
+        if not os.path.isfile(ruta):
+            raise ValueError("alcance.json falta o no es un archivo")
+        with open(ruta, encoding="utf-8") as fh:
+            datos = json.load(fh)
+        raices = datos["raices"]
+        aprobar = datos.get("aprobar", "ordenes")
+        tmp = datos.get("tmp", aprobar != "solo-lectura")
+        if (not isinstance(raices, list) or aprobar not in APROBAR or not isinstance(tmp, bool)
+                or not all(isinstance(x, str) and os.path.isabs(x) for x in raices)):
+            raise ValueError("alcance.json sin forma")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {**base, "roto": True}
+    return {**base, "trabajo": str(datos.get("trabajo") or ""), "raices": [os.path.realpath(x) for x in raices],
+            "aprobar": aprobar, "tmp": tmp}
+
+
+def _protegida(ruta: str, enc: dict) -> bool:
+    return not _dentro(ruta, _brain()) and any(_bajo(ruta, p) for p in enc.get("protegidas", []))
+
+
+def _git_interno(ruta: str) -> bool:
+    """La configuración de git, que no sale en «git diff» y convierte un «git status» o «git log» aprobado en cualquier
+    programa (core.fsmonitor, core.pager, diff.external, los hooks): lo que hay bajo un .git (también un .git que es
+    archivo y lleva a otra carpeta), un HEAD (con objects/ y refs/ hace de una carpeta un repositorio que «git -C» lee),
+    lo de dentro de un repositorio sin árbol (copia.git/config) y la configuración global de git."""
+    partes = ruta.split("/")
+    if ".git" in partes or partes[-1] == "HEAD":
+        return True
+    casa = os.path.realpath(os.path.expanduser("~"))
+    if _bajo(ruta, os.path.join(casa, ".gitconfig")) or _bajo(ruta, os.path.join(casa, ".config", "git")):
+        return True
+    carpeta = os.path.dirname(ruta)
+    while carpeta not in ("", "/"):
+        if shell.es_repositorio(carpeta):
+            return True
+        carpeta = os.path.dirname(carpeta)
+    return False
+
+
+def _permitida(ruta: Optional[str], enc: dict) -> bool:
+    """¿Puede escribir aquí agy, en este encargo? Con «arbol:», en la ruta y en todo lo de debajo."""
+    if not ruta:                                         # None: no se sabe
+        return False
+    if ruta.startswith(ARBOL):
+        r = ruta[len(ARBOL):]
+        if not _permitida(r, enc) or ESPECIALES.match(r):
+            return False
+        if os.path.lexists(os.path.join(r, ".git")) or shell.es_repositorio(r):
+            return False                                 # rm -rf repo, mv repo: su .git va con él
+        return not any(_dentro(p, r) for p in enc.get("protegidas", []))
+    if not ruta.startswith("/"):                         # «remoto:…»
+        return False
+    if ESPECIALES.match(ruta):
+        return True
+    if _git_interno(ruta):                               # también en brain: un repositorio falso allí lo lee «git -C»
+        return False
+    if _dentro(ruta, _brain()):
+        return True
+    if _protegida(ruta, enc) or enc.get("aprobar") == "solo-lectura":
+        return False
+    if any(_bajo(ruta, raiz) for raiz in enc.get("raices", [])):
+        return True
+    tmp = os.path.realpath("/tmp")
+    return bool(enc.get("tmp")) and _dentro(ruta, tmp) and not ruta.startswith(tmp.rstrip("/") + "/claude-")
+
+
+def _clase(nombre: str) -> str:
+    n = nombre.lower()
+    if n in LECTURA:
+        return "lectura"
+    if n in ORDENES or "command" in n:
+        return "ordenes"
+    if n == "call_mcp_tool":
+        return "mcp"
+    if ESCRITURA.search(n):
+        return "escritura"
+    return "otra"
+
+
+def _lineas(textos: List[Tuple[str, str]]) -> List[str]:
+    """Lo que se ejecuta en una herramienta de órdenes: CommandLine, o lo que se le escribe a una orden en marcha."""
+    return [v for k, v in textos if not NO_ES_ORDEN.search(k)]
+
+
+def _carpeta_de_la_orden(args: dict, enc: dict) -> str:
+    base = enc.get("cwd") or ""
+    for k, v in args.items():
+        if str(k).lower() == "cwd" and isinstance(v, str) and v.strip():
+            return shell.expandir(v, base, False) or ""
+    return base
+
+
+def _por_encargo(nombre: str, args: dict, textos: List[Tuple[str, str]], enc: dict) -> Optional[Tuple[str, str]]:
+    """La decisión del alcance del encargo, o None."""
+    clase = _clase(nombre)
+    if clase == "lectura":
+        return None
+    raices = ", ".join(enc.get("raices") or []) or "ningún sitio"
+    if clase in ("mcp", "otra"):
+        herramienta = str(args.get("ToolName") or "") if clase == "mcp" else ""
+        if enc.get("roto"):
+            return ("deny", POR_QUE_ROTO)
+        if clase == "mcp" and MCP_LECTURA.match(herramienta):
+            return None
+        if enc.get("aprobar") == "solo-lectura":
+            return ("deny", POR_QUE_LECTURA)
+        if nombre.lower() in NUNCA_EN_ENCARGO:
+            return ("deny", POR_QUE_WORKFLOW)
+        return ("force_ask", POR_QUE_OTRA.format(nombre=herramienta or nombre))
+    entrada = clase == "ordenes" and _es_entrada(nombre, args)
+    if clase == "ordenes":
+        base = _carpeta_de_la_orden(args, enc)
+        rutas = [r for linea in _lineas(textos) for r in shell.destinos(linea, "" if entrada else base)]
+        if not rutas and not entrada:
+            return None
+    else:
+        rutas = [shell.expandir(v, enc.get("cwd") or "", False) for k, v in textos if CLAVE_RUTA.search(k)]
+        rutas = rutas or [None]              # una herramienta de escritura sin ruta reconocible
+    if enc.get("roto"):
+        return ("deny", POR_QUE_ROTO)
+    fuera = [r for r in rutas if not _permitida(r, enc)]
+    if fuera:
+        if enc.get("aprobar") == "solo-lectura":
+            return ("deny", POR_QUE_LECTURA)
+        if None in fuera:
+            return ("deny", POR_QUE_INCIERTA.format(raices=raices))
+        limpias = [r[len(ARBOL):] if r.startswith(ARBOL) else r for r in fuera if r]
+        git = [r for r in limpias if r.startswith("/") and _git_interno(r)]
+        if git:
+            return ("deny", POR_QUE_GIT + f" (querías escribir en {git[0]})")
+        arbol = [r[len(ARBOL):] for r in fuera if r and r.startswith(ARBOL) and _permitida(r[len(ARBOL):], enc)]
+        if arbol:
+            return ("deny", POR_QUE_ARBOL + f" (la carpeta: {arbol[0]})")
+        protegida = [r for r in limpias if r.startswith("/") and _protegida(r, enc)]
+        if protegida:
+            return ("deny", POR_QUE_PROTEGIDA + f" (querías escribir en {protegida[0]})")
+        return ("deny", POR_QUE_FUERA.format(raices=raices) + f" (querías escribir en {limpias[0]})")
+    if entrada:
+        if enc.get("aprobar") == "solo-lectura":
+            return ("deny", POR_QUE_LECTURA)
+        return ("force_ask", POR_QUE_ENTRADA)
+    if enc.get("aprobar") == "todo" and clase == "escritura":
+        return ("force_ask", POR_QUE_TODO)
+    return None
+
+
+def _es_entrada(nombre: str, args: dict) -> bool:
+    """¿Le escribe esta llamada a una orden en marcha? send_command_input siempre; manage_task, salvo list, status,
+    kill y compañía."""
+    n = nombre.lower()
+    if n == "send_command_input":
+        return True
+    if n != "manage_task":
+        return "input" in n
+    accion = next((str(v).strip().lower() for k, v in args.items() if str(k).lower() == "action"), "")
+    return accion not in ("list", "status", "kill", "terminate", "stop", "cancel", "get", "read", "output", "wait")
+
+
+# --- La decisión ----------------------------------------------------------------------------------------------
+def _limpio(valor: Any, clave: str = "") -> Any:
+    """Los argumentos sin las comillas de JSON con que llegan a veces («"\\"kill\\""»); los «Arguments» de una
+    herramienta MCP, abiertos."""
+    if isinstance(valor, dict):
+        return {k: _limpio(v, str(k)) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_limpio(v, clave) for v in valor]
+    if isinstance(valor, str):
+        s = valor.strip()
+        if len(s) >= 2 and s[0] == s[-1] == '"':
+            try:
+                dentro = json.loads(s)
+            except ValueError:
+                dentro = None
+            if isinstance(dentro, str):
+                return _limpio(dentro, clave)
+        if clave.lower() == "arguments" and s[:1] in ("{", "["):
+            try:
+                return _limpio(json.loads(s), clave)
+            except ValueError:
+                pass
+    return valor
+
+
+def _textos(valor: Any, clave: str = "") -> Iterator[Tuple[str, str]]:
+    """(clave, texto) de todos los argumentos, también los que van en listas o dentro de otros."""
+    if isinstance(valor, str):
+        yield clave, valor
+    elif isinstance(valor, dict):
+        for k, v in valor.items():
+            yield from _textos(v, str(k))
+    elif isinstance(valor, list):
+        for v in valor:
+            yield from _textos(v, clave)
+
+
+def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
+            enc: Optional[dict] = None) -> Optional[Tuple[str, str]]:
+    """(decisión, por qué) para una llamada de agy, o None si no hay nada que decir. Con «sin_preguntar» (agy con
+    --dangerously-skip-permissions), lo que pide el OK del usuario se bloquea: agy no lo preguntaría. Con «enc» (un
+    encargo de Claude), además, el alcance."""
+    args = _limpio(args) if isinstance(args, dict) else {}
+    textos = list(_textos(args))
+    if any(_es_secrets(v.strip()) for _, v in textos):     # una ruta a ~/secrets, en cualquier argumento
+        return ("deny", POR_QUE_SECRETS)
+    # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
+    lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
+    reglas_activas = cargar_reglas() if ruta_rules_json() else REGLAS
+    mejor: Optional[Tuple[str, str]] = None
+    for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
+        if any(_es_secrets(t) for t in tokens):
+            return ("deny", POR_QUE_SECRETS)
+        for patron, decision, por_que, _, _ in reglas_activas:
+            d = DECISION.get(decision)
+            if d and _casa(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
+                mejor = (d, por_que)
+    if enc is not None:
+        if mejor and mejor[0] == "force_ask":
+            mejor = ("deny", mejor[1] + POR_QUE_OK)
+        alcance = _por_encargo(nombre, args, textos, enc)
+        if alcance and (mejor is None or FUERZA[alcance[0]] > FUERZA[mejor[0]]):
+            mejor = alcance
+    if mejor and mejor[0] == "force_ask" and sin_preguntar:
+        return ("deny", mejor[1] + " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo "
+                "lance él.")
+    return mejor
+
+
+def _apuntar(texto: str) -> None:
+    try:
+        ruta = os.path.expanduser(REGISTRO)
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {texto}\n")
+    except OSError:
+        pass
+
+
+def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> str:
+    """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega."""
+    enc = None
+    nombre = ""
+    try:
+        enc = encargo(pid, proc)
+        llamada = (json.loads(entrada) if entrada.strip() else {}).get("toolCall") or {}
+        nombre = str(llamada.get("name") or "")
+        r = decidir(nombre, llamada.get("args"), enc=enc)
+        if r and r[0] == "force_ask":                   # solo entonces se mira cómo va agy
+            r = decidir(nombre, llamada.get("args"), sin_preguntar=sin_preguntas(pid, proc), enc=enc)
+    except Exception as e:                   # noqa: BLE001 — fuera de un encargo, un fallo aquí no bloquea a agy
+        _apuntar(f"error: {type(e).__name__}: {e}")
+        ledger.registrar("firewall", "error", agent="agy", target=nombre, detail=f"{type(e).__name__}: {e}"[:160])
+        if enc is None:
+            return ""
+        r = ("deny", POR_QUE_FALLO)
+    if not r:
+        return ""
+    trabajo = f" [encargo {enc.get('trabajo') or '?'}]" if enc else ""
+    _apuntar(f"{r[0]} {nombre}{trabajo}: {r[1][:80]}")
+    ledger.registrar(
+        "firewall",
+        r[0],
+        agent="agy",
+        target=nombre,
+        detail=r[1][:160],
+        extra={"encargo": enc.get("trabajo") or ""} if enc else None,
+    )
+    return json.dumps({"decision": r[0], "reason": r[1]}, ensure_ascii=False)
+
+
+def main(argv: List[str]) -> int:
+    entrada = ""
+    if not sys.stdin.isatty():
+        try:
+            entrada = sys.stdin.read()
+        except OSError:
+            entrada = ""
+    salida = principal(entrada)
+    if salida:
+        sys.stdout.write(salida + "\n")
+    return 0

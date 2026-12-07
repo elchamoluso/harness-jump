@@ -1,0 +1,177 @@
+# Arquitectura del Harness Multi-Agente sobre Google Drive
+
+> **En 30 segundos:** Tu agente de IA (Claude Code, OpenAI Codex o Antigravity `agy`) es solo el motor. Este harness es la **oficina portátil**: tus reglas, tu memoria, tus proyectos, tus herramientas y tus frenos de seguridad viven organizados en Google Drive y se conectan en segundos a cualquier ordenador nuevo mediante un kit ligero sin dependencias externas.
+
+---
+
+## 1. ¿Qué problema resuelve este harness?
+
+Cuando trabajas con varios agentes de programación y productividad (Claude Code, Codex y `agy`) en varias máquinas (Linux, macOS, ChromeOS) y decenas de carpetas/proyectos:
+
+1. **Cada agente lee distinto:** Claude busca `CLAUDE.md`, Codex trunca `AGENTS.md` a 32 KiB por defecto, y `agy` corta a 24 KB y no sube por carpetas sin `git`.
+2. **El contexto se fragmenta por máquina:** al cambiar de ordenador pierdes reglas, memoria de sesiones pasadas, handoffs abiertos y configuración de MCP.
+3. **Google Drive no es un repo `git`:** escribir archivos de configuración de agentes (`.claude/`, `.gemini/`, `graphify-out/`) dentro de Drive contamina unidades compartidas con clientes o compañeros.
+4. **Riesgos operativos reales:** sin escudos deterministas, un agente puede enviar un correo real sin revisión, ejecutar `git push` sin permiso, leer secretos locales (`~/secrets`) o usar la cuenta de Google equivocada en un proyecto de cliente.
+
+**La solución del harness:** separar limpiamente **lo que viaja en la nube** (reglas, memoria, catálogo MCP, mapa de proyectos) de **lo que corre en local** (adaptadores por CLI, hooks, shims y cortafuegos), garantizando que los tres agentes vean exactamente lo mismo en cualquier carpeta.
+
+---
+
+## 2. Mapa general de las 4 capas
+
+```mermaid
+flowchart TB
+    subgraph CLOUD["CAPA 1 · LA NUBE · Google Drive (viaja contigo a cualquier PC)"]
+        direction LR
+        CEREBRO["Unidad Cerebro\n(Plano de Control)\n• AGENTS.md (reglas globales)\n• proyectos.json (mapa)\n• mcp.json (catálogo MCP)\n• maquinas/*.md (fichas)\n• memoria/ + handoffs.md"]
+        PROJS["Unidades de Proyecto\n(SharedDrives por proyecto)\n• AGENTS.md en cascada\n• memoria/ + handoffs/\n• unidades satélite @Proyecto"]
+        PERSONAL["My Drive (Personal)\n• AGENTS.md\n• memoria/ personal\n• silos aislados"]
+    end
+
+    subgraph LOCAL["CAPA 2 · EL MOTOR LOCAL · Instalación mínima por PC"]
+        direction LR
+        CONF["~/.config/agentes/\nmaquina.conf\n(ID máquina + montaje Drive)"]
+        AG["cerebro-harness (Core)<br/>33 módulos Python · ~10.900 LOC · 0 deps · 239 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
+        GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
+        GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
+    end
+
+    subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
+        direction LR
+        FW["Cortafuegos unificado\n• PreToolUse en agy (shell.py 2.243 LOC)\n• execpolicy en Codex (agentes.rules)\n• deny/ask en Claude\n• bloquea ~/secrets, logins, git push y envío directo"]
+        SHIMS["Shims en ~/.local/bin\n• cuenta-shim (gws / gcloud / clasp)\n• codex-shim (MCP por carpeta)\n• graphify-shim (bloquea LLM)\n• figma-puente (agy → Codex/Claude)"]
+    end
+
+    subgraph AGENTS["CAPA 4 · LOS OPERARIOS · Misma mente, 3 motores"]
+        direction LR
+        CLAUDE["Claude Code\n• CLAUDE.md puntero\n• memoria por symlink\n• MCP por carpeta (--scope local)"]
+        CODEX["OpenAI Codex\n• project_root_markers\n• config.toml (256 KiB) + rules\n• MCP encendidos por shim"]
+        AGY["Antigravity (agy)\n• hook multi-chunk 45K\n• skills curadas (cupo)\n• cortafuegos PreToolUse"]
+    end
+
+    CEREBRO -->|"agentes sincronizar"| AG
+    PROJS & PERSONAL <-->|"lectura en cascada + memoria viva"| AG
+    CONF --> AG
+    AG --> FW
+    GWS & GRAF & AG --> SHIMS
+    FW & SHIMS --> CLAUDE & CODEX & AGY
+```
+
+---
+
+## 3. Flujo de vida de una sesión (< 1 segundo al abrir)
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario (en cualquier PC)
+    participant A as Agente (Claude / Codex / agy)
+    participant H as Hook SessionStart (agentes + gcuenta + grafo)
+    participant D as Google Drive (Cerebro + Proyecto)
+    participant S as Shims y Cortafuegos
+
+    U->>A: Abre el agente en una carpeta de trabajo
+    A->>H: Dispara SessionStart (offline, sin latencia de red)
+    H->>D: Resuelve Proyecto + Cascada AGENTS.md + Memoria + Handoffs
+    H-->>A: Inyecta máquina, cuenta Google, grafo, reglas, memoria y handoffs
+    U->>A: Pide una tarea
+    A->>S: Intenta ejecutar comando (gws, git, graphify, bash…)
+    alt Acción segura y dentro de alcance
+        S-->>A: Selecciona cuenta Google de la carpeta / grafo local y ejecuta
+    else Acción prohibida o sensible (correo sin --draft, ~/secrets, login, git push)
+        S-->>A: BLOQUEA (deny/forbidden) o PIDE CONFIRMACIÓN HUMANA
+    end
+    A->>D: Actualiza memoria / handoff / AGENTS.md según protocolo
+```
+
+---
+
+## 4. Frontera estricta: Google Drive vs. Máquina Local
+
+Una de las decisiones arquitectónicas centrales es **no ensuciar Google Drive** con archivos ejecutables, caches o configuraciones locales de agentes.
+
+```mermaid
+flowchart LR
+    subgraph DRIVE["EN GOOGLE DRIVE (sincronizado entre máquinas y compartido)"]
+        D1["AGENTS.md (cascada de instrucciones)"]
+        D2["CLAUDE.md (puntero '@AGENTS.md')"]
+        D3["memoria/MEMORY.md + notas + handoffs/"]
+        D4["Cerebro/proyectos.json + mcp.json + maquinas/*.md"]
+        D5["_agentes/*.md (documentación extendida)"]
+    end
+
+    subgraph LOCAL_ONLY["SOLO EN LOCAL (nunca pisa la Drive)"]
+        L1["~/.config/agentes/maquina.conf y mcp-codex.tsv"]
+        L2["~/.claude/ (settings.json, symlinks de memoria)"]
+        L3["~/.codex/ (config.toml, hooks.json, rules/agentes.rules, skills/)"]
+        L4["~/.gemini/ (config/hooks.json, mcp_config.json, skills-agy/)"]
+        L5["~/.local/share/graphify-global/ (grafos AST de carpetas Drive)"]
+        L6["~/.config/gws-<id>, gcloud-<id>, clasp-<id> (secretos y tokens)"]
+        L7["~/secrets (bloqueado por cortafuegos)"]
+    end
+
+    DRIVE -. "Lee y sincroniza hacia local" .-> LOCAL_ONLY
+    LOCAL_ONLY -- "PROHIBIDO escribir ejecutables o caches en Drive" x--x DRIVE
+```
+
+---
+
+## 5. Matriz de paridad Multi-CLI (Claude Code vs. Codex vs. agy)
+
+| Capacidad | Claude Code | OpenAI Codex | Antigravity (`agy`) | Cómo iguala el harness |
+|---|---|---|---|---|
+| **Archivo de reglas en carpeta** | Lee `CLAUDE.md` por defecto (ignora `AGENTS.md` salvo opción) | Lee `AGENTS.md` | Lee `AGENTS.md` (cortado a **24 KB**) | `CLAUDE.md` es un puntero `@AGENTS.md`; `instructionFiles = "claude-md-and-agents-md"` en Claude |
+| **Cascada hacia arriba** | Sube automáticamente por punteros | Sube hasta `project_root_markers` | **No sube sin repo `git`** | `codex` usa marcadores `memoria/MEMORY.md`; para `agy`, el hook inyecta toda la cascada en chunks de **45.000 chars** |
+| **Límite de contexto de reglas** | 4 MiB por archivo (10K chars en hook) | **32 KiB** truncado silencioso por defecto | **24.000 bytes** por archivo; ~48K por mensaje de hook | `agentes` sube `project_doc_max_bytes` de Codex a **256 KiB** y trocea mensajes en `agy` |
+| **Memoria por proyecto** | Nativa por carpeta (`~/.claude/projects/.../memory`) | Propia (desactivable) | Propia aislada | En Claude crea symlink a `<Proyecto>/memoria/`; en Codex apaga `features.memories = false` e inyecta por hook; en `agy` inyecta por hook |
+| **Catálogo MCP** | Registro por carpeta (`--scope local`) | `config.toml` global + flags | `mcp_config.json` global (sin `.agents/` en Drive) | `mcp.json` en Cerebro → Claude registra por ruta; `codex-shim` enciende con `-c`; `agy` recibe lista activa en hook y acorta nombres (`nombre_agy`) |
+| **Skills globales** | Todas las globales + proyecto | `~/.codex/skills/` | Cupo fijo + requiere `name:` en frontmatter | `instalar.py` cura `~/.local/share/agentes/skills-agy/`, añade `name:` faltantes y excluye plugins incompatibles |
+| **Cortafuegos de comandos** | `deny` / `ask` nativo | `execpolicy` (`agentes.rules`) | Hook `PreToolUse` (`cortafuegos.py`) | Reglas unificadas en Python; `shell.py` parsea bash real en `agy` y bloquea aunque corra con permisos relajados |
+
+---
+
+## 6. Inventario de componentes y módulos
+
+### 6.1 Plano de Control (`Cerebro/`)
+
+| Archivo | Función en el sistema |
+|---|---|
+| `AGENTS.md` | Constitución global del sistema (~16 KB): protocolos de carpetas, memoria, handoffs, cuentas Google, grafos y prohibiciones. |
+| `proyectos.json` | Registro maestro de Unidades, repos locales (`locales`), memoria delegada (`"@Proyecto"`), `silos` aislados, rutas conservadas y patrones de carpetas de trabajo vs. material. |
+| `mcp.json` | Catálogo declarativo de servidores MCP con `alcance` por globs (`X/**`, `X`, `*`), `excepto`, `registrar`, `despues` y `nombre_agy`. |
+| `maquinas/<id>.md` | Ficha autogenerada + notas manuales de cada ordenador (rutas Drive, cuentas Google por carpeta, agentes permitidos, kits). |
+| `handoffs.md` | Índice agregado y autogenerado de handoffs abiertos en los proyectos. |
+| `memoria/` | Índice `MEMORY.md` (<17 KB) y notas atómicas sobre el funcionamiento del propio sistema. |
+
+### 6.2 Motor Core (`lib/agentes/` — 33 módulos Python + 3 binarios, ~10.900 LOC, 0 dependencias)
+
+| Grupo | Módulos | Responsabilidad |
+|---|---|---|
+| **Identidad, Superficies y Mapa** | `maquina.py`, `ficha.py`, `proyectos.py`, `surface.py`, `util.py`, `toml_simple.py` | Detecta máquina, montajes Drive (Linux/ChromeOS/macOS NFC-NFD), mapa de proyectos, registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`, `opencode`) y parser TOML sin deps. |
+| **Contexto, Instrucciones y Atomicidad** | `instrucciones.py`, `contexto.py`, `generar.py`, `hook.py`, `comparar.py`, `runmark.py` | Calcula cascada de `AGENTS.md`, `ContextTree.layout` compacto, compila reglas globales, inyecta `sub_agents/`, ejecuta `SessionStart` y garantiza escrituras atómicas + SHA-256 (`tree_fingerprint`). |
+| **Memoria, Validación y Mantenimiento** | `memoria.py`, `iniciar.py`, `revisar.py`, `validar.py`, `mantener.py`, `doctor.py` | Enlaza memorias (con `harness_fingerprint`), audita Drive (`revisar`), valida hooks/skills/scripts/subagentes (`validar.py`), ejecuta cron y backups diarios. |
+| **Adaptación Multi-CLI, MCP y Onboarding** | `claude.py`, `codex.py`, `instalar.py`, `mcp.py`, `onboarding.py`, `demo.py`, `cli.py` | Adapta `settings.json`, `config.toml`, skills curadas, catálogo MCP, wizard `agentes init`, `agentes demo` (10 checks offline) y CLI unificada. |
+| **Seguridad, Trazabilidad y Harnessing** | `reglas.py`, `cortafuegos.py`, `shell.py`, `envguard.py`, `ledger.py`, `evaluar.py`, `reflexionar.py` | Parser completo de Bash (`shell.py`), `PreToolUse` + `rules.json`, `scrub_env`, `ledger.jsonl`, `agentes eval` (`None` en fallo técnico) y `agentes reflexionar` (*Propose → Probe → Compose* + `EXPERIENCE.md`). |
+| **Binarios / Shims** | `bin/agentes`, `bin/codex-shim`, `bin/figma-puente` | Punto de entrada CLI, scrubbing de claves ajenas + MCP dinámico en Codex y puente para herramientas externas con entorno saneado. |
+
+### 6.3 Módulos opcionales del ecosistema
+
+| Módulo | Tamaño | Qué aporta al harness | Estado OSS actual |
+|---|---|---|---|
+| **`gws-cuentas`** | ~1.250 LOC Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). | Público MIT (`elchamoluso/gws-cuentas`), 0 refs personales |
+| **`graphify-global`** | ~1.024 LOC Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
+| **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
+| **`rutas-jump`** | Bash + UI web | Atajos `cd-*` generados desde Drive + dashboard local `:7777`. | Público (`elchamoluso/rutas-jump`) |
+
+---
+
+## 7. Auditoría de Saneamiento MIT (Completada en Fases A–D)
+
+La extracción *clean-room* eliminó las **64 referencias personales** detectadas en la auditoría inicial, dejando **0 coincidencias** en todo el repositorio:
+
+| Categoría | Cantidad original | Transformación aplicada en `cerebro-harness` (MIT) |
+|---|---:|---|
+| **1. Reglas de negocio en código** | 2 reglas (6 líneas) | Extraídas reglas específicas de un canal interno de mensajería a `Cerebro/rules.json` configurable (con defaults genéricos seguros: `git push`, `gws/gcloud/clasp login`, `gmail ... send`). |
+| **2. Autotest de execpolicy** | 2 líneas | `codex.py` valida `codex execpolicy check` contra una regla genérica del catálogo (`gws auth login`). |
+| **3. Lista de servidores puente** | 2 líneas | `bin/figma-puente` lee servidores Figma específicos de una cuenta desde configuración o variable `AGENTES_FIGMA_SERVERS`, usando `envguard.scrub_env()`. |
+| **4. Configs y plantillas de ejemplo** | 28 líneas | Reemplazados por `config/proyectos.json` y `templates/brain/` 100% genéricos (`Workspace/ClientA`, `Study`, `Personal`). |
+| **5. Comentarios, docstrings y tests** | ~30 líneas | Reescritos a terminología neutra (`ClientA`, `ClientBeta`, `ClientGamma`, `workstation-a`), verificados con escaneo estricto (0 fugas). |

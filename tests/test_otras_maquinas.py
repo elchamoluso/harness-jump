@@ -1,0 +1,128 @@
+"""El kit en las otras máquinas: los agentes que se permiten (G-3), ~/.claude en la Drive y launchd en la Mac."""
+
+import json
+import os
+import plistlib
+
+from apoyo import Entorno, escribir
+from agentes import doctor, ficha, generar, hook, instalar, maquina
+
+
+class OtrasMaquinas(Entorno):
+    def setUp(self):
+        super().setUp()
+        os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
+        os.makedirs(os.environ["AGENTES_GEMINI_DIR"])          # hay un ~/.gemini, aunque agy no se permita
+        escribir(self.u("Cerebro", "AGENTS.md"), "# Cerebro\n\n- Regla común.\n")
+        self.conf = os.environ["AGENTES_MAQUINA_CONF"]
+
+    def conf_mas(self, *lineas):
+        with open(self.conf, "a", encoding="utf-8") as fh:
+            fh.write("".join(linea + "\n" for linea in lineas))
+        return maquina.cargar()
+
+    def test_con_g3_solo_se_sincroniza_claude(self):
+        m = self.conf_mas("agentes|claude")
+        self.assertTrue(m.permite("claude"))
+        self.assertFalse(m.permite("agy"))
+        self.assertEqual([c.agente for c in generar.planear(m)], ["claude"])
+        self.assertEqual(list(generar.al_dia(m)), ["claude"])
+        rutas = [ruta for _, ruta, _ in instalar.planear(m)]
+        self.assertFalse(any(".gemini" in r or ".codex" in r for r in rutas))
+        salida = json.loads(hook.principal("agy", json.dumps({"workspacePaths": [self.home]})))
+        self.assertIn("En esta máquina no se permite agy", salida["injectSteps"][0]["systemMessage"]["systemMessage"])
+
+    def test_un_agente_que_no_existe_es_un_error(self):
+        m = self.conf_mas("agentes|claude,gemini")
+        self.assertTrue(any("gemini" in e for e in m.errores))
+        self.assertEqual(m.agentes, ("claude",))
+
+    def test_las_reglas_de_claude_en_otro_archivo(self):
+        m = self.conf_mas("reglas_claude|~/.claude/agentes-global.md")
+        c = {c.agente: c for c in generar.planear(m)}["claude"]
+        self.assertEqual(c.ruta, os.path.join(self.home, ".claude", "agentes-global.md"))
+        generar.escribir(c)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "CLAUDE.md")))
+        self.assertTrue(generar.al_dia(m)["claude"])
+
+    def test_nada_de_los_agentes_se_escribe_en_la_drive(self):
+        # La Mac enlaza ~/.claude/CLAUDE.md y settings.json al cerebro de su My Drive, que leen otras máquinas.
+        cerebro_mac = os.path.join(self.drive, "MyDrive", ".claude")
+        escribir(os.path.join(cerebro_mac, "CLAUDE.md"), "a mano\n")
+        escribir(os.path.join(cerebro_mac, "settings.json"), "{}\n")
+        for nombre in ("CLAUDE.md", "settings.json"):
+            os.symlink(os.path.join(cerebro_mac, nombre), os.path.join(self.home, ".claude", nombre))
+        m = maquina.cargar()
+        c = {c.agente: c for c in generar.planear(m)}["claude"]
+        self.assertIn("está en la Drive", c.error)
+        self.assertIn("reglas_claude|", c.error)
+        aplicar = next(a for q, _, a in instalar.planear(m) if "agentes hook claude" in q)
+        with self.assertRaises(RuntimeError):
+            aplicar()
+        with open(os.path.join(cerebro_mac, "settings.json"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "{}\n")                    # intacto
+        m = self.conf_mas("reglas_claude|~/.claude/agentes-global.md")
+        self.assertIsNone({c.agente: c for c in generar.planear(m)}["claude"].error)
+
+    def test_el_doctor_no_mira_agy_ni_codex_si_no_se_permiten(self):
+        escribir(self.u("Cerebro", "mcp.json"),
+                 json.dumps({"servidores": {"figma": {"url": "https://mcp.figma.com/mcp", "alcance": ["*"]}}}))
+        m = self.conf_mas("agentes|claude")
+        lineas = [linea for _, ls in doctor.comprobar(m) for linea in ls]
+        self.assertFalse([t for _, t in lineas if "mcp_config.json" in t])
+        self.assertIn(("·", "Codex no se permite en esta máquina (agentes|claude)"), lineas)
+        self.assertFalse([t for s, t in lineas if s == "✗" and ("agy" in t or "Codex" in t)])
+
+    def test_la_ficha_no_ejecuta_los_agentes_que_no_se_permiten(self):
+        # Un «agy» y un «codex» que dejan huella si alguien los ejecuta.
+        huella = os.path.join(self.tmp, "ejecutados")
+        bin_ = os.path.join(self.tmp, "bin")
+        for nombre in ("agy", "codex"):
+            escribir(os.path.join(bin_, nombre), f'#!/bin/sh\necho {nombre} >> "{huella}"\necho 9.9\n')
+            os.chmod(os.path.join(bin_, nombre), 0o755)
+        os.environ["PATH"] = bin_ + ":/usr/bin:/bin"
+        texto = ficha.generar(self.conf_mas("agentes|claude"))
+        self.assertFalse(os.path.exists(huella))
+        self.assertIn("| agy | no se permite aquí |", texto)
+        self.assertIn("| codex | no se permite aquí |", texto)
+
+    def test_la_ficha_de_la_mac_dice_donde_esta_la_drive(self):
+        # En la Mac no hay «drive|»: un montaje por cuenta y una línea «unidad|» por Unidad.
+        escribir(self.conf, "maquina|pruebas\n"
+                 f"compartidas|{self.compartidas}\n"
+                 f"mydrive|{os.path.join(self.drive, 'MyDrive')}\n"
+                 f"unidad|Workspace|{self.u('Workspace')}\n")
+        lineas = ficha.generar(maquina.cargar(), versiones=False).splitlines()
+        i = next((n for n, linea in enumerate(lineas) if linea.startswith("- **Drive:**")), None)
+        self.assertIsNotNone(i, "la ficha no tiene la línea de la Drive")
+        self.assertIn(self.compartidas, lineas[i])
+        self.assertTrue(lineas[i + 1].startswith("  - Workspace: "))
+
+
+class Launchd(Entorno):
+    def setUp(self):
+        super().setUp()
+        del os.environ["AGENTES_SIN_TEMPORIZADOR"]
+        os.environ["AGENTES_PLATAFORMA"] = "darwin"
+        os.environ["AGENTES_LAUNCHD_DIR"] = os.path.join(self.home, "Library", "LaunchAgents")
+        self.registro = os.path.join(self.tmp, "launchctl.log")
+        cargado = os.path.join(self.tmp, "cargado")
+        bin_ = os.path.join(self.tmp, "bin")
+        escribir(os.path.join(bin_, "launchctl"),
+                 f'#!/bin/sh\necho "$@" >> "{self.registro}"\n'
+                 f'case $1 in print) [ -f "{cargado}" ] ;; bootstrap) touch "{cargado}" ;; esac\n')
+        os.chmod(os.path.join(bin_, "launchctl"), 0o755)
+        os.environ["PATH"] = bin_ + ":/usr/bin:/bin"
+
+    def test_el_agente_de_launchd_de_la_mac(self):
+        que, ruta, aplicar = instalar.temporizador()
+        self.assertIn("launchd", que)
+        aplicar()
+        with open(ruta, "rb") as fh:
+            plist = plistlib.load(fh)
+        self.assertEqual(plist["ProgramArguments"], [os.path.join(self.home, ".local", "bin", "agentes"), "mantener"])
+        self.assertEqual(plist["StartInterval"], 7200)
+        self.assertTrue(plist["RunAtLoad"])
+        with open(self.registro, encoding="utf-8") as fh:
+            self.assertIn(f"bootstrap gui/{os.getuid()} {ruta}", fh.read())
+        self.assertIsNone(instalar.temporizador())                  # escrito y cargado: nada que hacer

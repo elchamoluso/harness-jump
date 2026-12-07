@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# figma-puente — Figma para agy a través de Codex o de Claude (agentes-global: ~/.local/bin/figma-puente apunta
+# aquí). agy no entra en el MCP de Figma: Figma solo deja registrarse a los clientes de su catálogo y Antigravity
+# no está (google-antigravity/antigravity-cli#496). Codex y Claude sí, con la cuenta de Figma de cada carpeta y
+# con las skills de Figma, así que agy les pasa la tarea y recibe lo que han hecho.
+#
+# - Codex (por defecto): «codex exec» con el sandbox de solo lectura, y sin pedir aprobación para las herramientas
+#   de los servidores de Figma (solo esas); el shim enciende los MCP de la carpeta. Va
+#   sin el hook ni los AGENTS.md del proyecto (sus reglas globales sí): esto reduce drásticamente el consumo
+#   de tokens de entrada en consultas puntuales. Con --contexto, los carga.
+# - Claude: «claude -p» sin preguntar, y solo con el MCP de Figma, Skill y Read.
+# - Imprime la respuesta y, al final, la sesión, para seguir en ella con --seguir. Cada llamada deja su registro
+#   en ~/.cache/figma-puente/ (nunca en la Drive) durante 30 días.
+set -uo pipefail
+
+USO='uso: figma-puente [--con codex|claude] [--contexto] [--seguir <sesión>] "<tarea>"   («-» lee la tarea de stdin)'
+TOPE=${FIGMA_PUENTE_TOPE:-900}          # segundos: 15 min
+PREAMBULO='Trabajas en Figma por encargo de agy (Antigravity CLI), que no puede usar el MCP de Figma. Usa el MCP de Figma de esta carpeta. Antes de usar use_figma, carga la skill figma-use, y también la que encaje con la tarea (figma-generate-design, figma-generate-library, figma-use-figjam, figma-use-slides…). No cambies archivos locales ni lances órdenes que escriban. Al terminar, responde en el idioma de la tarea: qué has hecho, los enlaces de Figma (archivo y nodos), los ID de los nodos creados o cambiados, y lo que no has podido hacer y por qué.'
+
+con=codex
+seguir=""
+contexto=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --contexto) contexto=1; shift ;;
+        --con) con=${2-}; shift 2 || shift ;;
+        --con=*) con=${1#--con=}; shift ;;
+        --seguir) seguir=${2-}; shift 2 || shift ;;
+        --seguir=*) seguir=${1#--seguir=}; shift ;;
+        -h | --help | --ayuda) printf '%s\n' "$USO"; exit 0 ;;
+        --) shift; break ;;
+        -?*) printf 'figma-puente: no conozco la opción %s\n%s\n' "$1" "$USO" >&2; exit 2 ;;
+        *) break ;;
+    esac
+done
+tarea=$*
+[ "$tarea" = - ] && tarea=$(cat)
+if [ -z "${tarea//[[:space:]]/}" ]; then
+    printf '%s\n' "$USO" >&2
+    exit 2
+fi
+case $con in
+    codex | claude) ;;
+    *) printf 'figma-puente: --con es codex o claude, no «%s»\n' "$con" >&2; exit 2 ;;
+esac
+if ! command -v "$con" >/dev/null 2>&1; then
+    printf 'figma-puente: «%s» no está en el PATH\n' "$con" >&2
+    exit 127
+fi
+# En una sesión que sigue, el encargo ya lo tiene: va solo la tarea.
+if [ -n "$seguir" ]; then texto=$tarea; else texto="$PREAMBULO
+
+Tarea:
+$tarea"; fi
+
+dir=${XDG_CACHE_HOME:-$HOME/.cache}/figma-puente
+mkdir -p "$dir" && chmod 700 "$dir"
+find "$dir" -type f -mtime +30 -delete 2>/dev/null
+base="$dir/$(date +%Y%m%d-%H%M%S)-$$-$con"
+
+if [ "$con" = codex ]; then
+    orden=(codex exec)
+    [ -n "$seguir" ] && orden+=(resume "$seguir")
+    orden+=(--skip-git-repo-check -c 'sandbox_mode="read-only"')
+    [ -z "$contexto" ] && orden+=(--disable hooks -c project_doc_max_bytes=0)
+    # Figma marca use_figma como destructiva, y «codex exec» (sin aprobaciones) la rechazaba: «MCP tool call
+    # requires approval, but approval policy is never». Se aprueban los servidores Figma configurados en
+    # FIGMA_PUENTE_SERVERS (por defecto: figma), y solo en estas llamadas.
+    figma_srvs=${FIGMA_PUENTE_SERVERS:-figma}
+    for srv in ${figma_srvs//,/ }; do
+        grep -q "^\[mcp_servers\.$srv\]" "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null &&
+            orden+=(-c "mcp_servers.$srv.default_tools_approval_mode=\"approve\"")
+    done
+    orden+=(--json -o "$base.txt" "$texto")
+    runner=("${orden[@]}")
+    agentes_bin=$(command -v agentes 2>/dev/null || printf '%s/agentes' "$(dirname "$0")")
+    if [ -x "$agentes_bin" ]; then
+        runner=("$agentes_bin" env-exec --channel codex -- "${orden[@]}")
+    fi
+    timeout "$TOPE" "${runner[@]}" </dev/null >"$base.jsonl" 2>"$base.err"
+    rc=$?
+    sesion=$(python3 -I -c '
+import json, sys
+for linea in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    try:
+        e = json.loads(linea)
+    except ValueError:
+        continue
+    if e.get("type") == "thread.started" and e.get("thread_id"):
+        print(e["thread_id"])
+        break
+' "$base.jsonl" 2>/dev/null)
+    respuesta=$(cat "$base.txt" 2>/dev/null)
+else
+    # El texto va antes que --allowedTools: esa opción admite varios valores y se lo tragaría.
+    orden=(claude -p "$texto" --output-format json --permission-mode dontAsk)
+    [ -n "$seguir" ] && orden+=(--resume "$seguir")
+    figma_srvs=${FIGMA_PUENTE_SERVERS:-figma}
+    allowed_tools="mcp__plugin_figma_figma Skill Read"
+    for srv in ${figma_srvs//,/ }; do
+        allowed_tools="mcp__$srv $allowed_tools"
+    done
+    orden+=(--allowedTools "$allowed_tools")
+    runner=("${orden[@]}")
+    agentes_bin=$(command -v agentes 2>/dev/null || printf '%s/agentes' "$(dirname "$0")")
+    if [ -x "$agentes_bin" ]; then
+        runner=("$agentes_bin" env-exec --channel claude -- "${orden[@]}")
+    fi
+    timeout "$TOPE" "${runner[@]}" </dev/null >"$base.json" 2>"$base.err"
+    rc=$?
+    { IFS= read -r sesion; respuesta=$(cat); } < <(python3 -I -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    d = {}
+print(d.get("session_id") or "")
+print(d.get("result") or "", end="")
+' "$base.json" 2>/dev/null)
+fi
+sesion=${sesion:-$seguir}
+
+if [ -n "${respuesta//[[:space:]]/}" ]; then
+    printf '%s\n' "$respuesta"
+fi
+if [ "$rc" -ne 0 ] || [ -z "${respuesta//[[:space:]]/}" ]; then
+    [ "$rc" -eq 124 ] && printf 'figma-puente: %s se cortó a los %s s\n' "$con" "$TOPE" >&2
+    printf 'figma-puente: %s no terminó bien (código %s). Lo último que dijo:\n' "$con" "$rc" >&2
+    grep -v -e 'Reading additional input from stdin' "$base.err" 2>/dev/null | tail -n 5 >&2
+    [ "$rc" -eq 0 ] && rc=1
+fi
+if [ -n "$sesion" ]; then
+    seguir_con=""
+    [ "$con" = claude ] && seguir_con="--con claude "
+    printf '\n— figma-puente: sesión de %s %s (para seguir: figma-puente %s--seguir %s "<tarea>")\n' \
+        "$con" "$sesion" "$seguir_con" "$sesion"
+fi
+exit "$rc"

@@ -1,0 +1,138 @@
+"""Tests for `reflexionar.py`: signals, omitted-is-inherited, parallel/sequential probing, and EXPERIENCE.md."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import apoyo  # noqa: F401
+from agentes import ledger, reflexionar
+
+
+class ReflexionarTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="reflex-test-"))
+        self.env_antes = dict(os.environ)
+        self.harness = os.path.join(self.tmp, "brain")
+        shutil.copytree(os.path.join(apoyo.KIT, "templates", "brain"), self.harness)
+        self.ledger_path = os.path.join(self.tmp, "ledger.jsonl")
+        os.environ["AGENTES_LEDGER_PATH"] = self.ledger_path
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.env_antes)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_collects_signals_and_respects_read_only_by_default(self):
+        ledger.registrar("firewall", "deny", agent="agy", target="run_command", detail="cat ~/secrets/key")
+        handoff_file = os.path.join(self.harness, "memory", "handoffs", "HANDOFF-demo.md")
+        with open(handoff_file, "w", encoding="utf-8") as fh:
+            fh.write("# Handoff pendiente de prueba\n\nFalta revisar hooks.\n")
+        eval_rep = {
+            "suite": "test",
+            "tareas": [{"id": "hook-check", "status": "fail", "mean_score": 0.5, "discrepancia": False}],
+        }
+
+        inf = reflexionar.reflexionar(
+            harness_dir=self.harness,
+            ledger_path=self.ledger_path,
+            eval_report=eval_rep,
+            eval_suite=os.path.join(self.harness, "evals", "starter.json"),
+            modo="parallel",
+        )
+        fuentes = {s.fuente for s in inf.senales}
+        self.assertEqual(fuentes, {"ledger", "eval", "handoff"})
+        self.assertEqual(len(inf.promovidas), len(inf.propuestas))
+        # Read-only default must NOT mutate harness_dir
+        self.assertEqual(inf.aplicadas, [])
+        self.assertFalse(os.path.exists(os.path.join(self.harness, "memory", "EXPERIENCE.md")))
+        self.assertFalse(any(fn.startswith("leccion-") for fn in os.listdir(os.path.join(self.harness, "memory"))))
+
+    def test_omitted_is_inherited_and_sequential_reverts_bad_proposals(self):
+        bad_escape = reflexionar.Propuesta(
+            id="p-escape",
+            tipo="nota_memoria",
+            titulo="Escape",
+            ruta_rel="../outside.md",
+            modo_edicion="crear",
+            contenido="x",
+            razon="test",
+            evidencia="test",
+            harness_fp="000",
+        )
+        with self.assertRaises(ValueError):
+            reflexionar.aplicar_parche_en_dir(self.harness, bad_escape)
+
+        good = reflexionar.Propuesta(
+            id="p-good",
+            tipo="nota_memoria",
+            titulo="Good lesson",
+            ruta_rel="memory/leccion-good.md",
+            modo_edicion="crear",
+            contenido="---\nname: good\ndescription: \"Valid lesson.\"\n---\nBody\n",
+            razon="good",
+            evidencia="ev",
+            harness_fp="111",
+        )
+        breaks_validator = reflexionar.Propuesta(
+            id="p-bad-sub",
+            tipo="ajuste_skill",
+            titulo="Broken subagent",
+            ruta_rel="sub_agents/broken/AGENT.md",
+            modo_edicion="crear",
+            contenido="Sin frontmatter ni nada",
+            razon="broken",
+            evidencia="ev",
+            harness_fp="111",
+        )
+        probes = reflexionar.probar_propuestas(
+            self.harness,
+            [breaks_validator, good],
+            eval_suite=os.path.join(self.harness, "evals", "starter.json"),
+            modo="sequential",
+        )
+        by_id = {p.propuesta_id: p for p in probes}
+        self.assertFalse(by_id["p-bad-sub"].promovible)
+        self.assertTrue(by_id["p-good"].promovible)
+        # In sequential mode, reverting p-bad-sub ensured p-good passed validar_arbol cleanly
+        self.assertTrue(by_id["p-good"].validar_ok)
+
+    def test_aplicar_writes_promoted_and_experience_md_and_cli_json(self):
+        ledger.registrar("firewall", "force_ask", agent="agy", target="run_command", detail="git push")
+        inf = reflexionar.reflexionar(
+            harness_dir=self.harness,
+            ledger_path=self.ledger_path,
+            eval_suite=os.path.join(self.harness, "evals", "starter.json"),
+            aplicar=True,
+        )
+        self.assertGreaterEqual(len(inf.aplicadas), 1)
+        exp = os.path.join(self.harness, "memory", "EXPERIENCE.md")
+        self.assertTrue(os.path.isfile(exp))
+        with open(exp, encoding="utf-8") as fh:
+            txt = fh.read()
+        self.assertIn("Experience Library", txt)
+        self.assertIn("Promovidas:", txt)
+
+        r = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                f"{apoyo.KIT}/bin/agentes",
+                "reflexionar",
+                "--harness",
+                self.harness,
+                "--ledger",
+                self.ledger_path,
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        data = json.loads(r.stdout)
+        self.assertEqual(data["modo"], "parallel")
+        self.assertEqual(data["aplicadas"], [])

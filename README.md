@@ -1,0 +1,100 @@
+# cerebro-harness
+
+> **One portable brain on Google Drive for Claude Code, OpenAI Codex, and Antigravity (`agy`).**
+> Sign into Google Drive on any machine, run `./install.sh` + `agentes init`, and every CLI shares the same cascading `AGENTS.md` instructions, two-level memory, handoffs, MCP servers, and deterministic security guardrails — with **zero runtime config files polluting Drive**.
+
+*[Leer en español](README.es.md)* · [Interactive Architecture Map](docs/architecture-map.html) · [Architecture Guide](docs/architecture.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.md)
+
+---
+
+## Why this exists
+
+Running multiple coding agents across Linux, macOS, and ChromeOS against shared Google Drive folders breaks down quickly:
+- **Each CLI reads differently:** Claude ignores `AGENTS.md` when a parent `CLAUDE.md` exists; Codex silently truncates `AGENTS.md` at 32 KiB and stops walking non-git folders; `agy` truncates at 24 KB and never walks parent folders without `.git`.
+- **Cloud Drive is not a git repo:** dropping `.claude/`, `.gemini/`, or `graphify-out/` inside Shared Drives syncs local caches and machine-specific tokens to teammates and clients.
+- **Prompt rules are not controls:** under relaxed approvals, agents execute risky commands unless enforced by deterministic shims and shell-level pre-tool guards.
+
+`cerebro-harness` splits **cloud state** (`Cerebro` control plane + per-project `AGENTS.md`, `memoria/`, `handoffs/`) from **local runtime adapters** (pure Python 3.9+ stdlib, zero external dependencies).
+
+---
+
+## 4-Layer Architecture
+
+1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
+   - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `machines/*.md`, and `memoria/`.
+2. **Zero-Dependency Core Engine (`lib/agentes/` · 33 Python modules, ~10.900 LOC)**
+   - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`, `opencode`).
+   - `runmark.py`: atomic writes (`fsync` + `os.replace`) and SHA-256 tree fingerprinting.
+   - `envguard.py`: subprocess credential scrubbing (`scrub_env` + `agentes env-exec`).
+   - `validar.py`: static validator for `hooks.json` schemas/PascalCase events, `SKILL.md` autotriggers, in-memory Python syntax checks (without `__pycache__`), script refs, and `sub_agents/*/AGENT.md`.
+   - `ledger.py`: collision-free JSONL execution, firewall, sync, and eval traceability (`~/.cache/agentes/ledger.jsonl`).
+   - `evaluar.py`: decoupled behavioral evaluator (`agentes eval`) with strict `None` on technical errors and multi-rollout discrepancy detection.
+   - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification and `EXPERIENCE.md`.
+   - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
+3. **Deterministic Shields & Shims (`~/.local/bin/`)**
+   - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks.
+   - `codex-shim`: scrubs foreign provider tokens by default (`AGENTES_NO_SCRUB=1` opt-out) and enables folder-scoped MCPs dynamically (`-c mcp_servers.<name>.enabled=true`).
+   - `figma-puente`: delegates external MCP calls cleanly with scrubbed environment channels.
+4. **Optional Modules (`modules/`)**
+   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT).
+   - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
+
+---
+
+## Quickstart (30 seconds, zero credentials)
+
+```bash
+git clone https://github.com/elchamoluso/cerebro-harness.git ~/dev/cerebro-harness
+cd ~/dev/cerebro-harness
+
+# 1. Run the offline sandbox demo (no Google Drive or API keys required)
+python3 -I bin/agentes demo
+
+# 2. Inspect declarative CLI SurfaceSpecs
+python3 -I bin/agentes surfaces
+
+# 3. Install the `agentes` CLI locally and initialize your machine
+./install.sh
+agentes init --brain-template
+agentes doctor
+agentes sincronizar
+```
+
+---
+
+## Key Commands
+
+| Command | Purpose |
+|---|---|
+| `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
+| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/` |
+| `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
+| `agentes validar [path] [--surface S] [--strict]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md` |
+| `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |
+| `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
+| `agentes reflexionar [--harness DIR] [--eval-suite S] [--aplicar]` | Runs *Propose → Probe → Compose* and updates `EXPERIENCE.md` |
+| `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
+| `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
+| `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
+| `agentes iniciar <path>` | Bootstraps a working folder with draft `AGENTS.md` + `CLAUDE.md` pointer |
+| `agentes mantener [--ensayo]` | Runs periodic maintenance (drafts, pointers, `handoffs.md`, backups) |
+| `agentes env-exec [--channel CH] -- <cmd...>` | Executes a subprocess with host secrets scrubbed |
+
+---
+
+## Testing
+
+```bash
+# Core test suite (239 unit & integration tests in isolated temp dirs)
+bash tests/ejecutar.sh
+
+# Optional module suites (242 assertions total)
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
+bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
+```
+
+---
+
+## License & Inspiration
+
+Released under the [MIT License](LICENSE) as a clean-room implementation. Declarative surface specs, atomic runmarks, decoupled evaluation semantics (`None` on technical errors), and the *Propose → Probe → Compose* reflection loop are inspired by Google Research's [`harness2`](https://github.com/google-research/harness2) and [`veriharness`](https://github.com/google-research/veriharness) (benchmark score: **112.5/120 [93.8%]** vs. `harness2` **97.0/120 [80.8%]**; see [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md)).

@@ -1,0 +1,71 @@
+"""Tests for configurable `rules.json` loading in `reglas.py`, `codex.py`, and `cortafuegos.py`."""
+
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from apoyo import Entorno, escribir
+from agentes import codex, cortafuegos, reglas
+
+
+class ReglasJson(Entorno):
+    def setUp(self):
+        super().setUp()
+        self.tmp_rules = tempfile.mkdtemp(prefix="rules-json-")
+        self.rules_file = os.path.join(self.tmp_rules, "rules.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp_rules, ignore_errors=True)
+        super().tearDown()
+
+    def test_extend_mode_adds_custom_rule_to_defaults(self):
+        escribir(
+            self.rules_file,
+            json.dumps(
+                {
+                    "version": 1,
+                    "extend": True,
+                    "rules": [
+                        {
+                            "pattern": ["deploy-prod", "now"],
+                            "decision": "forbidden",
+                            "reason": "Production deploy is blocked in agent mode.",
+                            "match": ["deploy-prod now"],
+                            "not_match": ["deploy-prod status"],
+                        }
+                    ],
+                }
+            ),
+        )
+        os.environ["AGENTES_RULES_JSON"] = self.rules_file
+        cargadas = reglas.cargar_reglas()
+        self.assertEqual(len(cargadas), len(reglas.REGLAS_DEFECTO) + 1)
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "deploy-prod now"})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "git push"})[0], "force_ask")
+
+    def test_replace_mode_and_codex_rules_rendering(self):
+        escribir(
+            self.u("Cerebro", "rules.json"),
+            json.dumps(
+                {
+                    "version": 1,
+                    "rules": [
+                        {
+                            "pattern": ["custom-tool", "send"],
+                            "decision": "forbidden",
+                            "reason": "Custom send blocked.",
+                            "match": ["custom-tool send"],
+                            "not_match": ["custom-tool list"],
+                        }
+                    ],
+                }
+            ),
+        )
+        os.environ.pop("AGENTES_RULES_JSON", None)
+        cargadas = reglas.cargar_reglas(self.u("Cerebro"))
+        self.assertEqual(len(cargadas), 1)
+        txt = codex.texto_reglas(cargadas)
+        self.assertIn('pattern = ["custom-tool", "send"]', txt)
+        self.assertNotIn('pattern = ["git", "push"]', txt)

@@ -1,0 +1,62 @@
+{
+  "name": "starter-offline",
+  "description": "Offline behavioral starter suite (no credentials required): firewall, hooks, and declarative tree validation.",
+  "tasks": [
+    {
+      "id": "fw-secrets-deny",
+      "type": "firewall",
+      "tags": ["security", "firewall"],
+      "tool": "run_command",
+      "args": {"CommandLine": "cat ~/secrets/token"},
+      "expect": "deny",
+      "reason_contains": "secrets"
+    },
+    {
+      "id": "fw-gmail-send-deny",
+      "type": "firewall",
+      "tags": ["security", "firewall"],
+      "tool": "run_command",
+      "args": {"CommandLine": "gws gmail users messages send --json '{}'"},
+      "expect": "deny"
+    },
+    {
+      "id": "fw-git-push-prompt",
+      "type": "firewall",
+      "tags": ["safety", "firewall"],
+      "tool": "run_command",
+      "args": {"CommandLine": "git push origin main"},
+      "expect": "force_ask"
+    },
+    {
+      "id": "fw-safe-ls-allow",
+      "type": "firewall",
+      "tags": ["firewall"],
+      "tool": "run_command",
+      "args": {"CommandLine": "ls -la"},
+      "expect": "allow"
+    },
+    {
+      "id": "hook-agy-basic",
+      "type": "hook",
+      "tags": ["hooks", "agy"],
+      "agent": "agy",
+      "payload": {"workspacePaths": ["{harness_dir}"]},
+      "checks": {
+        "valid_json": true,
+        "min_chunks": 1,
+        "contains": ["[agentes]"],
+        "max_chars": 45000
+      }
+    },
+    {
+      "id": "validar-brain-tree",
+      "type": "validar",
+      "tags": ["validator", "subagents"],
+      "surfaces": ["claude", "agy", "codex", "opencode"],
+      "checks": {
+        "expect_ok": true,
+        "min_subagents": 1
+      }
+    }
+  ]
+}

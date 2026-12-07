@@ -1,0 +1,535 @@
+"""Static deep validator for hooks, skills, scripts, and declarative subagents.
+
+Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/tree.py`):
+validates `hooks.json` schemas and PascalCase event names against `SurfaceSpec`, checks `SKILL.md`
+frontmatter and autotrigger coverage, compiles Python scripts in-memory without writing
+`__pycache__` (safe on 9p Drive mounts), verifies local script/file references, and enforces the
+declarative `sub_agents/<name>/AGENT.md` contract.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.parse
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+from . import surface
+from .surface import SurfaceSpec
+from .util import leer_texto, listar, real
+
+MODOS_SUBAGENTE = frozenset({"subagent", "primary", "all"})
+_PASCAL_CASE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+_FRONT_RE = re.compile(r"^---\r?\n(.*?)\r?\n---(?:\r?\n(.*))?$", re.DOTALL)
+_FRONT_VACIO_RE = re.compile(r"^---\r?\n---(?:\r?\n(.*))?$", re.DOTALL)
+_BLOQUE_CODIGO = re.compile(r"```.*?```", re.DOTALL)
+_ENLACE_MD = re.compile(r"\[[^\]\n]*\]\((<[^>\n]+>|[^)\s\n]+)(?:\s+\"[^\"\n]*\")?\)")
+_BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+_ESQUEMA_URL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
+_EXT_SCRIPT = (".py", ".sh", ".mjs", ".js", ".ts")
+_SALTAR_DIRS = frozenset({"__pycache__", ".git", ".venv", "venv", "node_modules"})
+_SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills", ".opencode/skills")
+
+
+@dataclass
+class Problema:
+    """Single validation finding (error or warning)."""
+
+    nivel: str          # "error" | "aviso"
+    codigo: str
+    ruta: str
+    mensaje: str
+    superficie: str = ""
+
+
+@dataclass
+class SubagenteSpec:
+    """Metadata extracted from `sub_agents/<nombre>/AGENT.md`."""
+
+    nombre: str
+    description: str
+    mode: str
+    ruta: str
+    carpeta: str
+
+
+@dataclass
+class ResultadoValidacion:
+    """Aggregated validation output for a harness/project root."""
+
+    raiz: str
+    problemas: List[Problema] = field(default_factory=list)
+    skills: int = 0
+    subagentes: int = 0
+    hooks: int = 0
+
+    @property
+    def errores(self) -> List[Problema]:
+        return [p for p in self.problemas if p.nivel == "error"]
+
+    @property
+    def avisos(self) -> List[Problema]:
+        return [p for p in self.problemas if p.nivel == "aviso"]
+
+    @property
+    def ok(self) -> bool:
+        return not any(p.nivel == "error" for p in self.problemas)
+
+    def a_json(self) -> Dict[str, Any]:
+        return {
+            "raiz": self.raiz,
+            "ok": self.ok,
+            "skills": self.skills,
+            "subagentes": self.subagentes,
+            "hooks": self.hooks,
+            "errores": len(self.errores),
+            "avisos": len(self.avisos),
+            "problemas": [p.__dict__ for p in self.problemas],
+        }
+
+
+def parse_frontmatter(texto: str) -> Tuple[Optional[Dict[str, str]], str]:
+    """Parse YAML-style frontmatter and return `(fields, body)` or `(None, texto)` if absent."""
+    if not texto:
+        return None, ""
+    m_vacio = _FRONT_VACIO_RE.match(texto)
+    if m_vacio:
+        return {}, m_vacio.group(1) or ""
+    m = _FRONT_RE.match(texto)
+    if not m:
+        return None, texto
+    cabecera, cuerpo = m.group(1), m.group(2) or ""
+    datos: Dict[str, str] = {}
+    lines = cabecera.splitlines()
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        # Only parse top-level keys (no leading indentation) as primary fields
+        if raw[:1].isspace():
+            i += 1
+            continue
+        mm = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", raw)
+        if not mm:
+            i += 1
+            continue
+        clave = mm.group(1).strip()
+        valor = mm.group(2).strip()
+        if valor in ("|", ">", "|-", ">-"):
+            bloque: List[str] = []
+            i += 1
+            while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                bloque.append(lines[i].strip())
+                i += 1
+            datos[clave] = " ".join(x for x in bloque if x).strip()
+            continue
+        if len(valor) >= 2 and ((valor[0] == valor[-1] == '"') or (valor[0] == valor[-1] == "'")):
+            valor = valor[1:-1]
+        datos[clave] = valor
+        i += 1
+    return datos, cuerpo
+
+
+def _validar_entradas_hook(
+    entradas: Any,
+    evento: str,
+    ruta_json: str,
+    spec_name: str,
+) -> List[Problema]:
+    problemas: List[Problema] = []
+    if not isinstance(entradas, list):
+        return [Problema("error", "hook_estructura_invalida", ruta_json,
+                         f"evento «{evento}» debe mapear a una lista", spec_name)]
+    for item in entradas:
+        if not isinstance(item, dict):
+            problemas.append(Problema("error", "hook_estructura_invalida", ruta_json,
+                                      f"entrada en «{evento}» debe ser un objeto JSON", spec_name))
+            continue
+        hooks_list = item.get("hooks") if isinstance(item.get("hooks"), list) else [item]
+        for h in hooks_list:
+            if not isinstance(h, dict):
+                problemas.append(Problema("error", "hook_estructura_invalida", ruta_json,
+                                          f"handler en «{evento}» debe ser un objeto JSON", spec_name))
+                continue
+            htype = h.get("type", "command")
+            if htype == "command":
+                cmd = h.get("command")
+                if not isinstance(cmd, str) or not cmd.strip():
+                    problemas.append(Problema("error", "hook_command_vacio", ruta_json,
+                                              f"hook en «{evento}» sin «command» válido", spec_name))
+            if "timeout" in h:
+                t = h["timeout"]
+                if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
+                    problemas.append(Problema("error", "hook_timeout_invalido", ruta_json,
+                                              f"timeout inválido ({t!r}) en «{evento}»", spec_name))
+    return problemas
+
+
+def _validar_mapa_eventos(
+    mapa_eventos: Any,
+    ruta_json: str,
+    spec: SurfaceSpec,
+) -> List[Problema]:
+    if not isinstance(mapa_eventos, dict):
+        return [Problema("error", "hook_estructura_invalida", ruta_json,
+                         "el bloque de eventos debe ser un objeto JSON", spec.name)]
+    problemas: List[Problema] = []
+    for evento, entradas in mapa_eventos.items():
+        if not _PASCAL_CASE.match(str(evento)):
+            problemas.append(Problema("error", "hook_evento_invalido", ruta_json,
+                                      f"evento «{evento}» no está en PascalCase", spec.name))
+        elif spec.hook_events and evento not in spec.hook_events:
+            problemas.append(Problema("error", "hook_evento_no_soportado", ruta_json,
+                                      f"evento «{evento}» no soportado en superficie «{spec.name}»", spec.name))
+        problemas.extend(_validar_entradas_hook(entradas, str(evento), ruta_json, spec.name))
+    return problemas
+
+
+def check_hooks(ruta_json: str, spec: SurfaceSpec) -> List[Problema]:
+    """Validate a hooks configuration JSON file against `spec`."""
+    if not os.path.isfile(ruta_json):
+        return []
+    if spec.hooks_file is None:
+        return [Problema("aviso", "hook_no_soportado", ruta_json,
+                         f"la superficie «{spec.name}» no soporta archivos de hooks", spec.name)]
+    texto = leer_texto(ruta_json)
+    if texto is None:
+        return [Problema("error", "hook_ilegible", ruta_json, "no se puede leer el archivo", spec.name)]
+    try:
+        datos = json.loads(texto)
+    except ValueError as err:
+        return [Problema("error", "hook_json_invalido", ruta_json, f"JSON inválido: {err}", spec.name)]
+    if not isinstance(datos, dict):
+        return [Problema("error", "hook_estructura_invalida", ruta_json,
+                         "la raíz del archivo de hooks debe ser un objeto JSON", spec.name)]
+
+    if spec.name in ("claude", "codex"):
+        if "hooks" not in datos:
+            return []
+        return _validar_mapa_eventos(datos["hooks"], ruta_json, spec)
+
+    if spec.name == "agy":
+        problemas: List[Problema] = []
+        for grupo, contenido in datos.items():
+            if isinstance(contenido, dict):
+                problemas.extend(_validar_mapa_eventos(contenido, ruta_json, spec))
+            else:
+                problemas.append(Problema("error", "hook_estructura_invalida", ruta_json,
+                                          f"el grupo «{grupo}» debe ser un objeto de eventos", spec.name))
+        return problemas
+
+    if "hooks" in datos:
+        return _validar_mapa_eventos(datos["hooks"], ruta_json, spec)
+    return []
+
+
+def _py_compiles(carpeta: str) -> List[Problema]:
+    """Compile all `*.py` files under `carpeta` in-memory without writing `__pycache__`."""
+    problemas: List[Problema] = []
+    if not os.path.isdir(carpeta):
+        return problemas
+    for root, dirs, files in os.walk(carpeta):
+        dirs[:] = sorted(d for d in dirs if d not in _SALTAR_DIRS)
+        for fname in sorted(files):
+            if not fname.endswith(".py"):
+                continue
+            ruta = os.path.join(root, fname)
+            src = leer_texto(ruta)
+            if src is None:
+                problemas.append(Problema("error", "py_ilegible", ruta, "no se puede leer el script Python"))
+                continue
+            try:
+                compile(src, ruta, "exec")
+            except (SyntaxError, ValueError) as err:
+                linea = getattr(err, "lineno", None)
+                loc = f"línea {linea}: " if linea else ""
+                msg = getattr(err, "msg", str(err))
+                problemas.append(Problema("error", "py_syntax_error", ruta, f"{loc}{msg}"))
+    return problemas
+
+
+def _extraer_refs_locales(texto: str) -> List[Tuple[str, bool]]:
+    """Extract `(raw_ref, from_markdown_link)` local candidates outside fenced code blocks."""
+    sin_codigo = _BLOQUE_CODIGO.sub("", texto or "")
+    refs: List[Tuple[str, bool]] = []
+    for m in _ENLACE_MD.finditer(sin_codigo):
+        destino = m.group(1).strip("<>")
+        refs.append((destino, True))
+    for m in _BACKTICK_RE.finditer(sin_codigo):
+        token = m.group(1).strip()
+        if not token or any(ch.isspace() for ch in token):
+            continue
+        if "/" in token or token.endswith(_EXT_SCRIPT):
+            refs.append((token, False))
+    return refs
+
+
+def _es_ref_local_comprobable(ref: str, es_enlace_md: bool) -> bool:
+    if not ref or ref.startswith("#") or _ESQUEMA_URL.match(ref):
+        return False
+    if any(ch in ref for ch in ("<", ">", "{", "}", "*", "$")):
+        return False
+    if ref.startswith(("~/", "$HOME")):
+        return False
+    if ref.startswith("/") and not es_enlace_md:
+        return False
+    return True
+
+
+def _check_script_refs(md_path: str, base_dir: str) -> List[Problema]:
+    """Verify relative script and local file references in `md_path` stay inside `base_dir` and exist."""
+    texto = leer_texto(md_path)
+    if texto is None:
+        return []
+    problemas: List[Problema] = []
+    vistos: Set[str] = set()
+    base_real = real(base_dir)
+    for raw, es_md in _extraer_refs_locales(texto):
+        if not _es_ref_local_comprobable(raw, es_md):
+            continue
+        limpia = urllib.parse.unquote(raw.split("#", 1)[0].split("?", 1)[0]).strip()
+        if not limpia or limpia in vistos:
+            continue
+        vistos.add(limpia)
+        try:
+            rel = surface.normalize_rel(limpia)
+        except ValueError:
+            problemas.append(Problema("error", "script_ref_escape", md_path,
+                                      f"referencia fuera de la carpeta: «{limpia}»"))
+            continue
+        if not rel:
+            continue
+        objetivo = os.path.join(base_dir, rel)
+        if not os.path.exists(objetivo):
+            problemas.append(Problema("error", "script_ref_rota", md_path,
+                                      f"referencia inexistente: «{rel}»"))
+            continue
+        obj_real = real(objetivo)
+        if not (obj_real == base_real or obj_real.startswith(base_real.rstrip(os.sep) + os.sep)):
+            problemas.append(Problema("error", "script_ref_escape", md_path,
+                                      f"symlink escapa de la carpeta: «{rel}»"))
+    return problemas
+
+
+def autotrigger(nombre: str, fm: Dict[str, str], always_on_text: str = "") -> bool:
+    """Return True if a skill has a usable description/trigger or is referenced in always-on rules."""
+    if len((fm.get("description") or "").strip()) >= 15:
+        return True
+    if (fm.get("triggers") or "").strip() or (fm.get("when") or "").strip():
+        return True
+    if nombre and always_on_text and nombre.lower() in always_on_text.lower():
+        return True
+    return False
+
+
+def check_skills(skills_dir: str, spec: SurfaceSpec, always_on_text: str = "") -> Tuple[List[Problema], int]:
+    """Validate all `<skills_dir>/*/SKILL.md` entries against `spec`."""
+    if not os.path.isdir(skills_dir):
+        return [], 0
+    problemas: List[Problema] = []
+    cuenta = 0
+    for e in sorted(listar(skills_dir), key=lambda x: x.name):
+        if not e.is_dir() or e.name.startswith((".", "_")) or e.name == "synced":
+            continue
+        skill_md = os.path.join(e.path, "SKILL.md")
+        if not os.path.isfile(skill_md):
+            if listar(e.path):
+                problemas.append(Problema("aviso", "skill_sin_md", e.path,
+                                          "carpeta de skill sin SKILL.md", spec.name))
+            continue
+        cuenta += 1
+        texto = leer_texto(skill_md) or ""
+        fm, _ = parse_frontmatter(texto)
+        if fm is None:
+            problemas.append(Problema("error", "skill_sin_frontmatter", skill_md,
+                                      "SKILL.md sin frontmatter YAML (---)", spec.name))
+            fm = {}
+        else:
+            nombre = (fm.get("name") or "").strip()
+            if spec.skill_name_rule == "must_match":
+                if not nombre:
+                    problemas.append(Problema("error", "skill_nombre_faltante", skill_md,
+                                              f"falta «name: {e.name}» en el frontmatter", spec.name))
+                elif nombre != e.name:
+                    problemas.append(Problema("error", "skill_nombre_distinto", skill_md,
+                                              f"«name: {nombre}» no coincide con la carpeta «{e.name}»", spec.name))
+            elif nombre and nombre != e.name:
+                problemas.append(Problema("aviso", "skill_nombre_distinto", skill_md,
+                                          f"«name: {nombre}» difiere de la carpeta «{e.name}»", spec.name))
+
+            desc = (fm.get("description") or "").strip()
+            if not desc:
+                problemas.append(Problema("aviso", "skill_sin_descripcion", skill_md,
+                                          "falta «description:» útil para activar la skill", spec.name))
+            if not autotrigger(e.name, fm, always_on_text):
+                problemas.append(Problema("aviso", "skill_sin_trigger", skill_md,
+                                          "skill sin trigger claro (descripción corta y sin mención en AGENTS.md)",
+                                          spec.name))
+
+        for p in _py_compiles(e.path) + _check_script_refs(skill_md, e.path):
+            p.superficie = spec.name
+            problemas.append(p)
+    return problemas, cuenta
+
+
+def descubrir_subagentes(raiz: str) -> List[SubagenteSpec]:
+    """Return all declarative `sub_agents/<nombre>/AGENT.md` specs under `raiz`."""
+    base = os.path.join(raiz, "sub_agents")
+    if not os.path.isdir(base):
+        return []
+    salida: List[SubagenteSpec] = []
+    for e in sorted(listar(base), key=lambda x: x.name):
+        if not e.is_dir() or e.name.startswith((".", "_")):
+            continue
+        agent_md = os.path.join(e.path, "AGENT.md")
+        if not os.path.isfile(agent_md):
+            continue
+        fm, _ = parse_frontmatter(leer_texto(agent_md) or "")
+        fm = fm or {}
+        salida.append(
+            SubagenteSpec(
+                nombre=(fm.get("name") or e.name).strip() or e.name,
+                description=(fm.get("description") or "").strip(),
+                mode=(fm.get("mode") or "").strip(),
+                ruta=agent_md,
+                carpeta=e.path,
+            )
+        )
+    return salida
+
+
+def check_subagents(subagents_dir: str, spec: SurfaceSpec) -> Tuple[List[Problema], int]:
+    """Validate declarative `sub_agents/<nombre>/AGENT.md` definitions against `spec`."""
+    if not os.path.isdir(subagents_dir):
+        return [], 0
+    problemas: List[Problema] = []
+    cuenta = 0
+    for e in sorted(listar(subagents_dir), key=lambda x: x.name):
+        if not e.is_dir() or e.name.startswith((".", "_")):
+            continue
+        cuenta += 1
+        agent_md = os.path.join(e.path, "AGENT.md")
+        if not os.path.isfile(agent_md):
+            problemas.append(Problema("error", "subagente_sin_agent_md", e.path,
+                                      "subagente sin AGENT.md", spec.name))
+            continue
+        texto = leer_texto(agent_md) or ""
+        fm, cuerpo = parse_frontmatter(texto)
+        if fm is None:
+            problemas.append(Problema("error", "subagente_sin_frontmatter", agent_md,
+                                      "AGENT.md sin frontmatter YAML (---)", spec.name))
+            fm = {}
+        else:
+            nombre = (fm.get("name") or "").strip()
+            if nombre and nombre != e.name:
+                problemas.append(Problema("error", "subagente_nombre_distinto", agent_md,
+                                          f"«name: {nombre}» no coincide con la carpeta «{e.name}»", spec.name))
+            desc = (fm.get("description") or "").strip()
+            if not desc:
+                problemas.append(Problema("error", "subagente_sin_descripcion", agent_md,
+                                          "falta «description:» obligatoria en AGENT.md", spec.name))
+            modo = (fm.get("mode") or "").strip()
+            if spec.subagent_requires_mode and not modo:
+                problemas.append(Problema("error", "subagente_sin_mode", agent_md,
+                                          f"la superficie «{spec.name}» exige «mode:» (subagent|primary|all)",
+                                          spec.name))
+            elif modo and modo not in MODOS_SUBAGENTE:
+                problemas.append(Problema("error", "subagente_mode_invalido", agent_md,
+                                          f"«mode: {modo}» inválido (esperado: {', '.join(sorted(MODOS_SUBAGENTE))})",
+                                          spec.name))
+        if not cuerpo.strip():
+            problemas.append(Problema("error", "subagente_sin_cuerpo", agent_md,
+                                      "AGENT.md sin instrucciones en el cuerpo", spec.name))
+        for p in _py_compiles(e.path) + _check_script_refs(agent_md, e.path):
+            p.superficie = spec.name
+            problemas.append(p)
+    return problemas, cuenta
+
+
+def _specs_para(surfaces: Optional[Iterable[str]]) -> List[SurfaceSpec]:
+    if not surfaces:
+        return [surface.get_surface(n) for n in surface.ACTIVE_CLI_SURFACES]
+    nombres = list(surfaces)
+    if "all" in nombres:
+        return surface.list_surfaces()
+    return [surface.get_surface(n) for n in nombres]
+
+
+def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> ResultadoValidacion:
+    """Validate skills, declarative subagents, and hooks inside a project/harness tree."""
+    raiz = os.path.abspath(os.path.expanduser(ruta))
+    specs = _specs_para(surfaces)
+    res = ResultadoValidacion(raiz=raiz)
+
+    always_on_parts = [leer_texto(os.path.join(raiz, f)) or "" for f in ("AGENTS.md", "CLAUDE.md")]
+    always_on_text = "\n".join(p for p in always_on_parts if p)
+
+    vistos_skills: Set[str] = set()
+    skills_dirs: List[str] = []
+    for rel in _SKILL_DIRS_CANDIDATOS:
+        cand = os.path.join(raiz, rel)
+        if os.path.isdir(cand):
+            rc = real(cand)
+            if rc not in vistos_skills:
+                vistos_skills.add(rc)
+                skills_dirs.append(cand)
+
+    sub_dir = os.path.join(raiz, "sub_agents")
+    vistos_problemas: Set[Tuple[str, str, str, str, str]] = set()
+
+    def agregar(ps: Iterable[Problema]) -> None:
+        for p in ps:
+            key = (p.nivel, p.codigo, p.ruta, p.mensaje, p.superficie)
+            if key not in vistos_problemas:
+                vistos_problemas.add(key)
+                res.problemas.append(p)
+
+    hooks_vistos: Set[Tuple[str, str]] = set()
+    skills_contados = False
+    sub_contados = False
+
+    for spec in specs:
+        for sd in skills_dirs:
+            ps, n = check_skills(sd, spec, always_on_text=always_on_text)
+            if not skills_contados:
+                res.skills += n
+            agregar(ps)
+        if skills_dirs:
+            skills_contados = True
+
+        if os.path.isdir(sub_dir):
+            ps, n = check_subagents(sub_dir, spec)
+            if not sub_contados:
+                res.subagentes += n
+                sub_contados = True
+            agregar(ps)
+
+        if spec.hooks_file:
+            hk = os.path.join(raiz, spec.hooks_file)
+            if os.path.isfile(hk) and (hk, spec.name) not in hooks_vistos:
+                hooks_vistos.add((hk, spec.name))
+                res.hooks += 1
+                agregar(check_hooks(hk, spec))
+
+    return res
+
+
+def texto(res: ResultadoValidacion) -> str:
+    """Format a `ResultadoValidacion` cleanly for CLI output."""
+    lineas = [
+        f"Validación de {res.raiz} ({res.skills} skills · {res.subagentes} subagentes · {res.hooks} archivos de hooks):"
+    ]
+    for p in res.problemas:
+        marca = "✗" if p.nivel == "error" else "⚠"
+        surf = f"[{p.superficie}] " if p.superficie else ""
+        rel = os.path.relpath(p.ruta, res.raiz) if p.ruta.startswith(res.raiz + os.sep) else p.ruta
+        lineas.append(f"  {marca} {surf}{p.codigo}: {rel} — {p.mensaje}")
+    if not res.problemas:
+        lineas.append("  ✓ Sin errores ni avisos.")
+    lineas.append(f"Resumen: {len(res.errores)} error(es), {len(res.avisos)} aviso(s).")
+    return "\n".join(lineas)

@@ -1,0 +1,565 @@
+#!/usr/bin/env bash
+# grafo — herramienta del kit graphify-global.
+#
+# Lleva el registro de proyectos (repos y carpetas de Drive), construye y actualiza sus
+# grafos de graphify SIN LLM (código, JSON y estructura de los .md), los junta en el grafo
+# global (~/.graphify/global-graph.json) y alimenta el hook SessionStart de Claude Code.
+set -u
+
+real=$(readlink -f "$0")
+kit=${real%/bin/*}
+# shellcheck source=../lib/grafos.sh
+. "$kit/lib/grafos.sh"
+
+VERSION_FIJADA=$(cat "$kit/VERSION" 2>/dev/null || echo '?')
+
+info() { printf '%s\n' "$*" >&2; }
+die() {
+    _gg_err "$*"
+    exit 1
+}
+
+uso() {
+    cat <<'EOF'
+grafo — grafos de conocimiento de graphify para todos tus proyectos, sin LLM
+
+  grafo [cual [ruta]]             qué proyecto aplica aquí (o en la ruta) y dónde está su grafo
+  grafo id [ruta]                 solo el slug
+  grafo lista                     proyectos registrados y estado de sus grafos
+  grafo construir <slug…|todos>   construye o rehace el grafo (en los repos, también los hooks de git)
+  grafo actualizar [slug…|todos]  actualiza el grafo (sin argumentos: el proyecto de esta carpeta)
+  grafo añadir <ruta> [slug]      registra una carpeta: repo si es la raíz de un repo git; si no, drive
+  grafo quitar <slug>             lo da de baja: fuera del registro y del grafo global (aparta sus datos)
+  grafo hook                      texto para el hook SessionStart de Claude Code
+  grafo doctor                    revisa la instalación
+
+Consultas (sin LLM, desde cualquier subcarpeta del proyecto):
+  graphify query "<pregunta>"   graphify explain "<concepto>"   graphify path "<A>" "<B>"
+Entre proyectos: graphify query "<pregunta>" --graph ~/.graphify/global-graph.json
+EOF
+}
+
+json_campo() { # json_campo <campo> < json   → valor (vacío si no está)
+    python3 -I -c '
+import json, sys
+texto = sys.stdin.read()
+i = texto.find("{")
+try:
+    datos = json.loads(texto[i:]) if i >= 0 else {}
+except Exception:
+    datos = {}
+v = datos.get(sys.argv[1], "") if isinstance(datos, dict) else ""
+print(v if isinstance(v, str) else "")
+' "$1" 2>/dev/null
+}
+
+graphify_real() { # el graphify del venv, sin LLM y con prioridad baja de CPU y disco
+    (
+        grafos_entorno_seguro
+        if command -v ionice >/dev/null 2>&1; then
+            exec nice -n 10 ionice -c 3 "$GRAFOS_GRAPHIFY_BIN" "$@"
+        fi
+        exec nice -n 10 "$GRAFOS_GRAPHIFY_BIN" "$@"
+    )
+}
+
+py_graphify() { # py_graphify <código> [args…] — python del venv de graphify, sin LLM
+    (
+        grafos_entorno_seguro
+        exec "$GRAFOS_PYTHON" -I -c "$@"
+    )
+}
+
+edad() { # edad <var> <segundos> → «5 min», «3 h», «2 días»
+    # Locales con «_»: printf -v escribe en la variable visible con ese nombre, y una local
+    # llamada igual que la del que llama se quedaría el resultado.
+    local _seg=$2 _txt
+    if [ "$_seg" -lt 3600 ]; then
+        _txt="$(((_seg + 59) / 60)) min"
+    elif [ "$_seg" -lt 172800 ]; then
+        _txt="$((_seg / 3600)) h"
+    else
+        _txt="$((_seg / 86400)) días"
+    fi
+    printf -v "$1" '%s' "$_txt"
+}
+
+leer_estado() { # leer_estado <slug> → E_NODOS E_ARISTAS E_COMUNIDADES («?» si no hay caché)
+    E_NODOS='?' E_ARISTAS='?' E_COMUNIDADES='?'
+    [ -r "$GRAFOS_CACHE/estado-$1" ] || return 0
+    IFS='|' read -r E_NODOS E_ARISTAS E_COMUNIDADES <"$GRAFOS_CACHE/estado-$1" || true
+}
+
+bonita() { # bonita <var> <ruta> — con ~ en vez de $HOME
+    local p=$2
+    case $p in "$HOME" | "$HOME"/*) p="~${p#"$HOME"}" ;; esac
+    printf -v "$1" '%s' "$p"
+}
+
+# ---------------------------------------------------------------- construir / actualizar
+
+procesar() { # procesar <slug> <construir|actualizar> [--fondo] → 0 si el grafo quedó bien
+    local s=$1 accion=$2 fondo=${3-} raiz salida fd t0 t1 exclude estado
+    raiz=$(realpath -m -- "${PROY_RUTA[$s]}")
+    if [ ! -d "$raiz" ]; then
+        _gg_err "$s: no existe $raiz"
+        return 1
+    fi
+    grafos_salida salida "$s" "$raiz"
+    mkdir -p "$GRAFOS_CACHE" && chmod 700 "$GRAFOS_CACHE"
+    exec {fd}>"$GRAFOS_CACHE/$s.lock"
+    if [ "$fondo" = --fondo ]; then
+        if ! flock -n "$fd"; then
+            exec {fd}>&-
+            return 0
+        fi
+    else
+        flock "$fd"
+    fi
+    printf -v t0 '%(%s)T' -1
+    info "→ $s ($accion): $raiz"
+
+    # Exclusiones: graphify las guarda en <salida>/.graphify_build.json y las vuelve a aplicar
+    # en cada update, también en los que lanzan los hooks de git.
+    grafos_exclusiones "$s"
+    if [ ${#GG_EXCLUIR[@]} -gt 0 ]; then
+        mkdir -p "$salida"
+        if ! py_graphify 'import pathlib, sys
+from graphify.watch import _write_build_config
+_write_build_config(pathlib.Path(sys.argv[1]), excludes=sys.argv[2:])' "$salida" "${GG_EXCLUIR[@]}"; then
+            _gg_err "$s: no pude guardar las exclusiones en $salida"
+            exec {fd}>&-
+            return 1
+        fi
+    elif [ -f "$salida/.graphify_build.json" ]; then
+        py_graphify 'import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+d = json.loads(p.read_text(encoding="utf-8"))
+if isinstance(d, dict) and d.pop("excludes", None) is not None:
+    p.write_text(json.dumps(d), encoding="utf-8")' "$salida/.graphify_build.json" || true
+    fi
+
+    # update: código con tree-sitter + estructura de los .md, sin LLM. Funciona aunque aún
+    # no haya grafo. Desde la raíz, para que el grafo cubra el proyecto entero.
+    if ! (
+        export GRAPHIFY_OUT=$salida
+        cd "$raiz" && graphify_real update "$raiz"
+    ); then
+        _gg_err "$s: «graphify update» no pudo construir el grafo (¿carpeta sin código ni .md?)"
+        exec {fd}>&-
+        return 1
+    fi
+
+    if [ "${PROY_TIPO[$s]}" = repo ] && [ "$accion" = construir ]; then
+        # Hooks post-commit y post-checkout de graphify: reconstruyen solo con AST, en segundo plano.
+        if ! (cd "$raiz" && graphify_real hook install >/dev/null); then
+            _gg_err "$s: no pude instalar los hooks de git"
+        fi
+        # Su merge driver solo sirve si graph.json se versiona, y aquí no: fuera, para que no
+        # aparezca un .gitattributes nuevo en el repo.
+        py_graphify 'import pathlib, sys
+from graphify.hooks import _unregister_merge_driver
+_unregister_merge_driver(pathlib.Path(sys.argv[1]))' "$raiz" >/dev/null 2>&1 || true
+        exclude=$(git -C "$raiz" rev-parse --git-path info/exclude 2>/dev/null) || exclude=""
+        if [ -n "$exclude" ]; then
+            case $exclude in /*) ;; *) exclude=$raiz/$exclude ;; esac
+            mkdir -p "$(dirname "$exclude")"
+            if ! grep -qxF 'graphify-out/' "$exclude" 2>/dev/null; then
+                printf '%s\n' '# graphify-global: el grafo de graphify es local, no se versiona' 'graphify-out/' >>"$exclude"
+            fi
+        fi
+    fi
+
+    # Grafo global: graphify no bloquea al escribirlo, así que se hace de uno en uno.
+    if ! (
+        exec {g}>"$GRAFOS_CACHE/global.lock"
+        flock "$g"
+        graphify_real global add "$salida/graph.json" --as "$s" >/dev/null
+    ); then
+        _gg_err "$s: no pude añadirlo al grafo global"
+    fi
+
+    estado=$(py_graphify 'import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+nodos = d.get("nodes", [])
+enlaces = d.get("links") or d.get("edges") or []
+comunidades = {n.get("community") for n in nodos if n.get("community") is not None}
+print(len(nodos), len(enlaces), len(comunidades), sep="|")' "$salida/graph.json" 2>/dev/null) || estado=""
+    if [ -n "$estado" ]; then
+        printf '%s\n' "$estado" >"$GRAFOS_CACHE/estado-$s.tmp" && mv -f "$GRAFOS_CACHE/estado-$s.tmp" "$GRAFOS_CACHE/estado-$s"
+    fi
+    leer_estado "$s"
+    printf -v t1 '%(%s)T' -1
+    info "✓ $s: $E_NODOS nodos, $E_ARISTAS aristas, $E_COMUNIDADES comunidades ($((t1 - t0)) s)"
+    exec {fd}>&-
+    return 0
+}
+
+cmd_procesar() { # cmd_procesar <construir|actualizar> [--fondo] [slug…|todos]
+    local accion=$1 fondo="" s mal=0
+    shift
+    if [ "${1-}" = --fondo ]; then
+        fondo=--fondo
+        shift
+    fi
+    local -a slugs=()
+    if [ $# -eq 0 ]; then
+        [ "$accion" = actualizar ] || die "falta el proyecto: un slug o «todos» (grafo lista)"
+        grafos_resolver || die "esta carpeta no es de ningún proyecto registrado (grafo lista)"
+        slugs=("$GG_SLUG")
+    elif [ "$1" = todos ]; then
+        for s in "${PROY_SLUGS[@]}"; do [ "${PROY_TIPO[$s]}" = repo ] && slugs+=("$s"); done
+        for s in "${PROY_SLUGS[@]}"; do [ "${PROY_TIPO[$s]}" = drive ] && slugs+=("$s"); done
+    else
+        for s in "$@"; do
+            proyecto_existe "$s" || die "«$s» no es un proyecto registrado (grafo lista)"
+            slugs+=("$s")
+        done
+    fi
+    for s in "${slugs[@]}"; do
+        procesar "$s" "$accion" "$fondo" || mal=$((mal + 1))
+    done
+    [ $mal -eq 0 ]
+}
+
+# ---------------------------------------------------------------- consultas del registro
+
+cmd_cual() {
+    local ruta=${1-} salida avisos
+    if ! grafos_resolver "$ruta"; then
+        printf '%s no es de ningún proyecto registrado\n' "${ruta:-$(pwd -P)}"
+        return 1
+    fi
+    grafos_salida salida "$GG_SLUG" "$GG_RAIZ"
+    grafos_avisos avisos "$GG_SLUG"
+    printf '%s (%s, avisos: %s)\n  carpeta: %s\n  grafo:   %s\n' \
+        "$GG_SLUG" "${PROY_TIPO[$GG_SLUG]}" "$avisos" "$GG_RAIZ" "$salida"
+}
+
+cmd_id() {
+    grafos_resolver "${1-}" || return 1
+    printf '%s\n' "$GG_SLUG"
+}
+
+cmd_lista() {
+    local s raiz salida avisos t ahora mod ruta
+    printf -v ahora '%(%s)T' -1
+    printf '%-20s %-6s %-9s %8s  %-10s %s\n' proyecto tipo avisos nodos edad carpeta
+    for s in "${PROY_SLUGS[@]}"; do
+        raiz=$(realpath -m -- "${PROY_RUTA[$s]}")
+        grafos_salida salida "$s" "$raiz"
+        grafos_avisos avisos "$s"
+        bonita ruta "${PROY_RUTA[$s]}"
+        if [ -f "$salida/graph.json" ]; then
+            leer_estado "$s"
+            mod=$(stat -c %Y "$salida/graph.json" 2>/dev/null) || mod=$ahora
+            edad t $((ahora - mod))
+        else
+            E_NODOS='-'
+            t='sin grafo'
+        fi
+        printf '%-20s %-6s %-9s %8s  %-10s %s\n' "$s" "${PROY_TIPO[$s]}" "$avisos" "$E_NODOS" "$t" "$ruta"
+    done
+    printf '\nGrafos de Drive en %s · grafo global en ~/.graphify/global-graph.json\n' "$GRAFOS_DATOS"
+}
+
+cmd_anadir() {
+    local ruta=${1-} slug=${2-} raiz top tipo conf_ruta s
+    [ -n "$ruta" ] || die "falta la ruta (grafo añadir <ruta> [slug])"
+    raiz=$(realpath -e -- "$ruta" 2>/dev/null) || die "no existe: $ruta"
+    [ -d "$raiz" ] || die "no es una carpeta: $raiz"
+    top=$(git -C "$raiz" rev-parse --show-toplevel 2>/dev/null) || top=""
+    if [ -n "$top" ] && [ "$(realpath -e -- "$top")" = "$raiz" ]; then tipo=repo; else tipo=drive; fi
+    if [ -z "$slug" ]; then
+        slug=$(basename "$raiz" | iconv -f utf-8 -t ascii//TRANSLIT 2>/dev/null | tr '[:upper:]' '[:lower:]' |
+            sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')
+    fi
+    [[ $slug =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "slug no válido «$slug» (minúsculas, cifras y guiones); pásalo como segundo argumento"
+    proyecto_existe "$slug" && die "ya hay un proyecto «$slug» (${PROY_RUTA[$slug]})"
+    for s in "${PROY_SLUGS[@]}"; do
+        [ "$(realpath -m -- "${PROY_RUTA[$s]}")" = "$raiz" ] && die "$raiz ya está registrada como «$s»"
+    done
+    bonita conf_ruta "$raiz"
+    mkdir -p "$(dirname "$GRAFOS_CONF")"
+    printf 'proyecto|%s|%s|%s\n' "$slug" "$conf_ruta" "$tipo" >>"$GRAFOS_CONF"
+    printf 'Registrado «%s» (%s): %s\nAhora: grafo construir %s\n' "$slug" "$tipo" "$raiz" "$slug"
+}
+
+cmd_quitar() {
+    # Lo contrario de añadir. No borra nada: los datos del grafo y la configuración de antes se
+    # apartan a $GRAFOS_CACHE/quitados/<slug>-<fecha>/. Vale aunque la carpeta ya no exista.
+    local s=${1-} tipo raiz salida destino ahora nueva
+    [ -n "$s" ] || die "falta el proyecto (grafo quitar <slug>)"
+    proyecto_existe "$s" || die "«$s» no es un proyecto registrado (grafo lista)"
+    tipo=${PROY_TIPO[$s]}
+    raiz=$(realpath -m -- "${PROY_RUTA[$s]}")
+    grafos_salida salida "$s" "$raiz"
+    printf -v ahora '%(%Y%m%d-%H%M%S)T' -1
+    destino=$GRAFOS_CACHE/quitados/$s-$ahora
+    mkdir -p "$destino" && chmod 700 "$GRAFOS_CACHE" || die "no puedo crear $destino"
+
+    # Primero el registro, que es lo que manda: sus líneas proyecto, avisos y excluir. Escritura
+    # atómica, para no dejar la configuración a medias.
+    cp -p -- "$GRAFOS_CONF" "$destino/proyectos.conf.antes" || die "no pude copiar $GRAFOS_CONF"
+    nueva=$(mktemp "$GRAFOS_CONF.XXXXXX") || die "no puedo escribir junto a $GRAFOS_CONF"
+    if ! awk -F'|' -v s="$s" '{
+            t = $1; a = $2
+            gsub(/^[ \t]+|[ \t\r]+$/, "", t); gsub(/^[ \t]+|[ \t\r]+$/, "", a)
+        }
+        (t == "proyecto" || t == "avisos" || t == "excluir") && a == s { next }
+        { print }' "$GRAFOS_CONF" >"$nueva" ||
+        ! chmod --reference="$GRAFOS_CONF" -- "$nueva" || ! mv -f -- "$nueva" "$GRAFOS_CONF"; then
+        rm -f -- "$nueva"
+        die "no pude reescribir $GRAFOS_CONF"
+    fi
+
+    # Fuera del grafo global, con el mismo cerrojo que al añadirlo.
+    if ! (
+        exec {g}>"$GRAFOS_CACHE/global.lock"
+        flock "$g"
+        graphify_real global remove "$s" >/dev/null 2>&1
+    ); then
+        info "aviso: «$s» no estaba en el grafo global, o no pude quitarlo"
+    fi
+
+    # En los repos, también los hooks de git que pone «grafo construir».
+    if [ "$tipo" = repo ] && git -C "$raiz" rev-parse --git-dir >/dev/null 2>&1; then
+        (cd "$raiz" && graphify_real hook uninstall >/dev/null 2>&1) ||
+            info "aviso: no pude quitar los hooks de git de $raiz"
+    fi
+
+    # Los datos: en drive, su carpeta entera de $GRAFOS_DATOS; en un repo, su graphify-out.
+    if [ "$tipo" = drive ] && [ -d "$GRAFOS_DATOS/$s" ]; then
+        mv -- "$GRAFOS_DATOS/$s" "$destino/datos" || info "aviso: no pude apartar $GRAFOS_DATOS/$s"
+    elif [ "$tipo" = repo ] && [ -d "$salida" ]; then
+        mv -- "$salida" "$destino/" || info "aviso: no pude apartar $salida"
+    fi
+    rm -f -- "$GRAFOS_CACHE/estado-$s" "$GRAFOS_CACHE/$s.lock"
+    printf 'Quitado «%s» (%s): fuera del registro y del grafo global.\nSu grafo y la configuración de antes están en %s\n' \
+        "$s" "$tipo" "$destino"
+}
+
+# ---------------------------------------------------------------- hook de Claude Code
+
+cmd_hook() {
+    # Nunca falla ni tarda: la primera respuesta de Claude espera a este hook.
+    local entrada="" cwd="" s salida avisos top mod ahora t ruta_grafo extra=""
+    if [ ! -t 0 ]; then
+        entrada=$(timeout 2 cat 2>/dev/null) || true
+    fi
+    cwd=$(printf '%s' "$entrada" | json_campo cwd)
+    [ -n "$cwd" ] || cwd=$PWD
+    if ! grafos_resolver "$cwd"; then
+        top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || top=""
+        if [ -n "$top" ]; then
+            printf '[graphify] Este repo (%s) no está en el registro de grafos de conocimiento. Si quieres el suyo (sin LLM): «grafo añadir %s» y luego «grafo construir <slug>».\n' "$top" "$top"
+        fi
+        return 0
+    fi
+    s=$GG_SLUG
+    grafos_salida salida "$s" "$GG_RAIZ"
+    grafos_avisos avisos "$s"
+    if [ ! -f "$salida/graph.json" ]; then
+        printf '[graphify] Esta carpeta es del proyecto «%s», registrado pero todavía sin grafo de conocimiento. Para construirlo (sin LLM): «grafo construir %s».\n' "$s" "$s"
+        return 0
+    fi
+    leer_estado "$s"
+    printf -v ahora '%(%s)T' -1
+    mod=$(stat -c %Y "$salida/graph.json" 2>/dev/null) || mod=$ahora
+    edad t $((ahora - mod))
+    if [ "$GRAFOS_REFRESCO_H" -gt 0 ] && [ $((ahora - mod)) -ge $((GRAFOS_REFRESCO_H * 3600)) ]; then
+        mkdir -p "$GRAFOS_CACHE" 2>/dev/null
+        if setsid -f "$kit/bin/grafo" actualizar --fondo "$s" </dev/null >>"$GRAFOS_CACHE/actualizar.log" 2>&1; then
+            extra=" Como tenía más de $GRAFOS_REFRESCO_H h, se está actualizando en segundo plano."
+        fi
+    fi
+    if [ "${PROY_TIPO[$s]}" = repo ]; then
+        printf '[graphify] Esta carpeta es del repo «%s», que tiene grafo de conocimiento: %s nodos, actualizado hace %s.%s\n' "$s" "$E_NODOS" "$t" "$extra"
+    else
+        printf '[graphify] Esta carpeta es del proyecto «%s», que tiene grafo de conocimiento: %s nodos, actualizado hace %s.%s\n' "$s" "$E_NODOS" "$t" "$extra"
+    fi
+    printf -- '- Antes de buscar o leer archivos para orientarte, usa `graphify query "<pregunta>"`, `graphify explain "<concepto>"` o `graphify path "<A>" "<B>"`: devuelven un subgrafo pequeño y no usan LLM. Entre proyectos, añade `--graph ~/.graphify/global-graph.json`.\n'
+    printf -- '- El grafo recoge código, JSON y la estructura de los .md (títulos y enlaces); no PDF, Google Docs, .txt ni .html.\n'
+    if [ "${PROY_TIPO[$s]}" = repo ]; then
+        printf -- '- Los commits lo actualizan solos; tras cambios sin commit, `grafo actualizar`.\n'
+    else
+        bonita ruta_grafo "$salida"
+        printf -- '- Vive fuera de la carpeta (%s) y el comando graphify lo encuentra solo. Tras cambiar código o .md, `grafo actualizar`.\n' "$ruta_grafo"
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------- doctor
+
+cmd_doctor() {
+    local bien=0 mal=0 aviso=0 s raiz salida r v t ahora mod ruta hooks_git exclude
+    ok() { printf '  ✓ %s\n' "$*"; bien=$((bien + 1)); }
+    ko() { printf '  ✗ %s\n' "$*"; mal=$((mal + 1)); }
+    av() { printf '  ⚠ %s\n' "$*"; aviso=$((aviso + 1)); }
+    printf -v ahora '%(%s)T' -1
+
+    printf 'Instalación:\n'
+    if [ -x "$GRAFOS_GRAPHIFY_BIN" ]; then
+        v=$("$GRAFOS_GRAPHIFY_BIN" --version 2>/dev/null | tail -1)
+        v=${v##* }
+        if [ "$v" = "$VERSION_FIJADA" ]; then
+            ok "graphify $v en $GRAFOS_VENV"
+        else
+            ko "graphify «$v» en $GRAFOS_VENV, pero la versión fijada es $VERSION_FIJADA (ejecuta install.sh)"
+        fi
+    else
+        ko "no hay graphify en $GRAFOS_GRAPHIFY_BIN (ejecuta install.sh)"
+    fi
+    if "$GRAFOS_PYTHON" -c 'import tree_sitter_sql' 2>/dev/null; then
+        ok "gramática SQL (extra «sql»)"
+    else
+        av "falta el extra «sql»: los .sql no aportan nada al grafo (ejecuta install.sh)"
+    fi
+    for c in graphify:graphify-shim grafo:grafo; do
+        r=$(command -v "${c%%:*}" 2>/dev/null || true)
+        if [ -n "$r" ] && [ "$(readlink -f "$r")" = "$kit/bin/${c#*:}" ]; then
+            ok "«${c%%:*}» → $kit/bin/${c#*:}"
+        else
+            ko "«${c%%:*}» resuelve a «${r:-nada}», no a $kit/bin/${c#*:} (¿~/.local/bin delante en el PATH?)"
+        fi
+    done
+    if grep -q 'graphify-global:inicio' "$HOME/.claude/CLAUDE.md" 2>/dev/null; then
+        av "queda el bloque viejo en ~/.claude/CLAUDE.md: las reglas viven en el Cerebro (ejecuta install.sh)"
+    else
+        ok "sin bloque en ~/.claude/CLAUDE.md (las reglas de graphify están en las del Cerebro)"
+    fi
+    r=$(python3 -I -c '
+import json, os, sys
+try:
+    d = json.load(open(os.path.expanduser("~/.claude/settings.json"), encoding="utf-8"))
+except Exception:
+    print("ilegible"); sys.exit()
+h = d.get("hooks", {})
+def hay(evento, matcher, trozo):
+    return any((matcher is None or g.get("matcher") == matcher) and any(trozo in x.get("command", "") for x in g.get("hooks", []))
+               for g in h.get(evento, []))
+falta = "" if hay("SessionStart", None, "grafo hook") else "SessionStart"
+sobra = "PreToolUse" if any("graphify hook-guard" in x.get("command", "") for g in h.get("PreToolUse", [])
+                            for x in g.get("hooks", [])) else ""
+print(f"{falta}|{sobra}")' 2>/dev/null)
+    if [ "${r%%|*}" = "" ] && [ -n "$r" ]; then
+        ok "hook SessionStart (grafo hook) en ~/.claude/settings.json"
+    else
+        ko "falta el hook SessionStart en ~/.claude/settings.json (ejecuta install.sh)"
+    fi
+    if [ "${r#*|}" = PreToolUse ]; then
+        av "quedan los avisos PreToolUse (graphify hook-guard): ejecuta install.sh para quitarlos"
+    else
+        ok "sin avisos antes de cada herramienta (a propósito, desde el 2026-10-17)"
+    fi
+    if [ -e "$HOME/.claude/skills/graphify" ]; then
+        av "la skill /graphify está instalada: se activa sola, escribiría graphify-out/ dentro de Drive y usa LLM (bórrala: rm -r ~/.claude/skills/graphify)"
+    else
+        ok "sin la skill /graphify (a propósito: usaría LLM y escribiría en Drive)"
+    fi
+    if grep -q '^export GRAPHIFY_MAX_WORKERS=' "$HOME/.bashrc" 2>/dev/null; then
+        ok "GRAPHIFY_MAX_WORKERS en ~/.bashrc (hooks de git con pocos procesos)"
+    else
+        av "falta GRAPHIFY_MAX_WORKERS en ~/.bashrc: los hooks de git pueden lanzar un proceso por núcleo"
+    fi
+
+    printf '\nProyectos (%s):\n' "$GRAFOS_CONF"
+    for s in "${PROY_SLUGS[@]}"; do
+        raiz=$(realpath -m -- "${PROY_RUTA[$s]}")
+        grafos_salida salida "$s" "$raiz"
+        bonita ruta "$raiz"
+        if [ ! -d "$raiz" ]; then
+            ko "$s: no existe $ruta (¿tilde en otra normalización?)"
+            continue
+        fi
+        if [ -f "$salida/graph.json" ]; then
+            leer_estado "$s"
+            mod=$(stat -c %Y "$salida/graph.json" 2>/dev/null) || mod=$ahora
+            edad t $((ahora - mod))
+            ok "$s: $E_NODOS nodos, hace $t"
+        else
+            av "$s: sin grafo (grafo construir $s)"
+        fi
+        if [ "${PROY_TIPO[$s]}" = drive ]; then
+            r=$(find "$raiz" -name graphify-out -type d -print -quit 2>/dev/null)
+            if [ -n "$r" ]; then
+                ko "$s: hay un graphify-out dentro de la carpeta ($r); bórralo, el grafo vive en $salida"
+            fi
+            if [ -f "$salida/graph.json" ] && [ ! -f "$salida/.graphify_build.json" ]; then
+                av "$s: el grafo no tiene guardadas las exclusiones (grafo construir $s)"
+            fi
+        else
+            hooks_git=$(git -C "$raiz" rev-parse --git-path hooks 2>/dev/null) || hooks_git=""
+            case $hooks_git in /* | '') ;; *) hooks_git=$raiz/$hooks_git ;; esac
+            if [ -n "$hooks_git" ] && grep -q 'graphify-hook-start' "$hooks_git/post-commit" 2>/dev/null; then
+                :
+            else
+                av "$s: sin el hook post-commit de graphify (grafo construir $s)"
+            fi
+            if [ -d "$salida" ] && ! git -C "$raiz" check-ignore -q graphify-out/ 2>/dev/null; then
+                ko "$s: graphify-out/ no está ignorado por git (grafo construir $s)"
+            fi
+            if [ -f "$raiz/.gitattributes" ] && grep -q 'merge=graphify' "$raiz/.gitattributes" 2>/dev/null; then
+                av "$s: .gitattributes tiene el merge driver de graphify (grafo construir $s lo quita)"
+            fi
+        fi
+    done
+
+    printf '\nGrafo global:\n'
+    r=$(python3 -I -c '
+import json, os, sys
+try:
+    m = json.load(open(os.path.expanduser("~/.graphify/global-manifest.json"), encoding="utf-8"))
+except Exception:
+    sys.exit()
+print(" ".join(sorted(m.get("repos", {}))))' 2>/dev/null)
+    for s in "${PROY_SLUGS[@]}"; do
+        grafos_salida salida "$s" "$(realpath -m -- "${PROY_RUTA[$s]}")"
+        [ -f "$salida/graph.json" ] || continue
+        case " $r " in
+            *" $s "*) ;;
+            *) av "$s tiene grafo pero no está en el grafo global (grafo actualizar $s)" ;;
+        esac
+    done
+    ok "$(printf '%s' "$r" | wc -w) proyectos en ~/.graphify/global-graph.json"
+
+    printf '\n%d bien, %d avisos, %d mal\n' "$bien" "$aviso" "$mal"
+    [ $mal -eq 0 ]
+}
+
+# ---------------------------------------------------------------- main
+# Todo dentro de main() y «main "$@"; exit $?» en UNA línea: editar el fichero mientras corre
+# una construcción larga no la rompe.
+main() {
+    unset GRAPHIFY_OUT
+    local orden=${1:-cual}
+    case $orden in -h | --help | ayuda | help) uso; return 0 ;; esac
+
+    if ! grafos_cargar; then
+        # El hook nunca debe romper el arranque de Claude.
+        if [ "$orden" = hook ]; then
+            printf '[graphify] ⚠️ La configuración de proyectos no se puede leer (%s).\n' "$GRAFOS_CONF"
+            return 0
+        fi
+        case $orden in añadir | anadir) [ -e "$GRAFOS_CONF" ] && return 2 ;; *) return 2 ;; esac
+    fi
+
+    [ $# -gt 0 ] && shift
+    case $orden in
+        cual) cmd_cual "$@" ;;
+        id) cmd_id "$@" ;;
+        lista) cmd_lista ;;
+        construir) cmd_procesar construir "$@" ;;
+        actualizar) cmd_procesar actualizar "$@" ;;
+        añadir | anadir) cmd_anadir "$@" ;;
+        quitar) cmd_quitar "$@" ;;
+        hook) cmd_hook || true; return 0 ;;
+        doctor) cmd_doctor ;;
+        *)
+            uso >&2
+            return 2
+            ;;
+    esac
+}
+
+main "$@"; exit $?

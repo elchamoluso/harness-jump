@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# graphify-shim — punto de entrada único de «graphify» (kit graphify-global).
+#
+# Se instala en ~/.local/bin como «graphify» (delante en el PATH) y ejecuta el graphify real
+# de ~/.venvs/graphify. En cada llamada:
+#   - Decide el proyecto por la ruta del comando, la carpeta actual o CLAUDE_PROJECT_DIR (gana
+#     el prefijo registrado más largo) y exporta su GRAPHIFY_OUT absoluto: <repo>/graphify-out
+#     en un repo; ~/.local/share/graphify-global/<slug>/graphify-out en una carpeta «drive».
+#     Así «graphify query» funciona desde cualquier subcarpeta y en Drive no se escribe nada.
+#   - «update» trabaja siempre sobre la raíz del proyecto: desde una subcarpeta, graphify
+#     reescribiría el grafo con esa subcarpeta sola.
+#   - Quita a graphify el acceso a cualquier LLM y rechaza los comandos que lo usarían.
+#   - No deja escribir bajo Google Drive fuera de un proyecto registrado.
+#   - «hook-guard» (hooks PreToolUse de Claude Code) sale sin arrancar Python cuando no hay
+#     nada que avisar, y nunca falla.
+#
+# Nunca escribe en stdout: la salida de graphify llega intacta.
+set -u
+
+real=$(readlink -f "$0")
+kit=${real%/bin/*}
+# shellcheck source=../lib/grafos.sh
+. "$kit/lib/grafos.sh"
+
+bloquear() {
+    _gg_err "$*"
+    exit 3
+}
+
+tiene_arg() { # tiene_arg <flag> <args…> — ¿aparece «flag» o «flag=…»?
+    local f=$1 a
+    shift
+    for a in "$@"; do
+        [ "$a" = "$f" ] && return 0
+        case $a in "$f"=*) return 0 ;; esac
+    done
+    return 1
+}
+
+# ---------------------------------------------------------------- hook-guard (PreToolUse)
+
+hook_guard() { # hook_guard <search|read> [flags…]
+    local tipo=${1-} entrada="" salida="" avisos=completo
+    if [ ! -t 0 ]; then
+        entrada=$(cat 2>/dev/null) || entrada=""
+    fi
+    if grafos_cargar 2>/dev/null; then
+        if grafos_resolver 2>/dev/null ||
+            { [ -n "${CLAUDE_PROJECT_DIR:-}" ] && grafos_resolver "$CLAUDE_PROJECT_DIR" 2>/dev/null; }; then
+            grafos_salida salida "$GG_SLUG" "$GG_RAIZ"
+            grafos_avisos avisos "$GG_SLUG"
+        fi
+    fi
+    # Fuera de los proyectos registrados, lo estándar de graphify: graphify-out/ en la carpeta.
+    [ -n "$salida" ] || salida=${GRAPHIFY_OUT:-graphify-out}
+    case $avisos in
+        ninguno) return 0 ;;
+        busqueda) [ "$tipo" = search ] || return 0 ;;
+    esac
+    [ -f "$salida/graph.json" ] || return 0
+    if [ "$tipo" = search ] && [[ $entrada =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"Bash\" ]]; then
+        # Un Bash que no busca nada: graphify tampoco avisaría, no hace falta arrancar Python.
+        [[ $entrada =~ (^|[^[:alnum:]_.-])(grep|egrep|fgrep|zgrep|rg|ripgrep|find|fd|ack|ag)([^[:alnum:]_.-]|$) ]] || return 0
+    fi
+    export GRAPHIFY_OUT=$salida
+    grafos_entorno_seguro
+    [ -x "$GRAFOS_GRAPHIFY_BIN" ] || return 0
+    exec "$GRAFOS_GRAPHIFY_BIN" hook-guard "$@" <<<"$entrada"
+}
+
+if [ "${1-}" = hook-guard ]; then
+    shift
+    hook_guard "$@"
+    exit 0
+fi
+
+# ---------------------------------------------------------------- resto de comandos
+
+orden=${1-}
+
+# 1. Comandos que usarían un LLM o que desharían la instalación global.
+case $orden in
+    label)
+        bloquear "«graphify label» pone nombre a las comunidades con un LLM; aquí los grafos se construyen sin LLM (usa «grafo actualizar»)" ;;
+    add)
+        bloquear "«graphify add» descarga contenido a ./raw y lo extrae con un LLM; aquí los grafos se construyen sin LLM" ;;
+    provider)
+        bloquear "«graphify provider» configura proveedores de LLM; aquí los grafos se construyen sin LLM" ;;
+    install | uninstall)
+        bloquear "«graphify $orden» tocaría la skill y los hooks globales, que gestiona ~/dev/graphify-global/install.sh" ;;
+    claude | gemini | cursor | codex | codebuddy | opencode | kilo | copilot | vscode | aider | claw | droid | trae | trae-cn | hermes | amp | agents | skills | kiro | pi | devin | antigravity | kimi)
+        bloquear "«graphify $orden …» escribe configuración de asistentes por proyecto; aquí la gestiona ~/dev/graphify-global/install.sh" ;;
+    cluster-only)
+        tiene_arg --no-label "$@" ||
+            bloquear "«graphify cluster-only» sin --no-label nombra las comunidades con un LLM; usa «grafo actualizar»" ;;
+    extract)
+        tiene_arg --code-only "$@" ||
+            bloquear "«graphify extract» sin --code-only extrae los documentos con un LLM; usa «grafo construir»"
+        for a in "${@:2}"; do
+            case $a in
+                --backend* | --model* | --mode* | --dedup-llm | --google-workspace | --postgres*)
+                    bloquear "«graphify extract $a» usaría un LLM o un servicio externo" ;;
+            esac
+        done
+        ;;
+    prs)
+        tiene_arg --triage "$@" && bloquear "«graphify prs --triage» ordena la cola de revisión con un LLM" ;;
+esac
+
+# 2. ¿Qué carpeta toca el comando? La ruta explícita manda; si no hay, la carpeta actual y, si
+#    no es de ningún proyecto, la de la sesión del agente: la de Claude Code por CLAUDE_PROJECT_DIR, y la de
+#    Codex o agy por su proceso (grafos_sesion_dir).
+objetivo=""
+case $orden in
+    update)
+        for a in "${@:2}"; do
+            case $a in -*) ;; *) objetivo=$a; break ;; esac
+        done
+        ;;
+    extract | watch | cluster-only | check-update)
+        case ${2-} in -* | '') ;; *) objetivo=$2 ;; esac
+        ;;
+esac
+
+proyecto=""
+if grafos_cargar; then
+    if [ -n "$objetivo" ]; then
+        grafos_resolver "$objetivo" && proyecto=$GG_SLUG
+    elif grafos_resolver; then
+        proyecto=$GG_SLUG
+    elif [ -n "${CLAUDE_PROJECT_DIR:-}" ] && grafos_resolver "$CLAUDE_PROJECT_DIR"; then
+        proyecto=$GG_SLUG
+    elif grafos_sesion_dir && grafos_resolver "$GG_SESION"; then
+        proyecto=$GG_SLUG        # Codex y agy no dan la carpeta de su sesión en una variable: la del proceso
+    fi
+fi
+
+if [ -n "$proyecto" ]; then
+    grafos_salida salida "$proyecto" "$GG_RAIZ"
+    export GRAPHIFY_OUT=$salida
+    case $orden in
+        extract | watch)
+            bloquear "«graphify $orden» dentro del proyecto «$proyecto» podría pisar su grafo; usa «grafo actualizar $proyecto»" ;;
+        update)
+            if [ "${PROY_TIPO[$proyecto]}" = drive ] && [ ! -f "$salida/.graphify_build.json" ]; then
+                bloquear "el proyecto «$proyecto» aún no tiene grafo; constrúyelo con «grafo construir $proyecto» (aplica sus exclusiones)"
+            fi
+            nuevos=(update)
+            puesto=0
+            for a in "${@:2}"; do
+                if [ $puesto = 0 ] && [[ $a != -* ]]; then
+                    nuevos+=("$GG_RAIZ")
+                    puesto=1
+                else
+                    nuevos+=("$a")
+                fi
+            done
+            [ $puesto = 1 ] || nuevos+=("$GG_RAIZ")
+            set -- "${nuevos[@]}"
+            ;;
+    esac
+else
+    # 3. Fuera de los proyectos registrados no se construyen grafos sueltos: un «graphify
+    #    extract --code-only» desde ~ indexaría el home entero (graphify lo sugiere a veces, p. ej.
+    #    en la nota del grafo global sobre IDs antiguos). Todo proyecto pasa por grafo.
+    case $orden in
+        update | extract | watch)
+            bloquear "«graphify $orden» fuera de un proyecto registrado construiría un grafo suelto; regístralo con «grafo añadir <carpeta>» y «grafo construir <slug>»" ;;
+    esac
+    # El resto, lo estándar de graphify, salvo escribir en Google Drive: allí dejaría
+    # graphify-out/ dentro de la carpeta compartida.
+    case $orden in
+        '' | -h | --help | help | -v | --version | version | query | explain | path | affected | god-nodes | \
+            diagnose | global | benchmark | hook | hook-check | merge-driver | clone | prs) ;;
+        *)
+            drive=$(realpath -m -- "$GRAFOS_DRIVE" 2>/dev/null) || drive=$GRAFOS_DRIVE
+            rp=$(realpath -m -- "${objetivo:-.}" 2>/dev/null) || rp=""
+            if [ -n "$rp" ] && { [ "$rp" = "$drive" ] || [[ $rp == "$drive"/* ]]; }; then
+                bloquear "$rp no es de ningún proyecto registrado y graphify escribiría graphify-out/ dentro de Google Drive; regístralo con «grafo añadir <carpeta>» y «grafo construir <slug>»"
+            fi
+            ;;
+    esac
+fi
+
+grafos_entorno_seguro
+[ -x "$GRAFOS_GRAPHIFY_BIN" ] || bloquear "no encuentro graphify en $GRAFOS_GRAPHIFY_BIN; ejecuta ~/dev/graphify-global/install.sh"
+exec "$GRAFOS_GRAPHIFY_BIN" "$@"

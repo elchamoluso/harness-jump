@@ -1,0 +1,606 @@
+"""Recursive self-improvement loop (`agentes reflexionar`: Propose -> Probe -> Compose).
+
+Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/recursion.py`
+and `harness2/core/library.py`):
+- Collects evidence signals from `ledger.jsonl`, `eval` reports, static validation, and handoffs.
+- Proposes targeted, minimal patches under the *omitted-is-inherited* contract.
+- Probes proposals in isolated temporary sandboxes (`parallel` or `sequential`) against static
+  validation and optional behavioral eval suites (never promoting `None`/technical failures).
+- Composes verified improvements and records contrasted lessons into `EXPERIENCE.md`.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
+from . import evaluar, ledger, runmark, surface, validar
+from .util import leer_texto, listar, real
+
+_IGNORE_COPY = shutil.ignore_patterns("__pycache__", ".git", ".venv", "venv", "node_modules", "*.pyc")
+
+
+@dataclass
+class Senal:
+    """Normalized improvement signal extracted from operational telemetry or artifacts."""
+
+    fuente: str         # "ledger" | "eval" | "validar" | "handoff"
+    codigo: str
+    detalle: str
+    conteo: int = 1
+    evidencia: str = ""
+
+
+@dataclass
+class Propuesta:
+    """Single-file candidate patch adhering to the omitted-is-inherited contract."""
+
+    id: str
+    tipo: str           # "nota_memoria" | "regla_agents" | "ajuste_skill"
+    titulo: str
+    ruta_rel: str
+    modo_edicion: str   # "crear" | "anexar"
+    contenido: str
+    razon: str
+    evidencia: str
+    harness_fp: str
+
+
+@dataclass
+class ResultadoProbe:
+    """Sandbox verification result for one candidate proposal."""
+
+    propuesta_id: str
+    promovible: bool
+    razon: str
+    validar_ok: bool
+    score_antes: Optional[float]
+    score_despues: Optional[float]
+    errores_tecnicos: int
+    delta: Optional[float]
+    archivos_tocados: List[str] = field(default_factory=list)
+
+
+@dataclass
+class InformeReflexion:
+    """End-to-end Propose -> Probe -> Compose report."""
+
+    harness_dir: str
+    harness_fp: str
+    modo: str
+    senales: List[Senal]
+    propuestas: List[Propuesta]
+    probes: List[ResultadoProbe]
+    promovidas: List[str]
+    aplicadas: List[str]
+    experience_md: str
+    experience_path: str = ""
+
+    def a_json(self) -> Dict[str, Any]:
+        return {
+            "harness_dir": self.harness_dir,
+            "harness_fp": self.harness_fp,
+            "modo": self.modo,
+            "senales": [s.__dict__ for s in self.senales],
+            "propuestas": [p.__dict__ for p in self.propuestas],
+            "probes": [pr.__dict__ for pr in self.probes],
+            "promovidas": self.promovidas,
+            "aplicadas": self.aplicadas,
+            "experience_path": self.experience_path,
+            "experience_md": self.experience_md,
+        }
+
+
+def _slug(texto: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (texto or "").lower()).strip("-")
+    return (s[:48].rstrip("-")) or "general"
+
+
+def _dir_memoria_rel(harness_dir: str) -> str:
+    if os.path.isdir(os.path.join(harness_dir, "memoria")):
+        return "memoria"
+    return "memory"
+
+
+def recoger_senales(
+    *,
+    harness_dir: Optional[str] = None,
+    ledger_path: Optional[str] = None,
+    eval_report: Optional[Union[str, Dict[str, Any]]] = None,
+    handoffs_dir: Optional[str] = None,
+) -> List[Senal]:
+    """Collect improvement signals from ledger events, eval reports, static validation, and handoffs."""
+    senales: List[Senal] = []
+
+    # 1. Ledger events
+    if ledger_path or os.environ.get("AGENTES_LEDGER_PATH") or os.path.isfile(ledger.ruta_ledger()):
+        eventos = ledger.leer(ledger_path)
+        grupos_fw: Dict[Tuple[str, str], int] = {}
+        errores_op: Dict[Tuple[str, str], int] = {}
+        for ev in eventos:
+            kind = str(ev.get("kind") or "")
+            action = str(ev.get("action") or "")
+            target = str(ev.get("target") or "")
+            detail = str(ev.get("detail") or "")[:80]
+            if kind == "firewall" and action in ("deny", "force_ask", "blocked"):
+                k = (target or "command", detail)
+                grupos_fw[k] = grupos_fw.get(k, 0) + 1
+            elif action in ("error", "fail", "failed"):
+                k = (kind or "op", detail or target)
+                errores_op[k] = errores_op.get(k, 0) + 1
+        for (target, detail), n in sorted(grupos_fw.items(), key=lambda x: (-x[1], x[0])):
+            senales.append(
+                Senal(
+                    fuente="ledger",
+                    codigo=f"fw-{_slug(target)}",
+                    detalle=f"Bloqueos recurrentes en {target}: {detail or 'sin detalle'}",
+                    conteo=n,
+                    evidencia=f"ledger firewall x{n}",
+                )
+            )
+        for (kind, detail), n in sorted(errores_op.items(), key=lambda x: (-x[1], x[0])):
+            senales.append(
+                Senal(
+                    fuente="ledger",
+                    codigo=f"err-{_slug(kind)}",
+                    detalle=f"Errores registrados en {kind}: {detail or 'sin detalle'}",
+                    conteo=n,
+                    evidencia=f"ledger {kind} error x{n}",
+                )
+            )
+
+    # 2. Eval report
+    rep_obj: Optional[Dict[str, Any]] = None
+    if isinstance(eval_report, dict):
+        rep_obj = eval_report
+    elif isinstance(eval_report, str) and os.path.isfile(os.path.expanduser(eval_report)):
+        try:
+            with open(os.path.expanduser(eval_report), encoding="utf-8") as fh:
+                loaded = json.load(fh)
+            if isinstance(loaded, dict):
+                rep_obj = loaded
+        except (OSError, ValueError):
+            rep_obj = None
+    if rep_obj:
+        for t in rep_obj.get("tareas") or []:
+            if not isinstance(t, dict):
+                continue
+            tid = str(t.get("id") or "task")
+            st = str(t.get("status") or "")
+            if st in ("fail", "error"):
+                senales.append(
+                    Senal(
+                        fuente="eval",
+                        codigo=f"eval-{_slug(tid)}",
+                        detalle=f"Tarea de evaluación «{tid}» terminó en {st} (score={t.get('mean_score')})",
+                        conteo=1,
+                        evidencia=f"eval {rep_obj.get('suite', '?')}: {tid}={st}",
+                    )
+                )
+            elif t.get("discrepancia"):
+                senales.append(
+                    Senal(
+                        fuente="eval",
+                        codigo=f"disc-{_slug(tid)}",
+                        detalle=f"Discrepancia multi-rollout en tarea «{tid}»",
+                        conteo=1,
+                        evidencia=f"eval discrepancy {tid}",
+                    )
+                )
+
+    # 3. Static tree validator
+    if harness_dir and os.path.isdir(harness_dir):
+        vres = validar.validar_arbol(harness_dir)
+        for p in vres.problemas:
+            senales.append(
+                Senal(
+                    fuente="validar",
+                    codigo=f"val-{_slug(p.codigo)}",
+                    detalle=f"{p.codigo} en {os.path.basename(p.ruta)}: {p.mensaje}",
+                    conteo=1,
+                    evidencia=f"validar {p.nivel}: {p.codigo}",
+                )
+            )
+
+    # 4. Handoffs
+    h_dirs: List[str] = []
+    if handoffs_dir:
+        h_dirs.append(os.path.abspath(os.path.expanduser(handoffs_dir)))
+    elif harness_dir:
+        for sub in ("memoria/handoffs", "memory/handoffs"):
+            cand = os.path.join(harness_dir, sub)
+            if os.path.isdir(cand):
+                h_dirs.append(cand)
+    for hd in h_dirs:
+        for e in sorted(listar(hd), key=lambda x: x.name):
+            if not e.name.endswith(".md") or e.name.upper() == "README.MD":
+                continue
+            txt = leer_texto(e.path, 4096) or ""
+            primera = next(
+                (ln.strip().lstrip("#").strip() for ln in txt.splitlines() if ln.strip()),
+                e.name,
+            )
+            senales.append(
+                Senal(
+                    fuente="handoff",
+                    codigo=f"handoff-{_slug(os.path.splitext(e.name)[0])}",
+                    detalle=f"Handoff abierto/cerrado ({e.name}): {primera[:120]}",
+                    conteo=1,
+                    evidencia=f"handoff {e.name}",
+                )
+            )
+
+    return senales
+
+
+def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Propuesta]:
+    """Generate minimal single-file candidate patches from observed signals."""
+    mem_rel = _dir_memoria_rel(harness_dir)
+    propuestas: List[Propuesta] = []
+    rutas_vistas: Set[str] = set()
+
+    for idx, s in enumerate(senales, 1):
+        slug = _slug(s.codigo)
+        ruta_rel = surface.normalize_rel(f"{mem_rel}/leccion-{slug}.md")
+        if ruta_rel in rutas_vistas:
+            continue
+        rutas_vistas.add(ruta_rel)
+        desc = f"Lección contrastada desde {s.fuente}: {s.detalle[:110]}".replace('"', "'")
+        contenido = (
+            f"---\n"
+            f"name: leccion-{slug}\n"
+            f'description: "{desc}"\n'
+            f"metadata:\n"
+            f"  type: feedback\n"
+            f"harness_fingerprint: {harness_fp}\n"
+            f'evidencia: "{s.evidencia}"\n'
+            f"---\n\n"
+            f"**Why:** {s.detalle} (observado {s.conteo} vez/veces).\n\n"
+            f"**How to apply:** Tener en cuenta esta evidencia al ajustar reglas, hooks o evals del harness.\n"
+        )
+        propuestas.append(
+            Propuesta(
+                id=f"prop-{idx}-{slug}",
+                tipo="nota_memoria",
+                titulo=f"Registrar lección {slug}",
+                ruta_rel=ruta_rel,
+                modo_edicion="crear",
+                contenido=contenido,
+                razon=s.detalle,
+                evidencia=s.evidencia,
+                harness_fp=harness_fp,
+            )
+        )
+    return propuestas
+
+
+def aplicar_parche_en_dir(base_dir: str, propuesta: Propuesta) -> str:
+    """Apply a single-file proposal inside `base_dir`, enforcing path containment."""
+    rel = surface.normalize_rel(propuesta.ruta_rel)
+    if not rel:
+        raise ValueError("ruta_rel vacía en propuesta")
+    base_real = real(base_dir)
+    destino = os.path.abspath(os.path.join(base_real, rel))
+    if not (destino == base_real or destino.startswith(base_real.rstrip(os.sep) + os.sep)):
+        raise ValueError(f"la ruta escapa de base_dir: {rel!r}")
+    contenido = propuesta.contenido
+    if propuesta.modo_edicion == "anexar" and os.path.isfile(destino):
+        previo = leer_texto(destino) or ""
+        if previo and not previo.endswith("\n"):
+            previo += "\n"
+        contenido = previo + contenido
+    runmark.atomic_write_text(destino, contenido)
+    return destino
+
+
+def _snapshot_tree(root: str) -> Dict[str, str]:
+    snap: Dict[str, str] = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".git", ".venv", "venv"))
+        for fn in sorted(filenames):
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, root).replace("\\", "/")
+            snap[rel] = runmark.inputs_fingerprint(leer_texto(full) or "")
+    return snap
+
+
+def _copiar_sandbox(src: str) -> str:
+    tmp = os.path.realpath(tempfile.mkdtemp(prefix="agentes-probe-"))
+    dest = os.path.join(tmp, "harness")
+    shutil.copytree(src, dest, symlinks=False, ignore_dangling_symlinks=True, ignore=_IGNORE_COPY)
+    return dest
+
+
+def _evaluar_sandbox(
+    sandbox_dir: str,
+    eval_suite: Optional[str],
+    rollouts: int,
+    score_antes: Optional[float],
+    propuesta: Propuesta,
+    archivos_tocados: List[str],
+) -> ResultadoProbe:
+    rel_esperada = surface.normalize_rel(propuesta.ruta_rel)
+    extras = [a for a in archivos_tocados if a != rel_esperada]
+    if extras:
+        return ResultadoProbe(
+            propuesta_id=propuesta.id,
+            promovible=False,
+            razon=f"violó contrato omitted-is-inherited (tocó {', '.join(extras)})",
+            validar_ok=False,
+            score_antes=score_antes,
+            score_despues=None,
+            errores_tecnicos=0,
+            delta=None,
+            archivos_tocados=archivos_tocados,
+        )
+
+    vres = validar.validar_arbol(sandbox_dir)
+    if not vres.ok:
+        return ResultadoProbe(
+            propuesta_id=propuesta.id,
+            promovible=False,
+            razon=f"falló validación estática ({len(vres.errores)} errores)",
+            validar_ok=False,
+            score_antes=score_antes,
+            score_despues=None,
+            errores_tecnicos=0,
+            delta=None,
+            archivos_tocados=archivos_tocados,
+        )
+
+    if not eval_suite:
+        return ResultadoProbe(
+            propuesta_id=propuesta.id,
+            promovible=True,
+            razon="validación estática OK (sin eval suite)",
+            validar_ok=True,
+            score_antes=score_antes,
+            score_despues=score_antes,
+            errores_tecnicos=0,
+            delta=0.0 if score_antes is not None else None,
+            archivos_tocados=archivos_tocados,
+        )
+
+    inf = evaluar.ejecutar_suite(eval_suite, harness_dir=sandbox_dir, rollouts=rollouts, registrar_ledger=False)
+    if inf.errores_tecnicos > 0 or inf.score_medio is None:
+        return ResultadoProbe(
+            propuesta_id=propuesta.id,
+            promovible=False,
+            razon=f"error técnico en eval ({inf.errores_tecnicos} errores, score=None)",
+            validar_ok=True,
+            score_antes=score_antes,
+            score_despues=inf.score_medio,
+            errores_tecnicos=inf.errores_tecnicos,
+            delta=None,
+            archivos_tocados=archivos_tocados,
+        )
+
+    delta = round(inf.score_medio - score_antes, 4) if score_antes is not None else None
+    if score_antes is not None and inf.score_medio < score_antes - 1e-9:
+        return ResultadoProbe(
+            propuesta_id=propuesta.id,
+            promovible=False,
+            razon=f"regresión de eval ({score_antes:.3f} -> {inf.score_medio:.3f})",
+            validar_ok=True,
+            score_antes=score_antes,
+            score_despues=inf.score_medio,
+            errores_tecnicos=0,
+            delta=delta,
+            archivos_tocados=archivos_tocados,
+        )
+
+    return ResultadoProbe(
+        propuesta_id=propuesta.id,
+        promovible=True,
+        razon=f"probe OK (validar=True, score={inf.score_medio:.3f})",
+        validar_ok=True,
+        score_antes=score_antes,
+        score_despues=inf.score_medio,
+        errores_tecnicos=0,
+        delta=delta,
+        archivos_tocados=archivos_tocados,
+    )
+
+
+def probar_propuestas(
+    harness_dir: str,
+    propuestas: List[Propuesta],
+    *,
+    eval_suite: Optional[str] = None,
+    modo: str = "parallel",
+    rollouts: int = 1,
+) -> List[ResultadoProbe]:
+    """Probe proposals in isolated temporary sandboxes (`parallel` or `sequential`)."""
+    if modo not in ("parallel", "sequential"):
+        raise ValueError(f"modo inválido: {modo!r} (esperado 'parallel' o 'sequential')")
+    if not propuestas:
+        return []
+
+    base_sandbox = _copiar_sandbox(harness_dir)
+    try:
+        score_base: Optional[float] = None
+        if eval_suite:
+            base_inf = evaluar.ejecutar_suite(
+                eval_suite, harness_dir=base_sandbox, rollouts=rollouts, registrar_ledger=False
+            )
+            score_base = base_inf.score_medio if base_inf.errores_tecnicos == 0 else None
+
+        resultados: List[ResultadoProbe] = []
+        if modo == "parallel":
+            for prop in propuestas:
+                sb = _copiar_sandbox(harness_dir)
+                try:
+                    antes = _snapshot_tree(sb)
+                    aplicar_parche_en_dir(sb, prop)
+                    despues = _snapshot_tree(sb)
+                    tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
+                    resultados.append(_evaluar_sandbox(sb, eval_suite, rollouts, score_base, prop, tocados))
+                finally:
+                    shutil.rmtree(os.path.dirname(sb), ignore_errors=True)
+            return resultados
+
+        # Sequential mode: evolve one sandbox, keeping verified wins and reverting failures
+        cur_score = score_base
+        for prop in propuestas:
+            rel = surface.normalize_rel(prop.ruta_rel)
+            destino = os.path.join(base_sandbox, rel)
+            existed = os.path.isfile(destino)
+            prev_content = leer_texto(destino) if existed else None
+
+            antes = _snapshot_tree(base_sandbox)
+            aplicar_parche_en_dir(base_sandbox, prop)
+            despues = _snapshot_tree(base_sandbox)
+            tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
+
+            probe_res = _evaluar_sandbox(base_sandbox, eval_suite, rollouts, cur_score, prop, tocados)
+            resultados.append(probe_res)
+            if probe_res.promovible:
+                if probe_res.score_despues is not None:
+                    cur_score = probe_res.score_despues
+            else:
+                if existed and prev_content is not None:
+                    runmark.atomic_write_text(destino, prev_content)
+                elif os.path.isfile(destino):
+                    os.unlink(destino)
+                    padre = os.path.dirname(destino)
+                    base_real = real(base_sandbox)
+                    while padre and real(padre) != base_real and real(padre).startswith(base_real.rstrip(os.sep) + os.sep):
+                        try:
+                            os.rmdir(padre)
+                        except OSError:
+                            break
+                        padre = os.path.dirname(padre)
+        return resultados
+    finally:
+        shutil.rmtree(os.path.dirname(base_sandbox), ignore_errors=True)
+
+
+def render_experience_entry(
+    harness_fp: str,
+    modo: str,
+    senales: List[Senal],
+    propuestas: List[Propuesta],
+    probes: List[ResultadoProbe],
+) -> str:
+    """Render a structured Markdown entry for `EXPERIENCE.md`."""
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    probe_map = {pr.propuesta_id: pr for pr in probes}
+    prop_map = {p.id: p for p in propuestas}
+    promovidas = [pr for pr in probes if pr.promovible]
+    descartadas = [pr for pr in probes if not pr.promovible]
+
+    lines = [
+        f"## Reflexión {ts} (harness_fp={harness_fp} · modo={modo})",
+        f"- **Señales recogidas:** {len(senales)}",
+        f"- **Propuestas generadas:** {len(propuestas)} · **Promovidas:** {len(promovidas)} · **Descartadas:** {len(descartadas)}",
+    ]
+    for pr in promovidas:
+        p = prop_map.get(pr.propuesta_id)
+        titulo = p.titulo if p else pr.propuesta_id
+        delta_txt = f"delta={pr.delta:+.3f}" if pr.delta is not None else "sin eval"
+        lines.append(f"- ✓ **{titulo}** (`{p.ruta_rel if p else ''}`) — {pr.razon} ({delta_txt})")
+    for pr in descartadas:
+        p = prop_map.get(pr.propuesta_id)
+        titulo = p.titulo if p else pr.propuesta_id
+        lines.append(f"- ✗ **{titulo}** — descartada: {pr.razon}")
+    return "\n".join(lines) + "\n"
+
+
+def _escribir_experience(ruta: str, entry: str) -> str:
+    destino = os.path.abspath(os.path.expanduser(ruta))
+    previo = leer_texto(destino) or ""
+    if not previo:
+        contenido = "# Experience Library\n\n> Lecciones contrastadas por `agentes reflexionar` (Propose -> Probe -> Compose).\n\n" + entry
+    else:
+        sep = "" if previo.endswith("\n\n") else ("\n" if previo.endswith("\n") else "\n\n")
+        contenido = previo + sep + entry
+    runmark.atomic_write_text(destino, contenido)
+    return destino
+
+
+def reflexionar(
+    *,
+    harness_dir: str,
+    ledger_path: Optional[str] = None,
+    eval_report: Optional[Union[str, Dict[str, Any]]] = None,
+    handoffs_dir: Optional[str] = None,
+    eval_suite: Optional[str] = None,
+    modo: str = "parallel",
+    rollouts: int = 1,
+    aplicar: bool = False,
+    experience_out: Optional[str] = None,
+    registrar_ledger: bool = True,
+) -> InformeReflexion:
+    """Run the full Propose -> Probe -> Compose cycle on `harness_dir`."""
+    h_dir = os.path.abspath(os.path.expanduser(harness_dir))
+    h_fp = runmark.tree_fingerprint(h_dir)
+    senales = recoger_senales(
+        harness_dir=h_dir,
+        ledger_path=ledger_path,
+        eval_report=eval_report,
+        handoffs_dir=handoffs_dir,
+    )
+    propuestas = proponer(senales, h_dir, h_fp)
+    probes = probar_propuestas(h_dir, propuestas, eval_suite=eval_suite, modo=modo, rollouts=rollouts)
+    promovidas_ids = [pr.propuesta_id for pr in probes if pr.promovible]
+    prop_map = {p.id: p for p in propuestas}
+    entry = render_experience_entry(h_fp, modo, senales, propuestas, probes)
+
+    aplicadas: List[str] = []
+    exp_path = ""
+    if aplicar:
+        for pid in promovidas_ids:
+            aplicar_parche_en_dir(h_dir, prop_map[pid])
+            aplicadas.append(prop_map[pid].ruta_rel)
+        exp_target = experience_out or os.path.join(h_dir, _dir_memoria_rel(h_dir), "EXPERIENCE.md")
+        exp_path = _escribir_experience(exp_target, entry)
+    elif experience_out:
+        exp_path = _escribir_experience(experience_out, entry)
+
+    if registrar_ledger:
+        ledger.registrar(
+            "reflect",
+            "ok",
+            agent="reflect",
+            target=os.path.basename(h_dir),
+            detail=f"senales={len(senales)} propuestas={len(propuestas)} promovidas={len(promovidas_ids)} aplicadas={len(aplicadas)}",
+            harness_fp=h_fp,
+        )
+
+    return InformeReflexion(
+        harness_dir=h_dir,
+        harness_fp=h_fp,
+        modo=modo,
+        senales=senales,
+        propuestas=propuestas,
+        probes=probes,
+        promovidas=promovidas_ids,
+        aplicadas=aplicadas,
+        experience_md=entry,
+        experience_path=exp_path,
+    )
+
+
+def formatear_reflexion(inf: InformeReflexion) -> str:
+    """Format an `InformeReflexion` cleanly for terminal output."""
+    lines = [
+        f"Reflexión sobre {inf.harness_dir} (harness_fp={inf.harness_fp} · modo={inf.modo}):",
+        f"  Señales: {len(inf.senales)} · Propuestas: {len(inf.propuestas)} · Promovidas: {len(inf.promovidas)} · Aplicadas: {len(inf.aplicadas)}",
+    ]
+    probe_map = {pr.propuesta_id: pr for pr in inf.probes}
+    for p in inf.propuestas:
+        pr = probe_map.get(p.id)
+        marca = "✓" if (pr and pr.promovible) else "✗"
+        razon = pr.razon if pr else "sin probar"
+        lines.append(f"  {marca} {p.id} ({p.ruta_rel}) — {razon}")
+    if inf.experience_path:
+        lines.append(f"  EXPERIENCE.md: {inf.experience_path}")
+    elif not inf.aplicadas and inf.promovidas:
+        lines.append("  (Modo lectura: pasa --aplicar para escribir las propuestas promovidas y EXPERIENCE.md.)")
+    return "\n".join(lines)

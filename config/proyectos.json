@@ -1,0 +1,68 @@
+{
+  "_comentario": "Default generic project map. Copy and customize as Cerebro/proyectos.json in your Google Drive; when present, Cerebro/proyectos.json overrides this file.",
+  "version": 1,
+  "memoria": "memoria",
+  "proyectos": {
+    "Workspace": {
+      "memoria": ".claude/memory",
+      "_por_que": "Example project keeping its memory in .claude/memory"
+    },
+    "TeamProject": {
+      "memoria": "@Study",
+      "agents_md": "solo-raiz",
+      "_por_que": "Example shared satellite drive borrowing private memory from Study while keeping only a root AGENTS.md"
+    },
+    "ClientRestricted": {
+      "agents_md": "solo-raiz",
+      "_por_que": "Example client drive where AGENTS.md stays only at the root"
+    },
+    "My Drive": {
+      "silos": ["areas/finance"]
+    }
+  },
+  "locales": [
+    {
+      "patron": "dev/study",
+      "proyecto": "Study"
+    },
+    {
+      "patron": "dev/study/*",
+      "proyecto": "Study"
+    },
+    {
+      "patron": "dev/workspace-*",
+      "proyecto": "Workspace"
+    },
+    {
+      "patron": "dev/org",
+      "proyecto": "Organization"
+    },
+    {
+      "patron": "dev/org/*",
+      "proyecto": "Organization"
+    },
+    {
+      "patron": "client-restricted",
+      "proyecto": "ClientRestricted"
+    }
+  ],
+  "_locales_resto": "Anything else under ~/dev or ~ falls back to Cerebro.",
+  "trabajo": {
+    "*": [
+      "**/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*"
+    ],
+    "Study": [
+      "*Track/[0-9][0-9][0-9][0-9] - *",
+      "*Program/Level *",
+      "*Program/Level */*"
+    ],
+    "Workspace": [
+      "04-operations/clients/*"
+    ],
+    "Organization": [
+      "02-teams/*",
+      "02-teams/*/*"
+    ]
+  },
+  "material": "^(?:[._]|99-)|^(?:\\d{4}-\\d{2}-\\d{2}-|\\d{2}-)?(?:imagens?|imagenes|images?|imgs?|evidencias?|fontes|fuentes|sources|assets|recursos?|anexos?|fotos?|photos?|capturas?|screenshots?|exports?|exportaciones|media|videos?|audios?|adjuntos|attachments|descargas?|downloads?|tmp|temp|cache|build|dist|out|node_modules|__pycache__|archivo|arquivo|archive|plantillas?|templates?|memory|memoria|progress|sesiones|resultados?|tipografias?|fonts?)(?:[-_ ].*)?$"
+}

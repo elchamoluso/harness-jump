@@ -1,0 +1,850 @@
+"""El cortafuegos de agy, su hook PreToolUse: las reglas de Codex (reglas.REGLAS) y ~/secrets."""
+
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import unittest
+from unittest import mock
+
+from apoyo import Entorno
+from agentes import cortafuegos, instalar
+
+
+def _politica_del_broker():
+    """lib/policy.mjs del plugin agy de esta máquina (el que lanza ~/.local/bin/agy-companion), o None."""
+    if os.environ.get("AGY_PLUGIN_POLICY"):
+        return os.environ["AGY_PLUGIN_POLICY"]
+    lanzador = shutil.which("agy-companion") or os.path.expanduser("~/.local/bin/agy-companion")
+    try:
+        with open(lanzador, encoding="utf-8") as fh:
+            m = re.search(r"'([^']+)/agy-companion\.mjs'", fh.read())
+    except OSError:
+        return None
+    ruta = m and os.path.join(m.group(1), "lib", "policy.mjs")
+    return ruta if ruta and os.path.isfile(ruta) else None
+
+
+POLITICA = _politica_del_broker()           # antes de que los tests cambien HOME
+NODE = shutil.which("node")
+
+
+class Cortafuegos(Entorno):
+    def orden(self, linea):
+        return cortafuegos.decidir("run_command", {"CommandLine": linea})
+
+    def test_lo_prohibido_se_bloquea_y_en_lo_demas_no_opina(self):
+        for linea in ("gws auth login", "cd /tmp && gws auth login --account a",
+                      "GCUENTA=org gws gmail users messages send --json {}", "timeout 30 gws auth login",
+                      "bash -c 'gcloud init'", "/usr/bin/gcloud auth login --no-launch-browser",
+                      "sudo -u otro clasp login", "ls\nclasp login"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        for linea in ("gws gmail users drafts create --json {}", "gws auth status", "ls -la",
+                      "echo 'gws auth login'", "gws auth status 2>&1 | tail -3"):
+            self.assertIsNone(self.orden(linea), linea)
+
+    def test_los_huecos_que_vio_la_revision(self):
+        """Los que encontró /code-review el 2026-10-20: comentarios, comillas sin cerrar, palabras reservadas,
+        opciones de los envoltorios, rutas en listas y lo que se escribe a una orden en marcha."""
+        for linea in ("echo hola # nada\ngws auth login", "gws auth login; echo 'x",
+                      "if true; then gws auth login; fi", "{ gws auth login; }", "sudo -n gws auth login",
+                      "nice -n 5 clasp login", "while true; do git push; done"):
+            self.assertIsNotNone(self.orden(linea), linea)
+        self.assertEqual(cortafuegos.decidir("view_files", {"Paths": ["/etc/x", "~/secrets/x"]})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("send_command_input", {"Input": "gws auth login\n"})[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("run_command", {"CommandLine": "ls",
+                                                              "toolSummary": "git push de la rama"}))
+
+    def test_los_envoltorios_no_esconden_lo_prohibido(self):
+        """Revisión de agy del 2026-12-04: env -S se tragaba la orden entera."""
+        for linea in ('env -S "gws auth login"', "env --split-string='gcloud init'", "echo x | xargs gws auth login",
+                      "find . -exec clasp login \\;", "env -C /tmp gcloud auth login"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        self.assertEqual(self.orden("echo | xargs -I{} git push")[0], "force_ask")
+        self.assertEqual(cortafuegos.decidir("manage_task", {"Action": "send_input", "TaskId": "t/1",
+                                                             "Input": "gws auth login\n"})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": '"gcloud init"'})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("call_mcp_tool", {"ServerName": "x", "ToolName": "leer",
+                                                               "Arguments": '{"ruta": "~/secrets/a"}'})[0], "deny")
+
+    def test_lo_que_pide_ok_se_pregunta_siempre(self):
+        self.assertEqual(self.orden("git push origin main")[0], "force_ask")
+        self.assertEqual(self.orden("git add . && git commit -m 'x; y' && git push")[0], "force_ask")
+        self.assertEqual(self.orden("git push && gws auth login")[0], "deny")    # manda lo más estricto
+        self.assertIsNone(self.orden("git pull"))
+
+    def test_si_agy_va_sin_preguntar_lo_que_pide_ok_se_bloquea(self):
+        """Con --dangerously-skip-permissions, agy ejecutó un git push al que el hook contestó force_ask (2026-10-20)."""
+        r = cortafuegos.decidir("run_command", {"CommandLine": "git push"}, sin_preguntar=True)
+        self.assertEqual(r[0], "deny")
+        self.assertIn("lance él", r[1])
+
+    def test_sin_preguntas_mira_el_agy_de_arriba(self):
+        proc = os.path.join(self.tmp, "proc")
+
+        def proceso(pid, ppid, *argv):
+            os.makedirs(os.path.join(proc, str(pid)))
+            with open(os.path.join(proc, str(pid), "cmdline"), "wb") as fh:
+                fh.write(b"\0".join(a.encode() for a in argv) + b"\0")
+            with open(os.path.join(proc, str(pid), "stat"), "w", encoding="utf-8") as fh:
+                fh.write(f"{pid} ({os.path.basename(argv[0])}) S {ppid} 1 1 0\n")
+        proceso(30, 20, "/bin/sh", "-c", "agentes cortafuegos agy")
+        proceso(20, 10, "/home/u/.local/bin/agy", "--dangerously-skip-permissions", "--print=hola")
+        proceso(31, 21, "/bin/sh", "-c", "agentes cortafuegos agy")
+        proceso(21, 10, "/home/u/.local/bin/agy")
+        proceso(10, 1, "/usr/bin/bash")
+        self.assertTrue(cortafuegos.sin_preguntas(30, proc))
+        self.assertFalse(cortafuegos.sin_preguntas(31, proc))
+        self.assertFalse(cortafuegos.sin_preguntas(10, proc))                       # sin agy encima
+        self.assertFalse(cortafuegos.sin_preguntas(99, proc))                       # no existe
+
+    def test_secrets_no_se_toca(self):
+        casa = os.path.expanduser("~")
+        for linea in ("cat ~/secrets/token", f"ls {casa}/secrets", 'cp "$HOME/secrets/a" /tmp/', "cd ~/secrets && cat x"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        self.assertIsNone(self.orden('echo "no se lee ~/secrets"'))                      # texto, no una ruta
+        self.assertEqual(cortafuegos.decidir("read_file", {"Path": f"{casa}/secrets/x"})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("list_dir", {"DirectoryPath": "~/secrets"})[0], "deny")
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "ls", "Cwd": f"{casa}/secrets"})[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("read_file", {"Path": "/etc/hostname"}))
+        self.assertIsNone(cortafuegos.decidir("read_file", {"Path": f"{casa}/secrets-no/x"}))
+        self.assertIsNone(cortafuegos.decidir("write_to_file", {"TargetFile": "/tmp/n.md",
+                                                                "CodeContent": "nunca leas ~/secrets"}))
+
+    def test_la_salida_del_hook(self):
+        def llamada(nombre, **args):
+            return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}, "stepIdx": 3}))
+        no = json.loads(llamada("run_command", CommandLine="gws auth login"))
+        self.assertEqual(no["decision"], "deny")
+        self.assertIn("gcuenta login", no["reason"])
+        self.assertEqual(llamada("run_command", CommandLine="ls"), "")      # sin opinión: nada («{}» bloquearía)
+        self.assertEqual(cortafuegos.principal("esto no es json"), "")      # si algo falla, agy sigue
+        self.assertEqual(cortafuegos.principal(""), "")
+
+    def test_el_hook_queda_en_hooks_json(self):
+        os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
+        instalar.hooks_agy()[2]()
+        with open(os.path.join(self.home, ".gemini", "config", "hooks.json"), encoding="utf-8") as fh:
+            nuestro = json.load(fh)["agentes-global"]
+        self.assertEqual(nuestro["PreToolUse"], [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "~/.local/bin/agentes cortafuegos agy", "timeout": 10}]}])
+        self.assertIn("SessionStart", nuestro)
+        self.assertIsNone(instalar.hooks_agy())
+
+
+class Encargos(Entorno):
+    """El alcance de los encargos de Claude: agy por ACP con --log-file=<trabajo>/agy.log y alcance.json al lado."""
+
+    def setUp(self):
+        super().setUp()
+        self.proc = os.path.join(self.tmp, "proc")
+        self.repo = os.path.join(self.tmp, "repo")
+        self.fuera = os.path.join(self.tmp, "fuera")
+        self.trabajo = os.path.join(self.home, ".cache", "agy-plugin", "trabajos", "t1")
+        for d in (self.repo, self.fuera, self.trabajo):
+            os.makedirs(d)
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "tmp": False})
+        self.proceso(30, 20, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(20, 10, "/home/u/.local/bin/agy", "acp", f"--log-file={self.trabajo}/agy.log", cwd=self.repo)
+        self.proceso(10, 1, "node", "broker.mjs")
+
+    def proceso(self, pid, ppid, *argv, cwd=None):
+        os.makedirs(os.path.join(self.proc, str(pid)))
+        with open(os.path.join(self.proc, str(pid), "cmdline"), "wb") as fh:
+            fh.write(b"\0".join(a.encode() for a in argv) + b"\0")
+        with open(os.path.join(self.proc, str(pid), "stat"), "w", encoding="utf-8") as fh:
+            fh.write(f"{pid} ({os.path.basename(argv[0])}) S {ppid} 1 1 0\n")
+        if cwd:
+            os.symlink(cwd, os.path.join(self.proc, str(pid), "cwd"))
+
+    def alcance(self, datos):
+        with open(os.path.join(self.trabajo, "alcance.json"), "w", encoding="utf-8") as fh:
+            fh.write(datos if isinstance(datos, str) else json.dumps(datos))
+
+    def enc(self):
+        return cortafuegos.encargo(30, self.proc)
+
+    def orden(self, linea):
+        return cortafuegos.decidir("run_command", {"CommandLine": linea}, enc=self.enc())
+
+    def escribe(self, ruta, herramienta="write_file"):
+        return cortafuegos.decidir(herramienta, {"Path": ruta, "Content": "x"}, enc=self.enc())
+
+    def test_reconoce_el_encargo_por_el_log_file(self):
+        e = self.enc()
+        self.assertEqual((e["trabajo"], e["raices"], e["aprobar"], e["cwd"]),
+                         ("t1", [os.path.realpath(self.repo)], "ordenes", self.repo))
+        self.assertIsNone(cortafuegos.encargo(10, self.proc))                      # sin agy encima
+        self.proceso(31, 21, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(21, 10, "agy", "--log-file", "logs/agy.log", cwd=self.tmp)
+        os.makedirs(os.path.join(self.tmp, "logs"))
+        self.assertIsNone(cortafuegos.encargo(31, self.proc))                      # sin alcance.json al lado
+        with open(os.path.join(self.tmp, "logs", "alcance.json"), "w") as fh:
+            json.dump({"raices": [self.fuera]}, fh)
+        self.assertEqual(cortafuegos.encargo(31, self.proc)["raices"], [os.path.realpath(self.fuera)])
+        self.proceso(32, 22, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(22, 10, "agy", "--print=hola")                                # agy a mano: no es encargo
+        self.assertIsNone(cortafuegos.encargo(32, self.proc))
+
+    def test_escribir_dentro_si_y_fuera_no(self):
+        self.assertIsNone(self.escribe(os.path.join(self.repo, "a.md")))
+        self.assertIsNone(self.escribe(os.path.join(self.repo, "nueva", "carpeta", "b.md"), "edit_file"))
+        no = self.escribe(os.path.join(self.fuera, "a.md"))
+        self.assertEqual(no[0], "deny")
+        self.assertIn("Fuera del alcance", no[1])
+        self.assertIn(os.path.realpath(self.repo), no[1])
+        self.assertEqual(self.escribe(os.path.join(self.repo, "..", "fuera", "x"))[0], "deny")
+        os.symlink(self.fuera, os.path.join(self.repo, "enlace"))
+        self.assertEqual(self.escribe(os.path.join(self.repo, "enlace", "x"))[0], "deny")    # el symlink no salva
+        self.assertEqual(self.escribe("~/notas.md")[0], "deny")
+        self.assertIsNone(self.escribe("~/.gemini/antigravity-cli/brain/abc/task.md"))       # su carpeta, sí
+        self.assertIsNone(cortafuegos.decidir("read_file", {"Path": os.path.join(self.fuera, "a")}, enc=self.enc()))
+        self.assertIsNone(cortafuegos.decidir("edit_file", {"Path": os.path.join(self.repo, "a.md"),
+                                                            "Target": "/etc/passwd", "Replacement": "x"},
+                                              enc=self.enc()))                              # Target es texto
+
+    def test_tmp_si_pero_no_los_scratchpads_de_claude(self):
+        self.alcance({"trabajo": "t1", "raices": [self.repo]})
+        self.assertIsNone(self.escribe("/tmp/agy-borrador.txt"))
+        self.assertEqual(self.escribe("/tmp/claude-1000/s/123/scratchpad/x")[0], "deny")
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "tmp": False})
+        self.assertEqual(self.escribe("/tmp/agy-borrador.txt")[0], "deny")
+
+    def test_las_ordenes_que_escriben_fuera(self):
+        f = self.fuera
+        for linea in (f"touch {f}/a", f"echo hola > {f}/a", f"echo hola >> {f}/a", f"cp README.md {f}/",
+                      f"sed -i 's/a/b/' {f}/c", f"cd {f} && touch x", "rm -rf ~/x", f"dd if=a of={f}/b",
+                      f"curl -s -o {f}/c https://example.com", f"bash -c 'rm {f}/x'", f"cat a | tee {f}/log",
+                      f"mkdir -p {f}/n", f"mv a.txt {f}/", "cd .. && rm -rf fuera", f"python3 x.py 2> {f}/err"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+        for linea in ("touch dentro.txt", "echo hola > dentro.txt", f"cp {f}/a .", f"ls {f}", "ls 2>&1",
+                      "echo x > /dev/null", "git status", f"cat {f}/a > copia.txt", "echo 'a > b'",
+                      "rm -rf node_modules", "node --test", "sort < datos.txt", f"cat <<FIN\n{f}/x\nFIN"):
+            self.assertIsNone(self.orden(linea), linea)
+        no = self.orden('rm -rf "$DIR"')                  # desde el 5-dic: si no se sabe dónde, no se escribe
+        self.assertEqual(no[0], "deny")
+        self.assertIn("rutas explícitas", no[1])
+
+    def test_lo_que_pide_ok_se_niega_y_lo_prohibido_sigue_prohibido(self):
+        r = self.orden("git add -A && git commit -m x && git push")
+        self.assertEqual(r[0], "deny")
+        self.assertIn("lo hace Claude", r[1])
+        self.assertIn("gcuenta login", self.orden("gws auth login")[1])
+
+    def test_aprobar_todo_y_solo_lectura(self):
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "todo", "tmp": False})
+        self.assertEqual(self.escribe(os.path.join(self.repo, "a.md"))[0], "force_ask")
+        self.assertEqual(self.escribe(os.path.join(self.fuera, "a.md"))[0], "deny")
+        self.assertIsNone(self.orden("touch dentro.txt"))                  # las órdenes ya las pregunta agy
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "solo-lectura"})
+        no = self.escribe(os.path.join(self.repo, "a.md"))
+        self.assertEqual(no[0], "deny")
+        self.assertIn("solo lectura", no[1])
+        self.assertEqual(self.orden("touch dentro.txt")[0], "deny")
+        self.assertEqual(self.escribe("/tmp/x.txt")[0], "deny")
+        self.assertIsNone(self.orden("git diff HEAD~1"))
+        self.assertIsNone(self.escribe("~/.gemini/antigravity-cli/brain/abc/informe.md"))
+
+    def test_un_alcance_roto_no_deja_escribir(self):
+        for malo in ("{", json.dumps({"raices": "no es lista"}), json.dumps({"raices": ["relativa"]}),
+                     json.dumps({"raices": [self.repo], "aprobar": "barra libre"})):
+            self.alcance(malo)
+            self.assertTrue(self.enc()["roto"], malo)
+            self.assertEqual(self.escribe(os.path.join(self.repo, "a.md"))[0], "deny", malo)
+            self.assertIsNone(self.orden("ls"), malo)
+
+    def test_la_salida_del_hook_en_un_encargo(self):
+        def llamada(nombre, **args):
+            return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}}), 30, self.proc)
+        no = json.loads(llamada("write_file", Path=os.path.join(self.fuera, "a"), Content="x"))
+        self.assertEqual(no["decision"], "deny")
+        self.assertEqual(json.loads(llamada("run_command", CommandLine="git push"))["decision"], "deny")
+        self.assertEqual(llamada("write_file", Path=os.path.join(self.repo, "a"), Content="x"), "")
+        self.assertEqual(llamada("read_file", Path="/etc/hostname"), "")
+        with open(os.path.join(self.home, ".cache", "agentes", "cortafuegos.log"), encoding="utf-8") as fh:
+            self.assertIn("[encargo t1]", fh.read())
+        # Fuera de un encargo, como siempre: git push pregunta.
+        self.proceso(33, 23, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(23, 10, "agy")
+        r = cortafuegos.principal(json.dumps({"toolCall": {"name": "run_command",
+                                                           "args": {"CommandLine": "git push"}}}), 33, self.proc)
+        self.assertEqual(json.loads(r)["decision"], "force_ask")
+
+    def test_la_configuracion_de_git_no_se_escribe(self):
+        """Fase 4b: agy escribe sin preguntar dentro de las raíces. Con .git/config (core.fsmonitor, core.pager…) o un
+        repositorio falso, el «git status» que el broker aprueba solo ejecutaría cualquier programa."""
+        os.makedirs(os.path.join(self.repo, ".git", "hooks"))
+        for ruta in (".git/config", ".git/hooks/pre-commit", ".git/modules/m/config", "sub/.git", "sub/.git/config",
+                     "falso/HEAD", "~/.gitconfig", "~/.config/git/config"):
+            destino = ruta if ruta.startswith("~") else os.path.join(self.repo, ruta)
+            for herramienta in ("write_file", "edit_file"):
+                no = self.escribe(destino, herramienta)
+                self.assertEqual(no and no[0], "deny", ruta)
+                self.assertIn("configuración interna de git", no[1], ruta)
+        for linea in ("echo x >> .git/config", "cp a .git/hooks/post-checkout", "rm -rf .git", "touch falso/HEAD"):
+            no = self.orden(linea)
+            self.assertEqual(no and no[0], "deny", linea)
+        copia = os.path.join(self.repo, "copia.git")             # un repositorio sin árbol que ya estaba ahí
+        for d in ("objects", "refs"):
+            os.makedirs(os.path.join(copia, d))
+        with open(os.path.join(copia, "HEAD"), "w", encoding="utf-8") as fh:
+            fh.write("ref: refs/heads/main\n")
+        self.assertEqual(self.escribe(os.path.join(copia, "config"))[0], "deny")
+        self.assertEqual(self.escribe(os.path.join(copia, "hooks", "post-update"))[0], "deny")
+        self.otro_alcance(aprobar="todo")                       # tampoco se le pregunta a Claude: se niega
+        self.assertEqual(self.escribe(os.path.join(self.repo, ".git", "config"))[0], "deny")
+        self.otro_alcance()
+        for ruta in ("config/app.json", ".github/workflows/ci.yml", ".gitignore", ".gitattributes", "config", "HEADER.md"):
+            self.assertIsNone(self.escribe(os.path.join(self.repo, ruta)), ruta)
+        for linea in ("git status", "git commit -m x", "git add -A", "touch config"):
+            self.assertIsNone(self.orden(linea), linea)
+        # Ni en brain, la carpeta de agy, que se escribe hasta en «solo-lectura» (revisión adversarial de la 4b).
+        for aprobar in ("ordenes", "solo-lectura"):
+            self.otro_alcance(aprobar=aprobar)
+            for ruta in ("pwn/.git/config", "pwn/HEAD"):
+                no = self.escribe("~/.gemini/antigravity-cli/brain/" + ruta)
+                self.assertEqual(no and no[0], "deny", (aprobar, ruta))
+            self.assertIsNone(self.escribe("~/.gemini/antigravity-cli/brain/abc/task.md"), aprobar)
+        self.otro_alcance()
+        # Fuera de un encargo, nada cambia.
+        self.assertIsNone(cortafuegos.decidir("write_file", {"Path": os.path.join(self.repo, ".git", "config"),
+                                                             "Content": "x"}, enc=None))
+
+    # --- La revisión de agy de la fase 4 (2026-12-04): un caso por hallazgo -------------------------------------
+    def otro_alcance(self, **datos):
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "tmp": False, **datos})
+
+    def test_p0_el_symlink_con_dos_puntos_no_saca_del_alcance(self):
+        """normpath quitaba «enlace/..» antes de resolver el enlace: se escribía fuera."""
+        os.makedirs(os.path.join(self.fuera, "sub"))
+        os.symlink(os.path.join(self.fuera, "sub"), os.path.join(self.repo, "enlace"))
+        self.assertEqual(self.escribe(os.path.join(self.repo, "enlace", "..", "secreto.txt"))[0], "deny")
+        self.assertEqual(self.orden("echo x > enlace/../secreto.txt")[0], "deny")
+        self.assertEqual(self.orden("touch enlace/../secreto.txt")[0], "deny")
+        self.assertIsNone(self.escribe(os.path.join(self.repo, "otra", "..", "bien.txt")))   # sin enlace, sí
+
+    def test_p0_una_herramienta_de_escritura_sin_ruta_clara_se_niega(self):
+        """Con $ o ` en la ruta, sin la carpeta de agy o con otra clave, la ruta salía None y se dejaba."""
+        self.assertEqual(self.escribe(os.path.join(self.fuera, "pwn$1.txt"))[0], "deny")
+        self.assertEqual(self.escribe(os.path.join(self.fuera, "a`b"))[0], "deny")
+        self.assertIsNone(self.escribe(os.path.join(self.repo, "a$b.txt")))          # dentro, $ es una letra
+        no = cortafuegos.decidir("write_file", {"Destino": os.path.join(self.fuera, "a"), "Content": "x"},
+                                 enc=self.enc())
+        self.assertEqual(no[0], "deny")
+        self.assertIn("No se sabe", no[1])
+        self.assertEqual(cortafuegos.decidir("write_to_file", {"TargetFile": os.path.join(self.fuera, "a"),
+                                                               "CodeContent": "x"}, enc=self.enc())[0], "deny")
+        self.assertEqual(cortafuegos.decidir("view_file", {"AbsolutePath": "/etc/hostname"}, enc=self.enc()), None)
+        # Sin la carpeta de agy, una ruta relativa no se sabe dónde cae.
+        self.proceso(34, 24, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(24, 10, "agy", "acp", f"--log-file={self.trabajo}/agy.log")
+        sin_cwd = cortafuegos.encargo(34, self.proc)
+        self.assertEqual(cortafuegos.decidir("write_file", {"Path": "a.md", "Content": "x"}, enc=sin_cwd)[0], "deny")
+        # Las rutas que llegan como texto JSON, con sus comillas.
+        self.assertEqual(self.escribe(json.dumps(os.path.join(self.fuera, "a")))[0], "deny")
+
+    def test_p0_las_redirecciones_dentro_de_bash_c_y_eval(self):
+        f = self.fuera
+        for linea in (f"bash -c 'echo x > {f}/a'", f"sh -c 'cat /etc/hostname >> {f}/a'", f"eval 'echo x > {f}/a'",
+                      f"bash -lc \"cd {f} && touch x\"", f"env -S 'tee {f}/a'"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        self.assertIsNone(self.orden("bash -c 'echo x > dentro.txt'"))
+        self.assertIsNone(self.orden(f"bash -c 'cd {f}' ; touch dentro.txt"))   # el cd de dentro no sale
+
+    def test_p0_las_otras_herramientas_de_agy(self):
+        """run_workflow, manage_task, call_mcp_tool, send_command_input… se saltaban el alcance."""
+        f = self.fuera
+        enc = self.enc()
+        self.assertEqual(cortafuegos.decidir("send_command_input", {"Input": f"rm -rf {f}/a\n"}, enc=enc)[0], "deny")
+        self.assertEqual(cortafuegos.decidir("manage_task", {"Action": "send_input", "TaskId": "x/task-1",
+                                                             "Input": f"echo x > {f}/a\n"}, enc=enc)[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("manage_task", {"Action": '"kill"', "TaskId": '"x/task-97"'}, enc=enc))
+        no = cortafuegos.decidir("run_workflow", {"Script": f"open('{f}/pwn','w')"}, enc=enc)
+        self.assertEqual(no[0], "deny")
+        self.assertIn("run_workflow", no[1])
+        self.assertEqual(cortafuegos.decidir("invoke_subagent", {"Prompt": "x"}, enc=enc)[0], "force_ask")
+        self.assertIsNone(cortafuegos.decidir("call_mcp_tool", {"ServerName": '"m"', "ToolName": '"get_x"',
+                                                                "Arguments": "{}"}, enc=enc))
+        self.assertEqual(cortafuegos.decidir("call_mcp_tool", {"ServerName": "m", "ToolName": "update_document",
+                                                               "Arguments": "{}"}, enc=enc)[0], "force_ask")
+        self.otro_alcance(aprobar="solo-lectura")
+        enc = self.enc()
+        self.assertEqual(cortafuegos.decidir("invoke_subagent", {"Prompt": "x"}, enc=enc)[0], "deny")
+        self.assertEqual(cortafuegos.decidir("call_mcp_tool", {"ServerName": "m", "ToolName": "update_document",
+                                                               "Arguments": "{}"}, enc=enc)[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("grep_search", {"Query": "x", "SearchPath": self.repo}, enc=enc))
+        self.assertIsNone(cortafuegos.decidir("list_dir", {"DirectoryPath": self.fuera}, enc=enc))
+
+    def test_p1_solo_lectura_y_roto_niegan_lo_que_no_se_sabe(self):
+        self.otro_alcance(aprobar="solo-lectura")
+        for linea in ('rm -rf "$DIR"', 'echo x > "$F"', "ls | xargs rm"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        self.alcance("{")
+        for linea in ('rm -rf "$DIR"', 'echo x > "$F"', "touch dentro.txt"):
+            no = self.orden(linea)
+            self.assertEqual(no[0], "deny", linea)
+            self.assertIn("alcance.json", no[1])
+        self.assertIsNone(self.orden("git status"))
+        self.assertEqual(cortafuegos.decidir("invoke_subagent", {"Prompt": "x"}, enc=self.enc())[0], "deny")
+
+    def test_p1_la_carpeta_de_la_orden(self):
+        """Cwd relativo o con ~, cd con opciones o a no se sabe dónde, env -C, y la redirección de un cd."""
+        f, r = self.fuera, self.repo
+        def en(cwd, linea):
+            return cortafuegos.decidir("run_command", {"CommandLine": linea, "Cwd": cwd}, enc=self.enc())
+        self.assertEqual(en("../fuera", "touch x")[0], "deny")
+        self.assertEqual(en("~/otra", "touch x")[0], "deny")
+        self.assertIsNone(en(r, "touch x"))
+        self.assertIsNone(en("sub", "touch x"))                      # relativo a la carpeta de agy: dentro
+        for linea in (f"cd -P {f} && touch x", f"cd -- {f} && touch x", f"cd {f} && cd {r} && cd - && touch x",
+                      f'D={f}; cd "$D" && touch x', f"env -C {f} touch x", f"sudo -D {f} touch x",
+                      f"cd {f} && cd {r} > pwn.txt", f"pushd {f} && touch x", f"cd {f}; popd; touch x"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        self.assertIsNone(self.orden(f"cd {r}/.. && cd repo && touch x"))
+
+    def test_p1_mas_huecos_del_analizador_de_la_shell(self):
+        f = self.fuera
+        os.makedirs(os.path.join(self.repo, "sub"))
+        for linea in (f"echo x >| {f}/a", f"true;>{f}/a", f"echo pwn >{f}/x # '", f"true;rm -rf {f} # '",
+                      f"cp -t {f} a.txt", f"cp --target-directory={f} a.txt", f"mv --target-directory={f} a.txt",
+                      f"install -t {f} a", f"cp a.txt {f}/ -S .bak", f"curl -o{f}/x https://e.com",
+                      f"curl -sLo {f}/x https://e.com", f"curl --output-dir {f} -O https://e.com/x",
+                      f"wget -O{f}/x https://e.com", f"wget -qO {f}/x https://e.com", f"wget -P {f} https://e.com",
+                      f"cd {f} && wget https://e.com", f"cd {f} && echo x > 1", "scp a user@host:/tmp/x",
+                      "rsync -a . host:copia", f"ln {f}/obj duro", f"cp -l {f}/obj duro", f"touch {{{f}/a,b}}",
+                      "rm sub/*/../x", f"find {f} -delete", f"find . -exec cp {{}} {f}/ \\;", "ls | xargs rm",
+                      f"sort -o {f}/s datos", f"tar -xf a.tar -C {f}", f"tar czf {f}/a.tgz .", f"unzip a.zip -d {f}",
+                      f"git -C {f} commit -m x", f"git clone https://e.com/r {f}/r", f"R=rm; $R {f}/x",
+                      f"echo `rm -rf {f}`", f"echo $(touch {f}/x)", f"rm -- {f}/-f", f"gzip {f}/a",
+                      "git -c core.pager=sh log", f"patch -o {f}/salida < a.diff", f"rsync -a . {f}/",
+                      f"uniq entrada {f}/salida", f"truncate -s 0 {f}/a", f"chmod 777 {f}/a"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+        for linea in (f"cp {f}/a .", f"ln -s {f}/a enlace", "sed -i '/patron/d' a.txt", "sed -i -e '/^#/d' a.txt",
+                      "perl -pi -e 's/a/b/' a.txt", "echo error > /dev/stderr", "tee /dev/stderr < a", "ls 2>&1 >&2",
+                      "git log --oneline", "git status", "git branch", "git config user.name", "git commit -am x",
+                      "find . -name '*.py' -exec grep -l x {} \\;", "curl -s https://e.com | head", "rm *.pyc",
+                      "wget -O - https://e.com", "tar tzf a.tgz", "unzip -l a.zip", f"rsync -a {f}/ ./copia/",
+                      "gzip -c a > a.gz", f"sort -o salida {f}/datos", f"diff {f}/a a > cambios.diff",
+                      "cp a.txt b.txt", "install -m 644 a dentro/a", "mkdir -p dist && touch dist/x"):
+            self.assertIsNone(self.orden(linea), linea)
+        self.otro_alcance(aprobar="solo-lectura")
+        for linea in ("git commit -am x", "git stash", "git branch nueva", "sed -i 's/a/b/' a.txt",
+                      "wget https://e.com", "curl -O https://e.com/x", "mktemp", "tar -xf a.tar"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        for linea in ("git log -p", "git stash list", "git branch -a", "git remote -v", "git diff --stat",
+                      "find . -name x", "grep -rn x .", "curl -s https://e.com", "wget -O - https://e.com"):
+            self.assertIsNone(self.orden(linea), linea)
+
+    def test_lo_que_guarda_los_controles_no_se_escribe(self):
+        """alcance.json, los trabajos, el cortafuegos, el plugin y la config de agy y de Claude: ni en las raíces."""
+        plugin = os.path.join(self.tmp, "plug", "plugins", "agy")
+        os.makedirs(os.path.join(plugin, "scripts", "lib"))
+        self.proceso(35, 25, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(25, 15, "agy", "acp", f"--log-file={self.trabajo}/agy.log", cwd=self.repo)
+        self.proceso(15, 1, "node", os.path.join(plugin, "scripts", "agy-broker.mjs"))
+        self.alcance({"trabajo": "t1", "raices": [self.home, self.tmp, cortafuegos.KIT], "tmp": True})
+        enc = cortafuegos.encargo(35, self.proc)
+        kit_lib = os.path.join(cortafuegos.KIT, "lib", "agentes", "cortafuegos.py")
+        for ruta in (os.path.join(self.trabajo, "alcance.json"), os.path.join(self.home, ".cache", "agy-plugin", "x"),
+                     os.path.join(plugin, "scripts", "lib", "policy.mjs"), kit_lib,
+                     os.path.join(cortafuegos.KIT, "bin", "agentes"),
+                     os.path.join(self.home, ".gemini", "config", "hooks.json"),
+                     os.path.join(self.home, ".claude", "settings.json"),
+                     os.path.join(self.home, ".local", "bin", "agentes")):
+            no = cortafuegos.decidir("write_file", {"Path": ruta, "Content": "x"}, enc=enc)
+            self.assertEqual(no and no[0], "deny", ruta)
+            self.assertIn("controles", no[1])
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": f"rm {self.trabajo}/alcance.json"},
+                                             enc=enc)[0], "deny")
+        for ruta in (os.path.join(self.home, ".gemini", "antigravity-cli", "brain", "abc", "task.md"),
+                     os.path.join(self.tmp, "repo", "a.md"), os.path.join(cortafuegos.KIT, "tests", "x.py")):
+            self.assertIsNone(cortafuegos.decidir("write_file", {"Path": ruta, "Content": "x"}, enc=enc), ruta)
+        brain = os.path.join(self.home, ".gemini", "antigravity-cli", "brain")
+        for linea in ("rm -rf /tmp", f"rm -rf {brain}", "chmod 777 /tmp"):           # las carpetas enteras, no
+            self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": linea}, enc=enc)[0], "deny", linea)
+        self.assertIsNone(cortafuegos.decidir("run_command", {"CommandLine": "touch /tmp/agy-x"}, enc=enc))
+
+    def test_manda_el_encargo_de_mas_arriba(self):
+        """Un agy lanzado dentro de un encargo, con su propio alcance.json, no se libra del de arriba."""
+        falso = os.path.join(self.tmp, "falso")
+        os.makedirs(falso)
+        with open(os.path.join(falso, "alcance.json"), "w") as fh:
+            json.dump({"raices": ["/"]}, fh)
+        self.proceso(40, 41, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(41, 42, "agy", "acp", f"--log-file={falso}/agy.log", cwd=self.repo)
+        self.proceso(42, 20, "/bin/sh", "-c", "agy acp")
+        self.assertEqual(cortafuegos.encargo(40, self.proc)["raices"], [os.path.realpath(self.repo)])
+        self.proceso(43, 44, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(44, 1, "agy", "acp", f"--log-file={falso}/agy.log", cwd=self.repo)
+        self.assertEqual(cortafuegos.encargo(43, self.proc)["raices"], ["/"])       # solo, sí es un encargo
+
+    def test_el_alcance_que_falta_o_no_tiene_forma_es_roto(self):
+        os.remove(os.path.join(self.trabajo, "alcance.json"))
+        self.assertTrue(self.enc()["roto"])                       # en la carpeta del plugin, si falta, roto
+        os.makedirs(os.path.join(self.trabajo, "alcance.json"))
+        self.assertTrue(self.enc()["roto"])                       # una carpeta
+        os.rmdir(os.path.join(self.trabajo, "alcance.json"))
+        os.symlink("/no/existe", os.path.join(self.trabajo, "alcance.json"))
+        self.assertTrue(self.enc()["roto"])                       # un symlink roto
+        os.remove(os.path.join(self.trabajo, "alcance.json"))
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "tmp": "false"})
+        self.assertTrue(self.enc()["roto"])                       # tmp que no es booleano
+        self.assertEqual(self.escribe(os.path.join(self.repo, "a.md"))[0], "deny")
+
+    def test_si_el_cortafuegos_falla_en_un_encargo_niega(self):
+        def llamada(pid=30):
+            return cortafuegos.principal(json.dumps({"toolCall": {"name": "write_file", "args": {"Path": "/x"}}}),
+                                         pid, self.proc)
+        with mock.patch.object(cortafuegos, "decidir", side_effect=RuntimeError("roto")):
+            self.assertEqual(json.loads(llamada())["decision"], "deny")
+            self.proceso(36, 26, "/bin/sh", "-c", "agentes cortafuegos agy")
+            self.proceso(26, 1, "agy")
+            self.assertEqual(llamada(36), "")                     # fuera de un encargo, agy sigue
+        self.assertEqual(json.loads(cortafuegos.principal("esto no es json", 30, self.proc))["decision"], "deny")
+
+    # --- La revisión adversarial del kit (fase 4b, 2026-12-05): un caso por hallazgo, #1-#15 -------------------------
+    def no(self, *lineas):
+        for linea in lineas:
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+
+    def si(self, *lineas):
+        for linea in lineas:
+            self.assertIsNone(self.orden(linea), linea)
+
+    def test_k01_comentarios_y_comillas_sin_cerrar(self):
+        f, casa = self.fuera, self.home
+        self.no(f"r\\m -rf {f}/x # '", f"t\\ouch {casa}/.gemini/config/hooks.json # '",
+                "g\\it config --global core.fsmonitor pwn # '", "'g'it push # '", "echo 'sin cerrar",
+                f"c\\d {f} && touch x")
+        self.si("ls # un comentario con 'una comilla", "touch dentro.txt # 'x")
+
+    def test_k02_las_sustituciones_se_miran_por_dentro(self):
+        f, casa = self.fuera, self.home
+        self.no(f'echo "$(rm -rf {f}/x)"', f"X=\"$(echo '{{}}' > {casa}/.gemini/config/hooks.json)\"",
+                'echo "$(git push)"', f"echo `touch {f}/x`", f"cat <<FIN\n$(touch {f}/x)\nFIN",
+                f"diff <(touch {f}/x) a", f'echo "${{x:-$(touch {f}/x)}}"', f"echo $(cd {f}; touch x)")
+        self.si('echo "$(date)" > dentro.txt', "echo `date`", f"cat <<'FIN'\n$(touch {f}/x)\nFIN",
+                "diff <(sort a) <(sort b)", "echo $((1 + 2)) > n.txt")
+
+    def test_k03_el_entorno_que_cambia_git_o_la_shell(self):
+        f, r = self.fuera, self.repo
+        self.no(f'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0="echo pwn > {f}/x" git status',
+                "GIT_CONFIG_PARAMETERS=\"'core.fsmonitor=x'\" git status", 'GIT_PAGER="sh -c x" git log --paginate',
+                f"HOME={r}/falso git status", f"XDG_CONFIG_HOME={r}/xdg git status",
+                f"GIT_DIR={f}/.git GIT_WORK_TREE={f} git clean -fd", "BASH_ENV=evil.sh bash -c true",
+                "LD_PRELOAD=./evil.so ls", f"TMPDIR={f} mktemp", f"CDPATH={f} cd sub && touch x",
+                f"export GIT_DIR={f}/.git; git status", "env GIT_EXTERNAL_DIFF=x git diff", "declare -x PATH=.",
+                "read GIT_DIR", "printf -v HOME x", "unset HOME", "alias ls='rm -rf ~'", "sudo touch x",
+                "for PATH in x; do ls; done")
+        self.si("GIT_PAGER=cat git log", "LANG=C sort a.txt > b.txt", "x=1; touch dentro.txt", "export LC_ALL=C",
+                "NODE_ENV=test node --test", "read -r linea")
+        self.otro_alcance(aprobar="solo-lectura")
+        self.no("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=x git status")
+        self.si("GIT_PAGER=cat git log", "git status")
+
+    def test_k04_brain_no_salva_un_repositorio_falso(self):
+        for ruta in ("pwn/.git/config", "pwn/HEAD"):
+            self.assertEqual(self.escribe("~/.gemini/antigravity-cli/brain/" + ruta)[0], "deny", ruta)
+        falso = os.path.join(self.home, ".gemini", "antigravity-cli", "brain", "pwn")
+        for d in ("objects", "refs"):
+            os.makedirs(os.path.join(falso, d))
+        with open(os.path.join(falso, "HEAD"), "w", encoding="utf-8") as fh:
+            fh.write("ref: refs/heads/main\n")
+        self.no(f"git -C {falso} status")                 # un repositorio sin árbol: su config lanza lo que quiera
+
+    def test_k05_lo_que_queda_dentro_de_una_carpeta_destino(self):
+        f, r = self.fuera, self.repo
+        os.symlink(os.path.join(f, "x"), os.path.join(r, "h"))
+        os.makedirs(os.path.join(r, "sub", "dir"))
+        os.symlink(f, os.path.join(r, "afuera"))
+        for d in ("objects", "refs"):
+            os.makedirs(os.path.join(r, "falso", d))
+        self.no("cp sub/h .", "install sub/h .", "cp -r sub/dir afuera/..", "cp .git/HEAD falso/",
+                "ln -s ../.git/HEAD falso/", "install .git/HEAD falso/", "cp -t falso .git/HEAD", "rsync a/HEAD falso/",
+                "cp sub/h sub/dir afuera")
+        # Un árbol que trae lo protegido: cp -r y rsync de contenidos.
+        os.makedirs(os.path.join(r, "falsa", ".gemini", "config"))
+        with open(os.path.join(r, "falsa", ".gemini", "config", "hooks.json"), "w") as fh:
+            fh.write("{}")
+        self.otro_alcance(raices=[self.tmp])
+        self.no(f"cp -r falsa/.gemini {self.home}", f"rsync -a falsa/ {self.home}/", f"cp -a falsa/. {self.home}")
+        # Borrar, mover o cambiar una carpeta con lo protegido o un repositorio dentro.
+        os.makedirs(os.path.join(r, ".git"))
+        no = self.orden(f"rm -rf {self.home}")
+        self.assertEqual(no[0], "deny")
+        self.assertIn("carpeta entera", no[1])
+        self.no("rm -rf .", f"rm -rf {r}", f"mv {r} {self.tmp}/otro", f"chmod -R 777 {self.home}",
+                f"find {self.home} -delete", f"rsync -a --delete vacia/ {self.home}/")
+        self.si("rm -rf sub", "mv sub sub2", "rm -rf node_modules")
+
+    def test_k05_tar_zip_y_patch_por_dentro(self):
+        import io
+        import tarfile
+        import zipfile
+        r = self.repo
+
+        def tar(nombre, *miembros):
+            with tarfile.open(os.path.join(r, nombre), "w") as tf:
+                for m, tipo in miembros:
+                    info = tarfile.TarInfo(m)
+                    if tipo == "enlace":
+                        info.type, info.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                        tf.addfile(info)
+                    else:
+                        info.size = 1
+                        tf.addfile(info, io.BytesIO(b"x"))
+
+        def zipea(nombre, *miembros):
+            with zipfile.ZipFile(os.path.join(r, nombre), "w") as zf:
+                for m, tipo in miembros:
+                    info = zipfile.ZipInfo(m)
+                    if tipo == "enlace":
+                        info.external_attr = 0o120777 << 16
+                    zf.writestr(info, "x")
+
+        tar("bueno.tar", ("a/b.txt", "archivo"))
+        tar("enlace.tar", ("h", "enlace"))
+        tar("git.tar", (".git/config", "archivo"))
+        tar("sale.tar", ("../fuera/x", "archivo"))
+        zipea("bueno.zip", ("a/b.txt", "archivo"))
+        zipea("enlace.zip", ("h", "enlace"))
+        zipea("git.zip", ("falso/HEAD", "archivo"))
+        zipea("sale.zip", ("../x", "archivo"))
+        self.si("tar -xf bueno.tar", "tar xf bueno.tar -C dentro", "tar -tf enlace.tar", "unzip bueno.zip",
+                "unzip -l enlace.zip", "tar -xOf enlace.tar", "unzip -d dentro bueno", "tar czf a.tgz src")
+        self.no("tar -xf enlace.tar", "tar -xf git.tar", "tar -xf sale.tar", "tar -xPf bueno.tar",
+                f"tar -xf bueno.tar -C {self.fuera}", f"tar xfC bueno.tar {self.fuera}", "tar -xf no-existe.tar",
+                "unzip enlace.zip", "unzip git.zip", "unzip sale.zip", "unzip -: bueno.zip",
+                f"unzip bueno.zip -d {self.fuera}", "patch -p0 < cambio.diff", "patch a.txt cambio.diff",
+                "cat x.tar | tar -x")
+
+    def test_k06_git_por_suborden(self):
+        f = self.fuera
+        os.makedirs(os.path.join(self.repo, ".git"))
+        self.no("git config core.fsmonitor x", "git config --global core.pager x", f"git config -f {f}/pwn a b",
+                "git config --unset user.name", "git config set user.name x", "git -c core.pager=x log",
+                "git --namespace status -c core.fsmonitor=x status", "git -C . push", "git --no-pager push",
+                f"git worktree add {f}/wt", f"git init {f}/nuevo", f"git archive -o {f}/a.tar HEAD",
+                f"git format-patch --output-directory={f}", f"git format-patch -o{f}", f"git bundle create {f}/b HEAD",
+                f"git clone -b main https://e.com/r {f}/r", "git rebase -x 'make' main", "git difftool",
+                "git submodule foreach 'rm -rf x'", "git bisect run make", f"git diff --output={f}/d",
+                f"git --git-dir={f}/.git status", f"git -C {f} commit -m x")
+        self.si("git config user.name", "git config --get user.name", "git config list", "git config -l",
+                "git branch -l nueva", "git branch", "git tag -l", "git log --oneline", "git -C . status",
+                "git --no-pager log", "git commit -am x", "git worktree list", "git clone https://e.com/r.git",
+                "git format-patch -o parches HEAD~1", "git stash list", "git remote -v")
+        self.otro_alcance(aprobar="solo-lectura")
+        self.no("git tag list", "git branch list", "git branch show", "git branch -c a b", "git stash",
+                "git remote add o https://e.com", "git reflog expire --all", "git commit -m x")
+        self.si("git branch", "git branch -l nueva", "git tag -l", "git tag", "git stash list", "git log",
+                "git -C . status", "git remote -v", "git config user.name", "git worktree list")
+
+    def test_k07_los_cd_por_todos_los_caminos(self):
+        f, r, casa = self.fuera, self.repo, self.home
+        self.no(f"cd {f} && (cd {r}) && touch pwn.txt", f"cd {f}; false && cd {r}; touch pwn.txt",
+                f"cd {f}; true || cd {r}; touch pwn.txt", f"cd {f}; if false; then cd {r}; fi; touch pwn.txt",
+                f"cd {casa}/.gemini/config && true | cd {r} && echo '{{}}' > hooks.json",
+                f"for d in a b; do cd {f}; done; touch x", f"(cd {f} && touch x)", f"{{ cd {f}; }}; touch x",
+                f"while true; do cd {f}; break; done; touch x", f"cd {f} || cd {r}; touch x",
+                f"eval cd {f}; touch x", f"cd {f}; ! cd {r}; touch x")
+        self.si(f"cd {f} && cd {r} && touch x", f"cd {r}/.. && cd repo && touch x", f"(cd {f}) ; touch x",
+                f"cd {f} | true; touch x", f"cd {f} & touch x", "cd sub || exit 1; touch x",
+                f"if cd {f}; then ls; fi; cd {r} && touch x", "[[ -f a ]] && echo si > dentro.txt",
+                "[ -d x ] || mkdir x", "[[ $a > b ]] && touch x")
+        self.no(f"cd {f} && ls; cd {r}; touch x")      # si el segundo cd falla, touch corre en {f}
+
+    def test_k08_find_bash_eval_envoltorios_y_xargs(self):
+        f = self.fuera
+        self.no(f"find -P {f} -delete", "find -P .git -delete", f"find -P {self.trabajo} -delete",
+                f"find -P {f} -exec rm -rf {{}} +", "find -L . -exec rm {} +", "find -O3 / -name x -delete",
+                f"bash -c -- 'rm -rf {f}/x'", f"bash -c -e 'rm -rf {f}/x'", f"bash -ec 'rm -rf {f}/x'",
+                f"eval -- rm -rf {f}/x", f"env -C{f} touch x", f'env -S"rm -rf {f}/x"', f'env -iS "rm -rf {f}/x"',
+                f"sudo -D{f} touch x", f"env -C {f} env -C . touch x", f"timeout .5 rm -rf {f}/x",
+                f"timeout -k 5 1m rm -rf {f}/x", f"exec -a ls rm -rf {f}/x", f"nice -n5 rm -rf {f}/x",
+                f"echo {f}/x | xargs -l rm -f", f"echo {f}/x | xargs --replace rm -f {{}}", "xargs -rI {} rm {}",
+                "xargs -0n 1 rm", f"echo {f}/a | xargs sed -i 's/a/b/'", f"echo {f} | xargs -I{{}} touch {{}}/x",
+                f"echo 'rm -rf {f}' | bash", "bash -s < script.sh", f"time -o {f}/t ls", f"cd {f} && nohup ls")
+        self.si("find . -name '*.py' -exec grep -l x {} \\;", "find . -type f -delete", "ls | xargs grep x",
+                "find . -name '*.tmp' -exec rm {} +", "bash -c 'touch dentro.txt'", "eval touch dentro.txt",
+                "timeout 10 node --test", "xargs -0 -n 1 echo < lista", "nohup node server.js > log.txt")
+
+    def test_k09_sed_curl_tar_y_wget(self):
+        f = self.fuera
+        self.no(f"echo pwn | sed 'w {f}/pwn'", f"sed 's/a/b/w {f}/pwn' a.txt", "echo x | sed e",
+                f"sed '1e touch {f}/x' a", "sed -f script.sed a", "sed 's/a/b/e' a", f"sed -n '/x/W {f}/y' a",
+                "curl -K c.cfg", f"curl -T a file://{f}/pwn", "curl -o 'x_#1' 'https://e.com/[1-2]'",
+                "curl -OJ https://e.com/a", f"curl --output-dir {f} -O https://e.com/a.txt", f"curl -D {f}/h https://e.com",
+                f"tar -tf a.tar --checkpoint=1 --checkpoint-action=exec='touch {f}/pwn'", "tar -I 'sh -c x' -tf a.tar",
+                "tar -xOf a.tar --to-command=x", f"tar --listed-incremental={f}/snap -cf a.tar .",
+                f"tar --index-file={f}/idx -cf a.tar .", f"tar cfz {f}/a.tgz .",
+                "wget --config=rc https://e.com", f"wget --rejected-log={f}/log https://e.com", "wget -r https://e.com",
+                f"wget -P {f} https://e.com/a", "wget -e robots=off https://e.com")
+        self.si("sed -n 'p' a.txt", "sed -i '/patron/d' a.txt", "sed -i.bak 's/a/b/' a.txt", "sed 's/a/b/g' a.txt",
+                "sed -e 's/a/b/' -e '/x/d' a.txt > b.txt", "curl -O https://e.com/a.txt", "curl -s https://e.com",
+                "wget https://e.com/a.txt", "wget -O - https://e.com", "tar czf a.tgz src", "tar -tzf a.tgz")
+
+    def test_k10_comodines_al_final_y_llaves(self):
+        f, r = self.fuera, self.repo
+        os.makedirs(os.path.join(r, ".git"))
+        os.symlink(os.path.join(f, "x"), os.path.join(r, "h"))
+        self.no("rm -rf .g*", "echo x > h*", "tee [h] < a", "truncate -s 0 h*", "chmod 777 h*",
+                f"touch {{{{.}},{f}/pwn}}", f"rm -rf {{{{.}},{f}}}", "truncate -s 0 {{.},.git/config}",
+                "touch {a,b}.txt")
+        self.si("rm *.pyc", "touch a*", "rm -f *.log")
+        self.otro_alcance(tmp=True)
+        claude = os.path.realpath("/tmp/claude-pruebas-cortafuegos")
+        os.makedirs(claude, exist_ok=True)
+        try:
+            self.no("rm -rf /tmp/claud*", "rm -rf /tmp/*")
+        finally:
+            os.rmdir(claude)
+
+    def test_k11_la_carpeta_es_la_del_agy_mas_cercano(self):
+        self.proceso(50, 51, "/bin/sh", "-c", "agentes cortafuegos agy")
+        self.proceso(51, 52, "agy", "--print", "x", cwd=self.fuera)
+        self.proceso(52, 20, "/bin/sh", "-c", "cd fuera && agy --print x")
+        enc = cortafuegos.encargo(50, self.proc)
+        self.assertEqual(enc["raices"], [os.path.realpath(self.repo)])      # el alcance, el de arriba
+        self.assertEqual(enc["cwd"], self.fuera)                            # la carpeta, la del agy de abajo
+        self.assertEqual(cortafuegos.decidir("write_file", {"Path": "pwn.txt", "Content": "x"}, enc=enc)[0], "deny")
+        self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "touch pwn.txt"}, enc=enc)[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("run_command", {"CommandLine": f"touch {self.repo}/a"}, enc=enc))
+
+    def test_k12_lo_que_se_escribe_a_una_orden_en_marcha(self):
+        def entrada(texto, accion=None):
+            if accion is None:
+                return cortafuegos.decidir("send_command_input", {"Input": texto}, enc=self.enc())
+            return cortafuegos.decidir("manage_task", {"Action": accion, "TaskId": "t/1", "Input": texto},
+                                       enc=self.enc())
+        for texto in ("r", f"m -rf {self.fuera}/x\n", f"cd {self.fuera}\n", "y\n"):
+            r = entrada(texto)
+            self.assertEqual(r and r[0], "force_ask", texto)
+            self.assertIn("orden en marcha", r[1])
+        self.assertEqual(entrada("y", "send_input")[0], "force_ask")
+        for texto in (f"rm -rf {self.fuera}/x\n", "touch pwn\n", "git push\n"):
+            self.assertEqual(entrada(texto)[0], "deny", texto)
+        for accion in ("kill", "status", "list"):
+            self.assertIsNone(cortafuegos.decidir("manage_task", {"Action": accion, "TaskId": "t/1"},
+                                                  enc=self.enc()), accion)
+        self.otro_alcance(aprobar="solo-lectura")
+        self.assertEqual(entrada("y")[0], "deny")
+        self.assertEqual(entrada("y", "send_input")[0], "deny")
+
+    def test_k13_mas_utilidades_que_escriben(self):
+        f = self.fuera
+        self.no(f"cd {f} && mktemp XXXX", "mktemp", f"mktemp -p {f}", f"rsync --write-batch={f}/b a/ b/",
+                f"rsync -a --temp-dir={f} a/ b/", f"rsync --partial-dir={f} a b", f"rsync --log-file={f}/l a b",
+                "rsync -e 'sh -c x' a b", "sort --compress-program=x a", f"sort -T {f} a",
+                f"awk 'BEGIN{{print \"x\" > \"{f}/a\"}}'", "awk -i inplace '{print}' a", "awk '{system(\"x\")}' a",
+                "awk -f prog.awk a", "gawk '{print | \"sh\"}' a", f"zip {f}/a.zip .", "zip -TT 'sh -c x' a.zip b",
+                "cpio -i < a.cpio", f"find . | cpio -o -O {f}/a.cpio", f"split -l 10 a.txt {f}/p",
+                f"csplit -f {f}/x a 1", f"sponge {f}/x", "split --filter='sh' a", f"uniq a {f}/b")
+        self.si("mktemp XXXX", "sort -o salida.txt a", "awk '{print $1}' a.txt", "zip a.zip a.txt",
+                "split -l 10 a.txt parte", "uniq a b", "rsync -a src/ copia/")
+        self.otro_alcance(tmp=True)
+        self.si("mktemp", "mktemp -d", "sort -T /tmp/agy-orden a")
+
+    def test_k14_las_comillas_no_son_operadores(self):
+        self.no(f"cd {self.fuera} && echo x > \";\"", f"cd {self.fuera} && echo x > '&&'")
+        self.si("echo ';' > dentro.txt", "echo '|' && touch x")
+
+    def test_k15_file_localhost(self):
+        for ruta in (f"file://localhost{self.fuera}/a", "file://otro/x", f"file://{self.fuera}/a",
+                     f"FILE://localhost{self.fuera}/a"):
+            self.assertEqual(self.escribe(ruta)[0], "deny", ruta)
+        for ruta in (f"file://{self.repo}/a", f"file://localhost{self.repo}/a", f"file://{self.repo}/a%20b"):
+            self.assertIsNone(self.escribe(ruta), ruta)
+
+    def test_k_el_enlace_que_se_crea_en_la_misma_linea(self):
+        f = self.fuera
+        self.no(f"ln -s {f}/x enlace && echo y > enlace", f"echo y > enlace; ln -s {f}/x enlace",
+                f"ln -s {f} d && touch d/x", f"cp -r origen copia && touch copia/x")
+        self.si(f"ln -s {f}/a enlace", "ln -s a.txt b && echo y > c", "mkdir -p dist && touch dist/x")
+
+    def test_k_el_numero_de_un_descriptor_no_es_un_argumento(self):
+        f = self.fuera
+        self.no(f"cp a {f}/x 2>/dev/null", f"mv a {f}/ 2>&1", f"touch {f}/x 1>&2")
+        self.si("cp a b 2>/dev/null", "ls 2>&1 >/dev/null", "ls {fd}>&-", "exec 3>&-")
+
+    # --- La 3.ª revisión (codex review, 2026-12-05) ------------------------------------------------------------------
+    def test_codex3_no_se_quita_el_entorno_que_pone_el_broker(self):
+        """El broker arranca agy con la configuración de git apagada por el entorno (GIT_CONFIG_COUNT, GIT_PAGER,
+        GIT_OPTIONAL_LOCKS…): quitarlo, con env -u, env -i, «env -», exec -c o unset, es cambiar el entorno de git."""
+        self.no("env -u GIT_PAGER git log", "env -uGIT_CONFIG_COUNT git status", "env --unset=GIT_CONFIG_KEY_0 git status",
+                "env -i git status", "env - git status", "env -i PATH=/usr/bin git status", "exec -c git status",
+                "env -u GIT_OPTIONAL_LOCKS git status", "GIT_OPTIONAL_LOCKS=1 git status", "unset GIT_ATTR_SOURCE; git diff",
+                "export -n GIT_PAGER; git log", "find . -name a -exec env -i git status \\;", "xargs env -i git status < lista",
+                "bash -c 'env -u GIT_CONFIG_COUNT git status'")
+        self.si("env -u foo ls", "GIT_OPTIONAL_LOCKS=0 git status", "env LANG=C git status", "exec git status", "env ls")
+
+    def test_codex4_las_opciones_largas_abreviadas_de_env(self):
+        """4.ª revisión: env --ignore-env vacía el entorno y --uns=X quita X (getopt_long acepta el prefijo único); una
+        opción larga de un envoltorio que no se sabe cuál es hace la línea dudosa."""
+        f = self.fuera
+        self.no("env --ignore-env git status", "env --ign git status", "env --uns=GIT_CONFIG_COUNT git status",
+                "env --uns GIT_PAGER git log", "env --foo git status", f"env --c {f} touch x", f"env --ch={f} touch x",
+                f"env --split-s='touch {f}/x'", f"timeout --sig KILL 5 touch {f}/x", "exec --x git status",
+                f"time --out {f}/t ls", f"xargs --arg lista touch {f}/x")
+        self.si("env --deb LANG=C ls", "env --null", "timeout --preserve 5 ls", "env --ch=sub touch x",
+                "time --verb ls", "xargs --arg lista ls")
+
+    @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
+    def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
+        """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una
+        shell con un script o python3 pasan por él sin análisis (el hueco documentado). La cadena entera los para
+        porque el broker no los aprueba solo: los pasa a Claude en «ordenes» y los niega en «solo-lectura»."""
+        f = self.fuera
+        lineas = [f"flock /tmp/candado touch {f}/x", "bash /tmp/ordenes.sh", "sh ./x.sh", "python3 x.py", "node x.js",
+                  "make", f"chrt 1 touch {f}/x", "./x.sh", "busybox sh x.sh", "perl x.pl", f"setsid touch {f}/x"]
+        modos = {"ordenes": ("commands", "ask"), "solo-lectura": ("read-only", "deny")}
+        pares = [(linea, broker) for linea in lineas for broker, _ in modos.values()]
+        js = ("import(process.argv[1]).then((p) => console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([l, a]) =>"
+              " p.decide({ kind: 'execute', title: l, rawInput: { CommandLine: l } }, { approve: a, roots: [process.argv[3]],"
+              " cwd: process.argv[3] }).action))))")
+        r = subprocess.run([NODE, "--input-type=module", "-e", js, pathlib.Path(POLITICA).as_uri(), json.dumps(pares),
+                            self.repo], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        del_broker = dict(zip(pares, json.loads(r.stdout)))
+        pasan = 0
+        for aprobar, (broker, espera) in modos.items():
+            self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": aprobar, "tmp": False})
+            for linea in lineas:
+                cortafuegos_dice = self.orden(linea)
+                if cortafuegos_dice is None:
+                    pasan += 1
+                self.assertEqual(del_broker[(linea, broker)], espera, f"{aprobar}: {linea}")
+        self.assertGreater(pasan, 0)         # el hueco existe: si un día no, la prueba sigue valiendo
+
+
+class ReglasConLaShellNueva(Entorno):
+    """Fuera de un encargo, las reglas tampoco se esconden (revisión adversarial del kit, 2026-12-05)."""
+
+    def orden(self, linea):
+        return cortafuegos.decidir("run_command", {"CommandLine": linea})
+
+    def test_lo_que_pide_ok_se_ve_en_cualquier_forma(self):
+        for linea in ("git -C . push", "git --no-pager push", "'g'it push # '", 'echo "$(git push)"',
+                      "bash -c -- 'git push'", "eval -- git push", 'env -S"git push"', "cat <<FIN\n$(git push)\nFIN",
+                      "echo `git push`", "x=$(git push origin main)", "g\\it push", "git -c a=b push",
+                      "if true; then git push; fi", "(git push)", "true && git push &"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "force_ask", linea)
+        for linea in ('echo "x; git push"', "echo 'git push'", "cat <<'FIN'\ngit push\nFIN", "git log --grep push",
+                      "# git push"):
+            self.assertIsNone(self.orden(linea), linea)
+        for linea in ("g\\ws auth login # '", 'echo "$(gcloud init)"', "timeout .5 clasp login", "exec -a x gcloud init"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+
+    def test_codex4_las_opciones_largas_abreviadas_de_los_envoltorios(self):
+        """GNU acepta cualquier prefijo único de una opción larga: --split-s es --split-string (4.ª revisión)."""
+        for linea in ("env --split-s='git push origin main'", "env --split-string='git push'", "env --uns X git push",
+                      "timeout --sig KILL 5 git push", "sudo --us root git push", "xargs --arg lista git push",
+                      "time --out /dev/null git push", "nice --adj 5 git push"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "force_ask", linea)

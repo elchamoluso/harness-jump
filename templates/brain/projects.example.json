@@ -1,0 +1,30 @@
+{
+  "_comentario": "Example Cerebro/proyectos.json map. Rename to proyectos.json inside your Cerebro Shared Drive.",
+  "version": 1,
+  "memoria": "memoria",
+  "proyectos": {
+    "Workspace": {
+      "memoria": ".claude/memory",
+      "_por_que": "Example project keeping its memory in .claude/memory"
+    },
+    "TeamProject": {
+      "memoria": "@Study",
+      "agents_md": "solo-raiz",
+      "_por_que": "Shared satellite drive using private Study memory and root-only AGENTS.md"
+    },
+    "My Drive": {
+      "silos": ["areas/finance"]
+    }
+  },
+  "locales": [
+    { "patron": "dev/study", "proyecto": "Study" },
+    { "patron": "dev/study/*", "proyecto": "Study" },
+    { "patron": "dev/workspace-*", "proyecto": "Workspace" }
+  ],
+  "trabajo": {
+    "*": ["**/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*"],
+    "Study": ["*Track/[0-9][0-9][0-9][0-9] - *"],
+    "Workspace": ["04-operations/clients/*"]
+  },
+  "material": "^(?:[._]|99-)|^(?:\\d{4}-\\d{2}-\\d{2}-|\\d{2}-)?(?:images?|assets|exports?|media|tmp|temp|cache|build|dist|out|node_modules|__pycache__|archive|templates?|memory|memoria)(?:[-_ ].*)?$"
+}

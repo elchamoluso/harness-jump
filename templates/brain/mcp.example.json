@@ -1,0 +1,23 @@
+{
+  "_comentario": "Example Cerebro/mcp.json catalog. Rename to mcp.json inside your Cerebro Shared Drive.",
+  "servidores": {
+    "workspace-docs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "alcance": [
+        "Workspace/**"
+      ],
+      "excepto": [
+        "Workspace/archive/**"
+      ]
+    },
+    "remote-design": {
+      "url": "https://example.invalid/mcp",
+      "oauth": true,
+      "nombre_agy": "design",
+      "alcance": [
+        "Workspace/design/**"
+      ]
+    }
+  }
+}
