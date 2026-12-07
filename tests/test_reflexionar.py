@@ -161,3 +161,33 @@ class ReflexionarTest(unittest.TestCase):
             )
             self.assertEqual(r.returncode, 2)
             self.assertIn("secrets", r.stderr)
+
+
+class SandboxSymlinks(unittest.TestCase):
+    """R4: la sandbox no copia lo que hay detrás de un symlink que sale del harness."""
+
+    def test_copiar_sandbox_salta_los_symlinks_que_salen(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="sandbox-links-"))
+        try:
+            harness = os.path.join(tmp, "harness")
+            secretos = os.path.join(tmp, "secretos")
+            os.makedirs(os.path.join(harness, "docs"))
+            os.makedirs(secretos)
+            with open(os.path.join(secretos, "clave.txt"), "w", encoding="utf-8") as fh:
+                fh.write("no-copiar\n")
+            with open(os.path.join(harness, "docs", "guia.md"), "w", encoding="utf-8") as fh:
+                fh.write("# guía\n")
+            os.symlink(secretos, os.path.join(harness, "claves"))
+            os.symlink(os.path.join(secretos, "clave.txt"), os.path.join(harness, "clave.txt"))
+            os.symlink(os.path.join(harness, "docs", "guia.md"), os.path.join(harness, "guia.md"))
+
+            dest = reflexionar._copiar_sandbox(harness)
+            try:
+                self.assertFalse(os.path.lexists(os.path.join(dest, "claves")))
+                self.assertFalse(os.path.lexists(os.path.join(dest, "clave.txt")))
+                self.assertTrue(os.path.isfile(os.path.join(dest, "guia.md")))        # dentro del harness: sí
+                self.assertTrue(os.path.isfile(os.path.join(dest, "docs", "guia.md")))
+            finally:
+                shutil.rmtree(os.path.dirname(dest), ignore_errors=True)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)

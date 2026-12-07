@@ -1,7 +1,9 @@
 """Reglas de seguridad compartidas entre Codex (execpolicy) y agy (cortafuegos PreToolUse).
 
 Las reglas por defecto son genéricas y se pueden ampliar o sustituir desde `<Cerebro>/rules.json`
-o mediante la variable de entorno `AGENTES_RULES_JSON`.
+o mediante la variable de entorno `AGENTES_RULES_JSON`. Cada lectura buena de `<Cerebro>/rules.json` deja una
+copia en `~/.cache/agentes/rules.json`: si la Drive no responde, el cortafuegos de agy usa esa copia en vez de
+volver a las reglas de fábrica.
 """
 
 from __future__ import annotations
@@ -61,6 +63,9 @@ REGLAS_DEFECTO: List[Regla] = [
 
 REGLAS: List[Regla] = list(REGLAS_DEFECTO)
 
+# Copia local de la última rules.json del Cerebro que se pudo leer (AGENTES_RULES_COPIA la cambia).
+COPIA_DEFECTO = "~/.cache/agentes/rules.json"
+
 
 def _parse_rule(raw: Any) -> Optional[Regla]:
     if not isinstance(raw, dict):
@@ -119,15 +124,47 @@ def cargar_reglas_seguro(cerebro: Optional[str] = None) -> Optional[List[Regla]]
         return list(REGLAS_DEFECTO)
     except OSError:
         return None
+    return _leer_reglas_archivo(ruta, guardar_copia=True)
+
+
+def ruta_copia() -> str:
+    """La copia local de la última `<Cerebro>/rules.json` que se pudo leer (para cuando la Drive no responde)."""
+    return os.path.expanduser(os.environ.get("AGENTES_RULES_COPIA") or COPIA_DEFECTO)
+
+
+def _guardar_copia(texto: str) -> None:
+    ruta = ruta_copia()
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            if fh.read() == texto:
+                return
+    except OSError:
+        pass
+    try:
+        from .runmark import atomic_write_text  # aquí: runmark carga maquina al escribir
+
+        atomic_write_text(ruta, texto, mode=0o600)
+    except Exception:  # noqa: BLE001 — la copia es una ayuda; si no se puede guardar, las reglas valen igual
+        pass
+
+
+def cargar_copia() -> Optional[List[Regla]]:
+    """Las reglas de la copia local, o None si no hay copia legible."""
+    ruta = ruta_copia()
+    if not os.path.isfile(ruta):
+        return None
     return _leer_reglas_archivo(ruta)
 
 
-def _leer_reglas_archivo(ruta: str) -> Optional[List[Regla]]:
+def _leer_reglas_archivo(ruta: str, guardar_copia: bool = False) -> Optional[List[Regla]]:
     try:
         with open(ruta, encoding="utf-8") as fh:
-            data = json.load(fh)
+            texto = fh.read()
+        data = json.loads(texto)
     except (OSError, ValueError):
         return None
+    if guardar_copia:
+        _guardar_copia(texto)
     if not isinstance(data, dict):
         return list(REGLAS_DEFECTO)
     parsed = [r for item in (data.get("rules") or []) if (r := _parse_rule(item)) is not None]
@@ -138,7 +175,18 @@ def _leer_reglas_archivo(ruta: str) -> Optional[List[Regla]]:
     return parsed
 
 
-def cargar_reglas(cerebro: Optional[str] = None) -> List[Regla]:
-    """Carga las reglas desde `AGENTES_RULES_JSON` o `<cerebro>/rules.json`, con fallback a `REGLAS_DEFECTO`."""
-    cargadas = cargar_reglas_seguro(cerebro)
+def cargar_reglas(cerebro: Optional[str] = None, drive_legible: bool = True) -> List[Regla]:
+    """Carga las reglas desde `AGENTES_RULES_JSON` o `<cerebro>/rules.json`, con fallback a `REGLAS_DEFECTO`.
+
+    Si la Drive no responde (`drive_legible=False`) o `<cerebro>/rules.json` existe pero no se deja leer, usa la copia
+    local de la última que se leyó, para no perder las prohibiciones propias mientras dure el corte (R1).
+    """
+    if os.environ.get("AGENTES_RULES_JSON"):
+        cargadas = cargar_reglas_seguro(cerebro)
+    elif not drive_legible:
+        cargadas = cargar_copia()
+    else:
+        cargadas = cargar_reglas_seguro(cerebro)
+        if cargadas is None:
+            cargadas = cargar_copia()
     return list(REGLAS_DEFECTO) if cargadas is None else cargadas

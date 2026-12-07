@@ -82,20 +82,37 @@ _GWS_FLAGS_CON_VALOR = frozenset({
     "--api-version", "--page-limit", "--page-delay", "--to", "--subject", "--body",
     "--cc", "--bcc", "--message-id", "--thread-id", "--from", "--reply-to", "--q", "-q",
 })
-_CEREBRO_CACHE: Optional[Tuple[Tuple[Optional[str], Optional[str]], Optional[str]]] = None
+# La máquina cargada (por conf y HOME), para no releer maquina.conf en cada orden de una misma llamada.
+_CEREBRO_CACHE: Optional[Tuple[Tuple[Optional[str], Optional[str]], Any]] = None
 
 
-def _cerebro_dir() -> Optional[str]:
+def _maquina() -> Any:
     global _CEREBRO_CACHE
     clave = (os.environ.get("AGENTES_MAQUINA_CONF"), os.environ.get("HOME"))
     if _CEREBRO_CACHE is not None and _CEREBRO_CACHE[0] == clave:
         return _CEREBRO_CACHE[1]
     try:
-        cerebro = maquina.cargar().cerebro
+        m = maquina.cargar()
     except Exception:  # noqa: BLE001
-        cerebro = None
-    _CEREBRO_CACHE = (clave, cerebro)
-    return cerebro
+        m = None
+    _CEREBRO_CACHE = (clave, m)
+    return m
+
+
+def _cerebro_dir() -> Optional[str]:
+    m = _maquina()
+    return m.cerebro if m is not None else None
+
+
+def _drive_legible() -> bool:
+    """¿Responde la Drive? Si no (montaje caído o desmontado), las reglas salen de la copia local (R1)."""
+    m = _maquina()
+    if m is None:
+        return True
+    try:
+        return not (m.fallo_drive() or (m.drive and not m.drive_montada()))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _posicionales_gws(tokens: List[str]) -> List[str]:
@@ -500,7 +517,7 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
         return ("deny", POR_QUE_SECRETS)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
-    reglas_activas = cargar_reglas(_cerebro_dir())
+    reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
     mejor: Optional[Tuple[str, str]] = None
     for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
         if any(_es_secrets(t) for t in tokens):

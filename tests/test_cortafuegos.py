@@ -883,3 +883,51 @@ class ReglasConLaShellNueva(Entorno):
             )
         r = self.orden("canal-cli send hola")
         self.assertEqual(r and r[0], "deny")
+
+    def _rules_cerebro(self, regla):
+        os.environ.pop("AGENTES_RULES_JSON", None)
+        cortafuegos._CEREBRO_CACHE = None
+        ruta = self.u("Cerebro", "rules.json")
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, "w", encoding="utf-8") as fh:
+            json.dump({"version": 1, "extend": True, "rules": [regla]}, fh)
+        return ruta
+
+    def test_r1_con_la_drive_desmontada_usa_la_copia_de_rules_json(self):
+        from agentes import reglas
+        self._rules_cerebro({"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"})
+        self.assertEqual(self.orden("canal-cli send hola")[0], "deny")      # lee la Drive y guarda la copia
+        self.assertTrue(os.path.isfile(reglas.ruta_copia()))
+        shutil.move(self.compartidas, self.compartidas + ".fuera")         # la Drive se desmonta
+        cortafuegos._CEREBRO_CACHE = None
+        r = self.orden("canal-cli send hola")
+        self.assertEqual(r and r[0], "deny")
+
+    def test_r1_con_el_montaje_caido_usa_la_copia_de_rules_json(self):
+        self._rules_cerebro({"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"})
+        self.assertEqual(self.orden("canal-cli send hola")[0], "deny")
+        cortafuegos._CEREBRO_CACHE = None
+        with mock.patch.object(cortafuegos.maquina.Maquina, "fallo_drive",
+                               return_value="Transport endpoint is not connected"), \
+                mock.patch("builtins.open", side_effect=_abrir_salvo_drive(self.drive)):
+            r = self.orden("canal-cli send hola")
+        self.assertEqual(r and r[0], "deny")
+
+    def test_r1_sin_copia_y_con_la_drive_caida_quedan_las_de_fabrica(self):
+        self._rules_cerebro({"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"})
+        shutil.move(self.compartidas, self.compartidas + ".fuera")         # nunca se llegó a leer: no hay copia
+        cortafuegos._CEREBRO_CACHE = None
+        self.assertIsNone(self.orden("canal-cli send hola"))
+        self.assertEqual(self.orden("gws auth login")[0], "deny")
+
+
+_open_real = open
+
+
+def _abrir_salvo_drive(drive):
+    """open() que falla como un montaje 9p caído para todo lo que esté en la Drive."""
+    def abrir(ruta, *a, **k):
+        if str(ruta).startswith(drive):
+            raise OSError(107, "Transport endpoint is not connected")
+        return _open_real(ruta, *a, **k)
+    return abrir

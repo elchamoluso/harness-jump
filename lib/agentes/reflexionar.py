@@ -320,7 +320,20 @@ def _snapshot_tree(root: str) -> Dict[str, str]:
 def _copiar_sandbox(src: str) -> str:
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="agentes-probe-"))
     dest = os.path.join(tmp, "harness")
-    shutil.copytree(src, dest, symlinks=False, ignore_dangling_symlinks=True, ignore=_IGNORE_COPY)
+    raiz = real(src).rstrip(os.sep)
+
+    def ignorar(carpeta: str, nombres: List[str]) -> Set[str]:
+        # Lo de siempre, y los symlinks que salen del harness: su contenido (p. ej. ~/secrets) no se copia (R4).
+        fuera = set(_IGNORE_COPY(carpeta, nombres))
+        for n in nombres:
+            p = os.path.join(carpeta, n)
+            if os.path.islink(p):
+                destino = real(p)
+                if not (destino == raiz or destino.startswith(raiz + os.sep)):
+                    fuera.add(n)
+        return fuera
+
+    shutil.copytree(src, dest, symlinks=False, ignore_dangling_symlinks=True, ignore=ignorar)
     return dest
 
 

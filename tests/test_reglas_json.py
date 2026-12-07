@@ -85,3 +85,18 @@ class ReglasJson(Entorno):
         self.assertEqual(codex._comando_prueba_reglas(prompt_only), (["git", "push", "origin", "main"], "prompt"))
         self.assertIsNone(codex._comando_prueba_reglas([]))
         self.assertIsNone(codex._comprueba_reglas("dummy.rules", []))
+
+    def test_r1_rules_json_ilegible_usa_la_ultima_copia(self):
+        os.environ.pop("AGENTES_RULES_JSON", None)
+        cerebro = self.u("Cerebro")
+        regla = {"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"}
+        escribir(os.path.join(cerebro, "rules.json"), json.dumps({"version": 1, "extend": True, "rules": [regla]}))
+        self.assertIn(["canal-cli", "send"], [r[0] for r in reglas.cargar_reglas(cerebro)])
+        with open(reglas.ruta_copia(), encoding="utf-8") as fh:
+            self.assertIn("canal-cli", fh.read())
+        escribir(os.path.join(cerebro, "rules.json"), "{ a medio escribir")     # ilegible: se queda la copia
+        self.assertIn(["canal-cli", "send"], [r[0] for r in reglas.cargar_reglas(cerebro)])
+        self.assertIn(["canal-cli", "send"], [r[0] for r in reglas.cargar_reglas(cerebro, drive_legible=False)])
+        os.remove(os.path.join(cerebro, "rules.json"))                          # sin rules.json: las de fábrica
+        self.assertNotIn(["canal-cli", "send"], [r[0] for r in reglas.cargar_reglas(cerebro)])
+
