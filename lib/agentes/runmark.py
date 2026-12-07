@@ -73,6 +73,13 @@ def _escribir_en_su_sitio(target: str, content: str, mode: Optional[int]) -> Non
             pass  # la Drive no guarda permisos
 
 
+def _modo_nuevo() -> int:
+    """Mode for a new file, as a plain open() would give it: 0o666 minus the process umask (mkstemp would give 0600)."""
+    actual = os.umask(0)
+    os.umask(actual)
+    return 0o666 & ~actual
+
+
 def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> None:
     """Write UTF-8 text atomically via a sibling temp file, fsync, preserving mode/symlinks, and os.replace.
 
@@ -89,7 +96,7 @@ def atomic_write_text(path: str, content: str, mode: Optional[int] = None) -> No
         try:
             mode = stat.S_IMODE(os.stat(target).st_mode)
         except OSError:
-            mode = 0o644
+            mode = _modo_nuevo()
     fd, tmp_path = tempfile.mkstemp(prefix=f".{os.path.basename(target)}.", suffix=".tmp", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

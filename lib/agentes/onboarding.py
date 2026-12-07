@@ -93,12 +93,19 @@ def init_maquina(
         ]
         if drive_path:
             lines.append(f"drive|{drive_path}")
+            # En la Mac las Unidades están en «Shared drives»: si no se apunta, cargar() buscaría <drive>/SharedDrives.
+            compartidas = _dir_compartidas(drive_path)
+            if compartidas != os.path.join(drive_path, "SharedDrives"):
+                lines.append(f"compartidas|{compartidas}")
         lines.append(f"dev|{dev}")
         lines.append(f"mantenedora|{'si' if mantenedora else 'no'}")
         if agentes:
             lines.append(f"agentes|{agentes}")
         atomic_write_text(conf_path, "\n".join(lines) + "\n", mode=0o644)
         wrote_conf = True
+        if drive_path:
+            # El Cerebro, donde lo buscarán los demás comandos: el de la configuración recién escrita.
+            cerebro_dir = mod_maquina.cargar().cerebro
     else:
         existente = mod_maquina.cargar()
         mid = existente.id

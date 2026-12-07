@@ -70,6 +70,26 @@ class OnboardingAndDemo(unittest.TestCase):
         self.assertEqual(res["cerebro"], os.path.join(drive_mac, "Shared drives", "Cerebro"))
         self.assertTrue(os.path.isfile(os.path.join(drive_mac, "Shared drives", "Cerebro", "memoria", "MEMORY.md")))
 
+    def test_init_new_mac_conf_records_shared_drives_folder(self):
+        # Codex P2: a fresh init on a Mac layout must write «compartidas|» so cargar() finds the same Cerebro.
+        from agentes import maquina as mod_maquina
+
+        home = os.path.join(self.tmp, "home3")
+        drive_mac = os.path.join(self.tmp, "GoogleDriveMac3")
+        os.makedirs(os.path.join(drive_mac, "Shared drives"), exist_ok=True)
+        os.environ["HOME"] = home
+        os.environ["AGENTES_MAQUINA_CONF"] = os.path.join(home, ".config", "agentes", "maquina.conf")
+
+        res = onboarding.init_maquina(drive=drive_mac, maquina_id="mac-new", brain_template=True)
+        self.assertTrue(res["wrote_conf"])
+        with open(res["conf_path"], encoding="utf-8") as fh:
+            self.assertIn(f"compartidas|{drive_mac}/Shared drives", fh.read())
+        esperado = os.path.join(drive_mac, "Shared drives", "Cerebro")
+        self.assertEqual(res["cerebro"], esperado)
+        self.assertEqual(mod_maquina.cargar().cerebro, esperado)
+        self.assertTrue(os.path.isfile(os.path.join(esperado, "memoria", "MEMORY.md")))
+        self.assertFalse(os.path.exists(os.path.join(drive_mac, "SharedDrives")))
+
     def test_demo_runs_offline_and_restores_environ(self):
         os.environ["SENTINEL_VAR"] = "keep-me"
         rc, report = demo.run_demo()

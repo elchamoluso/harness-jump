@@ -26,9 +26,13 @@ class Runmark(unittest.TestCase):
         leftovers = [f for f in os.listdir(os.path.dirname(target)) if f.endswith(".tmp")]
         self.assertEqual(leftovers, [])
 
-        # M3: default mode is 0o644 (not 0o600), preserves existing mode, and writes through symlinks
+        # M3: a new file gets the umask's mode (not mkstemp's 0o600), preserves existing mode, and writes through symlinks
         default_file = os.path.join(self.tmp, "default.txt")
-        runmark.atomic_write_text(default_file, "a\n")
+        antes = os.umask(0o022)
+        try:
+            runmark.atomic_write_text(default_file, "a\n")
+        finally:
+            os.umask(antes)
         self.assertEqual(os.stat(default_file).st_mode & 0o777, 0o644)
         os.chmod(default_file, 0o640)
         link = os.path.join(self.tmp, "link.txt")
@@ -38,6 +42,16 @@ class Runmark(unittest.TestCase):
         self.assertEqual(os.stat(default_file).st_mode & 0o777, 0o640)
         with open(default_file, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "b\n")
+
+    def test_new_file_honors_restrictive_umask(self):
+        # Codex P1: with a restrictive umask a new file must not become world-readable.
+        target = os.path.join(self.tmp, "privado.txt")
+        antes = os.umask(0o077)
+        try:
+            runmark.atomic_write_text(target, "x\n")
+        finally:
+            os.umask(antes)
+        self.assertEqual(os.stat(target).st_mode & 0o777, 0o600)
 
     def test_tree_fingerprint_ignores_noise_and_detects_edits(self):
         self.assertEqual(runmark.tree_fingerprint(None), "base")
