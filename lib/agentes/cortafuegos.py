@@ -195,10 +195,14 @@ def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
     si es relativa, desde cada carpeta de «bases»."""
     r = valor
     if r[:5].lower() == "file:":
-        u = urllib.parse.urlparse(r)
-        if u.netloc not in ("", "localhost"):
-            return []
-        r = urllib.parse.unquote(u.path)
+        try:
+            u: Optional[urllib.parse.ParseResult] = urllib.parse.urlparse(r)
+        except ValueError:                   # file://[ y otras URL rotas: se miran como una ruta más (C19)
+            u = None
+        if u is not None:
+            if u.netloc not in ("", "localhost"):
+                return []
+            r = urllib.parse.unquote(u.path)
     r = CASA_DELANTE.sub(lambda _m: os.path.expanduser("~"), r)
     if r.startswith("~"):
         r = os.path.expanduser(r)
@@ -243,15 +247,19 @@ def _en_secrets(ruta: str, comodines: bool) -> bool:
 def _es_secrets(valor: str, bases: Sequence[str] = (), orden: bool = False) -> bool:
     """¿Lleva «valor» a ~/secrets o a algo de dentro? Las rutas relativas, desde cada carpeta de «bases». En una
     palabra de la shell («orden»), también lo que va tras el primer «=» (dd if=…, --file=…) o pegado a una opción
-    corta (-f/…), y adónde llevan sus comodines y sus llaves."""
-    trozos = [valor]
-    if orden:
-        if "=" in valor:
-            trozos.append(valor.split("=", 1)[1])
-        m = OPCION_PEGADA.match(valor)
-        if m:
-            trozos.append(valor[m.end():])
-    return any(_en_secrets(r, orden) for t in trozos for r in _absolutas(t, bases))
+    corta (-f/…), y adónde llevan sus comodines y sus llaves. Si mirarlo falla, cuenta como que sí: una palabra rara
+    no puede abrir la puerta (C19)."""
+    try:
+        trozos = [valor]
+        if orden:
+            if "=" in valor:
+                trozos.append(valor.split("=", 1)[1])
+            m = OPCION_PEGADA.match(valor)
+            if m:
+                trozos.append(valor[m.end():])
+        return any(_en_secrets(r, orden) for t in trozos for r in _absolutas(t, bases))
+    except (ValueError, UnicodeError, OSError):
+        return True
 
 
 def _bases(linea: str, palabras: List[str], base: str) -> List[str]:
@@ -359,6 +367,7 @@ POR_QUE_WORKFLOW = ("En un encargo de Claude no se lanzan workflows (run_workflo
                     "aprueba, o apúntalo en el informe.")
 POR_QUE_FALLO = ("El cortafuegos falló al mirar esta llamada, y en un encargo de Claude, ante la duda, no se deja. "
                  "Apúntalo en el informe y sigue con lo demás.")
+POR_QUE_SIN_PREGUNTAR = " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo lance él."
 
 
 def _bajo(ruta: str, raiz: str) -> bool:
@@ -643,13 +652,7 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
     if any(_secrets_en_la_linea(linea, base) for linea in lineas):
         return ("deny", POR_QUE_SECRETS)
-    reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
-    mejor: Optional[Tuple[str, str]] = None
-    for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
-        for patron, decision, por_que, _, _ in reglas_activas:
-            d = DECISION.get(decision)
-            if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
-                mejor = (d, por_que)
+    mejor = _por_reglas(lineas)
     if enc is not None:
         if mejor and mejor[0] == "force_ask":
             mejor = ("deny", mejor[1] + POR_QUE_OK)
@@ -657,9 +660,35 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
         if alcance and (mejor is None or FUERZA[alcance[0]] > FUERZA[mejor[0]]):
             mejor = alcance
     if mejor and mejor[0] == "force_ask" and sin_preguntar:
-        return ("deny", mejor[1] + " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo "
-                "lance él.")
+        return ("deny", mejor[1] + POR_QUE_SIN_PREGUNTAR)
     return mejor
+
+
+def _por_reglas(lineas: Sequence[str]) -> Optional[Tuple[str, str]]:
+    """Lo más fuerte que dicen las reglas (reglas.REGLAS y las del Cerebro) de las órdenes de «lineas», o None."""
+    reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
+    mejor: Optional[Tuple[str, str]] = None
+    for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
+        for patron, decision, por_que, _, _ in reglas_activas:
+            d = DECISION.get(decision)
+            if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
+                mejor = (d, por_que)
+    return mejor
+
+
+def _solo_reglas(nombre: str, args: Any, pid: Optional[int], proc: str) -> Optional[Tuple[str, str]]:
+    """Lo que queda cuando el análisis entero falla fuera de un encargo: las reglas de las órdenes, y nada más. Un
+    fallo al mirar una palabra no puede dejar pasar el «gws auth login» de la misma línea (C19). Si esto también
+    falla, nada: fuera de un encargo, el hook no bloquea a agy por un error suyo."""
+    try:
+        args = _limpio(args) if isinstance(args, dict) else {}
+        lineas = _lineas(list(_textos(args))) if _clase(nombre) == "ordenes" else []
+        r = _por_reglas(lineas)
+        if r and r[0] == "force_ask" and sin_preguntas(pid, proc):
+            r = ("deny", r[1] + POR_QUE_SIN_PREGUNTAR)
+        return r
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _apuntar(texto: str) -> None:
@@ -676,6 +705,7 @@ def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> s
     """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega."""
     enc = None
     nombre = ""
+    llamada: Any = {}
     try:
         enc = encargo(pid, proc)
         llamada = (json.loads(entrada) if entrada.strip() else {}).get("toolCall") or {}
@@ -686,9 +716,10 @@ def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> s
     except Exception as e:                   # noqa: BLE001 — fuera de un encargo, un fallo aquí no bloquea a agy
         _apuntar(f"error: {type(e).__name__}: {e}")
         ledger.registrar("firewall", "error", agent="agy", target=nombre, detail=f"{type(e).__name__}: {e}"[:160])
-        if enc is None:
-            return ""
-        r = ("deny", POR_QUE_FALLO)
+        if enc is None:                      # solo las reglas de las órdenes, si se pueden mirar (C19)
+            r = _solo_reglas(nombre, llamada.get("args") if isinstance(llamada, dict) else None, pid, proc)
+        else:
+            r = ("deny", POR_QUE_FALLO)
     if not r:
         return ""
     trabajo = f" [encargo {enc.get('trabajo') or '?'}]" if enc else ""

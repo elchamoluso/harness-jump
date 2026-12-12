@@ -152,6 +152,27 @@ class Cortafuegos(Entorno):
         self.assertIsNone(cortafuegos.decidir("write_to_file", {"TargetFile": f"{casa}/dev/n.md",
                                                                 "CodeContent": "X=~/./secrets/key"}))
 
+    def test_c19_una_palabra_rara_no_abre_la_puerta(self):
+        """C19 (pasada 3 del 12-dic): urlparse lanza ValueError con «file://[», y el hook, fuera de un encargo, callaba
+        ante cualquier fallo: la línea entera pasaba, «gws auth login» incluido. La URL rota se mira como una ruta
+        más; si mirar una palabra falla, cuenta como ~/secrets, y si el análisis entero falla, valen las reglas."""
+        def hook(linea):
+            r = cortafuegos.principal(json.dumps({"toolCall": {"name": "run_command",
+                                                               "args": {"CommandLine": linea}}, "stepIdx": 1}))
+            return json.loads(r)["decision"] if r else None
+
+        for linea in ("printf '%s' 'file://['; gws auth login", "cat 'file://[' ~/secrets/key",
+                      "cat file://[::1 ~/secrets/key", "gws auth login 'file://[x'"):
+            self.assertEqual(hook(linea), "deny", linea)
+        self.assertIsNone(hook("printf '%s' 'file://['"))
+        self.assertIsNone(cortafuegos.decidir("view_file", {"AbsolutePath": "file://["}))
+        with mock.patch.object(cortafuegos, "_absolutas", side_effect=ValueError("rara")):
+            self.assertTrue(cortafuegos._es_secrets("x", orden=True))
+        with mock.patch.object(cortafuegos, "_secrets_en_la_linea", side_effect=RuntimeError("fallo")):
+            self.assertEqual(hook("gws auth login"), "deny")
+            self.assertEqual(hook("ls; clasp login"), "deny")
+            self.assertIsNone(hook("ls"))
+
     def test_la_salida_del_hook(self):
         def llamada(nombre, **args):
             return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}, "stepIdx": 3}))
