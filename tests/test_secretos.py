@@ -214,6 +214,15 @@ class TacharTodo(unittest.TestCase):
         self.assertEqual(t[7], "[secreto tachado: token de GitHub]")
         self.assertEqual(len(t), len(datos))
 
+    def test_recortar_tacha_antes_y_no_parte_la_marca(self):
+        texto = "x" * 100 + " " + OPENAI + " y sigue"
+        self.assertEqual(secretos.recortar(texto, 120), "x" * 100 + " ")
+        self.assertEqual(secretos.recortar(texto, 200), "x" * 100 + " [secreto tachado: clave de OpenAI] y sigue")
+        self.assertEqual(secretos.recortar("corto", 80), "corto")
+        # Cortar puede dejar a la vista lo que el texto entero no era (una clave de Google de 39 caracteres dentro de
+        # una cadena más larga): lo recortado se vuelve a tachar.
+        self.assertEqual(secretos.recortar("k " + GOOGLE + "Qz9", 41), "k [secreto tachado: clave de Google]")
+
     def test_un_ciclo_o_una_anidacion_honda_no_revientan(self):
         ciclo = {"orden": f"echo {OPENAI}", "hijos": []}
         ciclo["hijos"].append(ciclo)
@@ -300,6 +309,65 @@ class Escrituras(unittest.TestCase):
                     continue
                 with open(os.path.join(dirpath, fn), encoding="utf-8") as fh:
                     self.assertNotIn(GITHUB, fh.read(), fn)
+
+    def _salidas_de_reflexionar(self, inf):
+        """Todo lo que sale de una vuelta: su JSON, su texto y lo que dejó escrito en la memoria."""
+        textos = [json.dumps(inf.a_json(), ensure_ascii=False), reflexionar.formatear_reflexion(inf)]
+        for dirpath, _, filenames in os.walk(os.path.join(self.harness, "memoria")):
+            for fn in filenames:
+                if not fn.startswith("HANDOFF-"):
+                    with open(os.path.join(dirpath, fn), encoding="utf-8") as fh:
+                        textos.append(fh.read())
+        return "\n".join(textos)
+
+    def test_reflexionar_tacha_antes_de_recortar(self):
+        """P1-3 (revisión 4): la primera línea de un handoff se cortaba a 120 caracteres y el detalle del ledger a 80
+        antes de tachar, y el target se convertía en el código de la señal sin tachar: un secreto a caballo del corte
+        quedaba por debajo de lo que reconoce su patrón y salía a medias."""
+        with open(os.path.join(self.harness, "memoria", "handoffs", "HANDOFF-corte.md"), "w", encoding="utf-8") as fh:
+            fh.write("# " + "x" * 100 + " " + OPENAI + "\n")
+        with open(self.ledger_path, "w", encoding="utf-8") as fh:     # escrito por otra versión, sin tachar
+            fh.write(json.dumps({"v": 1, "id": "e1", "ts": "2026-12-12T00:00:00Z", "kind": "firewall", "agent": "agy",
+                                 "action": "deny", "target": GITHUB, "detail": "y" * 60 + " " + GOOGLE}) + "\n")
+        inf = reflexionar.reflexionar(harness_dir=self.harness, ledger_path=self.ledger_path, aplicar=True,
+                                      experience_out=os.path.join(self.harness, "memoria", "EXPERIENCE.md"),
+                                      registrar_ledger=False)
+        self.assertLessEqual({"ledger", "handoff"}, {s.fuente for s in inf.senales})
+        salida = self._salidas_de_reflexionar(inf)
+        for trozo in (OPENAI[:16], GOOGLE[:12], GITHUB[4:16], GITHUB[4:16].lower()):
+            self.assertNotIn(trozo, salida)
+        self.assertIn("[secreto tachado: token de GitHub]", salida)
+        self.assertNotIn("[secreto tach\n", salida + "\n")              # ninguna marca partida por el corte
+
+    def test_reflexionar_json_no_saca_el_secreto_de_un_handoff(self):
+        with open(os.path.join(self.harness, "memoria", "handoffs", "HANDOFF-fuga.md"), "w", encoding="utf-8") as fh:
+            fh.write(f"# Pendiente: rotar {GITHUB}\n")
+        agentes = [sys.executable, "-I", os.path.join(apoyo.KIT, "bin", "agentes"), "reflexionar",
+                   "--harness", self.harness]
+        for extra in (["--json"], []):
+            with self.subTest(extra=extra):
+                r = subprocess.run(agentes + extra, capture_output=True, text=True, timeout=120)
+                self.assertIn(r.returncode, (0, 1), r.stderr)
+                self.assertIn("handoff-fuga", r.stdout)
+                self.assertNotIn(GITHUB, r.stdout + r.stderr)
+                self.assertNotIn(GITHUB[4:16].lower(), r.stdout + r.stderr)
+
+    def test_lo_que_se_escribe_y_se_muestra_sale_tachado(self):
+        """render_experience_entry() y formatear_reflexion() no se fían de que les llegue todo tachado."""
+        senal = reflexionar.Senal("handoff", "handoff-x", f"rotar {AWS}")
+        prop = reflexionar.Propuesta(id="p1", tipo="nota_memoria", titulo="t", ruta_rel="memoria/leccion-x.md",
+                                     modo_edicion="crear", contenido="c", razon=f"rotar {AWS}", evidencia="e",
+                                     harness_fp="x")
+        probe = reflexionar.ResultadoProbe("p1", True, f"mejora con {GOOGLE}", True, 0.5, 1.0, 0, 0.5,
+                                           veredicto=reflexionar.MEJORA)
+        entrada = reflexionar.render_experience_entry("x", "isolated", [senal], [prop], [probe], eval_suite="s.json")
+        inf = reflexionar.InformeReflexion("h", "x", "isolated", [senal], [prop], [probe], ["p1"], [], entrada,
+                                           leccion=reflexionar.extraer_leccion([prop], [probe], eval_suite="s.json"))
+        for nombre, texto in (("entrada", entrada), ("texto", reflexionar.formatear_reflexion(inf)),
+                              ("json", json.dumps(inf.a_json()))):
+            with self.subTest(salida=nombre):
+                self.assertNotIn(AWS, texto)
+                self.assertNotIn(GOOGLE, texto)
 
     def test_una_propuesta_con_un_secreto_no_se_escribe_ni_se_promueve(self):
         prop = reflexionar.Propuesta(id="p1", tipo="nota_memoria", titulo="t", ruta_rel="memoria/nota.md",

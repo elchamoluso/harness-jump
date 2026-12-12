@@ -92,6 +92,10 @@ def hay(texto: str) -> bool:
     return bool(buscar(texto))
 
 
+# Lo que deja tachar() en lugar de cada secreto: «[secreto tachado: <tipo>]».
+_MARCA = "[secreto tachado: "
+
+
 def tachar(texto: str) -> str:
     """El mismo texto con cada secreto cambiado por «[secreto tachado: <tipo>]»."""
     hallados = buscar(texto)
@@ -101,10 +105,24 @@ def tachar(texto: str) -> str:
     pos = 0
     for h in hallados:
         partes.append(texto[pos:h.inicio])
-        partes.append(f"[secreto tachado: {h.tipo}]")
+        partes.append(f"{_MARCA}{h.tipo}]")
         pos = h.fin
     partes.append(texto[pos:])
     return "".join(partes)
+
+
+def recortar(texto: str, n: int) -> str:
+    """Los n primeros caracteres de «texto», tachado antes de cortar: un secreto partido por el corte quedaría por
+    debajo de la longitud que reconoce su patrón y saldría a medias. No parte un «[secreto tachado: …]» (corta antes),
+    y lo recortado se vuelve a tachar, por si el corte deja a la vista algo que el texto entero no era."""
+    t = tachar(texto)
+    if len(t) <= n:
+        return t
+    corte = n
+    i = t.rfind(_MARCA, 0, n)
+    if i >= 0 and t.find("]", i) >= n:
+        corte = i
+    return tachar(t[:corte])
 
 
 # Hasta dónde baja tachar_todo(): lo de más abajo se cambia por «[demasiado hondo]», y la pila no revienta.

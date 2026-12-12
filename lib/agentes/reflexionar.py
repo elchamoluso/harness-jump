@@ -98,7 +98,8 @@ class InformeReflexion:
     leccion: Optional[Dict[str, str]] = None   # cue, lesson, evidence, confidence; None es NO_ENTRY
 
     def a_json(self) -> Dict[str, Any]:
-        return {
+        # Sale por stdout y a los logs de CI: tachado entero, aunque cada parte ya venga tachada.
+        return secretos.tachar_todo({
             "harness_dir": self.harness_dir,
             "harness_fp": self.harness_fp,
             "modo": self.modo,
@@ -110,7 +111,7 @@ class InformeReflexion:
             "experience_path": self.experience_path,
             "experience_md": self.experience_md,
             "leccion": self.leccion or NO_ENTRY,
-        }
+        })
 
 
 def _slug(texto: str) -> str:
@@ -140,10 +141,12 @@ def recoger_senales(
         grupos_fw: Dict[Tuple[str, str], int] = {}
         errores_op: Dict[Tuple[str, str], int] = {}
         for ev in eventos:
-            kind = str(ev.get("kind") or "")
+            # Un ledger de otra versión, o escrito a mano, puede traer secretos: se tachan antes de cortar el detalle
+            # y antes de que el target o el kind se conviertan en el código (y el nombre de archivo) de la señal.
+            kind = secretos.tachar(str(ev.get("kind") or ""))
             action = str(ev.get("action") or "")
-            target = str(ev.get("target") or "")
-            detail = str(ev.get("detail") or "")[:80]
+            target = secretos.tachar(str(ev.get("target") or ""))
+            detail = secretos.recortar(str(ev.get("detail") or ""), 80)
             if kind == "firewall" and action in ("deny", "force_ask", "blocked"):
                 k = (target or "command", detail)
                 grupos_fw[k] = grupos_fw.get(k, 0) + 1
@@ -187,7 +190,7 @@ def recoger_senales(
         for t in rep_obj.get("tareas") or []:
             if not isinstance(t, dict):
                 continue
-            tid = str(t.get("id") or "task")
+            tid = secretos.tachar(str(t.get("id") or "task"))
             st = str(t.get("status") or "")
             if st in ("fail", "error"):
                 senales.append(
@@ -196,7 +199,7 @@ def recoger_senales(
                         codigo=f"eval-{_slug(tid)}",
                         detalle=f"Tarea de evaluación «{tid}» terminó en {st} (score={t.get('mean_score')})",
                         conteo=1,
-                        evidencia=f"eval {rep_obj.get('suite', '?')}: {tid}={st}",
+                        evidencia=f"eval {secretos.tachar(str(rep_obj.get('suite', '?')))}: {tid}={st}",
                     )
                 )
             elif t.get("discrepancia"):
@@ -237,22 +240,25 @@ def recoger_senales(
         for e in sorted(listar(hd), key=lambda x: x.name):
             if not e.name.endswith(".md") or e.name.upper() == "README.MD":
                 continue
+            nombre = secretos.tachar(e.name)
             txt = leer_texto(e.path, 4096) or ""
             primera = next(
                 (ln.strip().lstrip("#").strip() for ln in txt.splitlines() if ln.strip()),
-                e.name,
+                nombre,
             )
             senales.append(
                 Senal(
                     fuente="handoff",
-                    codigo=f"handoff-{_slug(os.path.splitext(e.name)[0])}",
-                    detalle=f"Handoff abierto/cerrado ({e.name}): {primera[:120]}",
+                    codigo=f"handoff-{_slug(os.path.splitext(nombre)[0])}",
+                    detalle=f"Handoff abierto/cerrado ({nombre}): {secretos.recortar(primera, 120)}",
                     conteo=1,
-                    evidencia=f"handoff {e.name}",
+                    evidencia=f"handoff {nombre}",
                 )
             )
 
-    return senales
+    # Las señales salen ya tachadas: van a las propuestas, a EXPERIENCE.md y al JSON de «agentes reflexionar».
+    return [Senal(s.fuente, secretos.tachar(s.codigo), secretos.tachar(s.detalle), s.conteo,
+                  secretos.tachar(s.evidencia)) for s in senales]
 
 
 def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Propuesta]:
@@ -262,13 +268,16 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
     rutas_vistas: Set[str] = set()
 
     for idx, s in enumerate(senales, 1):
-        s = Senal(s.fuente, s.codigo, secretos.tachar(s.detalle), s.conteo, secretos.tachar(s.evidencia))
+        # recoger_senales() ya las da tachadas, pero proponer() también se llama con señales de fuera.
+        s = Senal(s.fuente, secretos.tachar(s.codigo), secretos.tachar(s.detalle), s.conteo,
+                  secretos.tachar(s.evidencia))
         slug = _slug(s.codigo)
         ruta_rel = surface.normalize_rel(f"{mem_rel}/leccion-{slug}.md")
         if ruta_rel in rutas_vistas:
             continue
         rutas_vistas.add(ruta_rel)
-        desc = f"Propuesta por agentes reflexionar a partir de {s.fuente}: {s.detalle[:110]}".replace('"', "'")
+        desc = f"Propuesta por agentes reflexionar a partir de {s.fuente}: {secretos.recortar(s.detalle, 110)}"
+        desc = desc.replace('"', "'")
         veces = "1 vez" if s.conteo == 1 else f"{s.conteo} veces"
         contenido = (
             f"---\n"
@@ -602,7 +611,7 @@ def render_experience_entry(
         lines.append(f"**Lección:** {NO_ENTRY}: sin suite de eval no se midió nada, así que no se adopta nada.")
     else:
         lines.append(f"**Lección:** {NO_ENTRY}: ninguna propuesta mejoró la medida de la suite.")
-    return "\n".join(lines) + "\n"
+    return secretos.tachar("\n".join(lines) + "\n")
 
 
 EXPERIENCE_TITULO = "# Experiencia de este proyecto"
@@ -740,4 +749,4 @@ def formatear_reflexion(inf: InformeReflexion) -> str:
         lines.append(f"  EXPERIENCE.md: {inf.experience_path}")
     elif not inf.aplicadas and inf.promovidas:
         lines.append("  (Solo lectura: pasa --aplicar para escribir lo adoptable y EXPERIENCE.md.)")
-    return "\n".join(lines)
+    return secretos.tachar("\n".join(lines))
