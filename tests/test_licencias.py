@@ -41,10 +41,6 @@ class Licencias(unittest.TestCase):
                     self.assertIn("third_party/harness2/", texto)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # El patrón se monta por partes para que este archivo no se encuentre a sí mismo.
 SIN_MIRAR = re.compile("clean" + r"[\s_-]?" + "room", re.I)
 
@@ -68,3 +64,7 @@ class SinClaimsFalsos(unittest.TestCase):
             if SIN_MIRAR.search(texto):
                 con.append(rel)
         self.assertEqual(con, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
