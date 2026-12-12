@@ -27,8 +27,10 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
                                        valida hooks, skills, scripts y subagentes declarativos
   agentes eval [suite] [--harness DIR] [--rollouts N] [--save F] [--compare B] [--tag T] [--json]
                                        evalúa conducta y guardrails (fallo técnico = None)
-  agentes reflexionar [--harness DIR] [--eval-suite S] [--mode parallel|sequential] [--aplicar] [--json]
-                                       bucle Propose -> Probe -> Compose y EXPERIENCE.md
+  agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated|sequential] [--aplicar] [--json]
+                                       bucle Propose -> Probe -> Compose y EXPERIENCE.md: solo adopta lo
+                                       que la suite mide como mejora; sale con 1 si hubo propuestas y
+                                       ninguna mejoró
   agentes ledger [--last N] [--kind K] [--agent A] [--since TS] [--summary] [--json]
                                        consulta el ledger de ejecuciones, bloqueos y costes
   agentes env-exec [--channel CH] [--keep VAR] -- <cmd...>
@@ -154,7 +156,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--eval-report", default=None)
         ap.add_argument("--handoffs", default=None)
         ap.add_argument("--eval-suite", default=None)
-        ap.add_argument("--mode", choices=("parallel", "sequential"), default="parallel")
+        ap.add_argument("--mode", choices=("isolated", "sequential", "parallel"), default="isolated",
+                        help="isolated: cada propuesta sola contra la base, una detrás de otra («parallel» es su "
+                             "nombre antiguo: nunca corrió en paralelo); sequential: cada una sobre las ya adoptadas")
         ap.add_argument("--rollouts", type=int, default=1)
         ap.add_argument("--aplicar", action="store_true")
         ap.add_argument("--experience-out", default=None)
@@ -284,7 +288,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(inf_ref.a_json(), ensure_ascii=False, indent=2))
         else:
             print(reflexionar.formatear_reflexion(inf_ref))
-        return 0
+        # Como puerta de CI: falla si hubo algo que probar y nada mejoró una medida.
+        return 1 if inf_ref.propuestas and not inf_ref.promovidas else 0
     if orden == "init":
         res = onboarding.init_maquina(
             drive=a.drive,

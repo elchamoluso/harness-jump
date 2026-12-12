@@ -4,9 +4,13 @@ Inspired by the ideas of Google Research's harness2 (`harness2/core/recursion.py
 `harness2/core/library.py`); no code taken from it:
 - Collects evidence signals from `ledger.jsonl`, `eval` reports, static validation, and handoffs.
 - Proposes targeted, minimal patches under the *omitted-is-inherited* contract.
-- Probes proposals in isolated temporary sandboxes (`parallel` or `sequential`) against static
-  validation and optional behavioral eval suites (never promoting `None`/technical failures).
-- Composes verified improvements and records contrasted lessons into `EXPERIENCE.md`.
+- Probes each proposal in a temporary copy of the harness: alone against the base, one after another
+  (`isolated`; «parallel» is its old name, it never ran in parallel), or on top of the ones already
+  adopted (`sequential`), against static validation and, if given, a behavioral eval suite.
+- Adopts a proposal only when the suite measures an improvement. Everything else is recorded as no
+  observed effect, worse, not measured or discarded, and the run's lesson is NO_ENTRY.
+- Records each run in the project's `EXPERIENCE.md`: what was tried, what was measured, and at most one
+  lesson (cue, lesson, evidence, confidence), with an index of the adopted lessons at the top.
 """
 
 from __future__ import annotations
@@ -57,6 +61,8 @@ class Propuesta:
     razon: str
     evidencia: str
     harness_fp: str
+    fuente: str = ""    # la señal de la que sale: su fuente y su código (para la lección)
+    codigo: str = ""
 
 
 @dataclass
@@ -72,6 +78,7 @@ class ResultadoProbe:
     errores_tecnicos: int
     delta: Optional[float]
     archivos_tocados: List[str] = field(default_factory=list)
+    veredicto: str = ""   # MEJORA, SIN_EFECTO, EMPEORA, SIN_MEDIR o DESCARTADA
 
 
 @dataclass
@@ -88,6 +95,7 @@ class InformeReflexion:
     aplicadas: List[str]
     experience_md: str
     experience_path: str = ""
+    leccion: Optional[Dict[str, str]] = None   # cue, lesson, evidence, confidence; None es NO_ENTRY
 
     def a_json(self) -> Dict[str, Any]:
         return {
@@ -101,6 +109,7 @@ class InformeReflexion:
             "aplicadas": self.aplicadas,
             "experience_path": self.experience_path,
             "experience_md": self.experience_md,
+            "leccion": self.leccion or NO_ENTRY,
         }
 
 
@@ -259,7 +268,8 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
         if ruta_rel in rutas_vistas:
             continue
         rutas_vistas.add(ruta_rel)
-        desc = f"Lección contrastada desde {s.fuente}: {s.detalle[:110]}".replace('"', "'")
+        desc = f"Propuesta por agentes reflexionar a partir de {s.fuente}: {s.detalle[:110]}".replace('"', "'")
+        veces = "1 vez" if s.conteo == 1 else f"{s.conteo} veces"
         contenido = (
             f"---\n"
             f"name: leccion-{slug}\n"
@@ -269,8 +279,9 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
             f"harness_fingerprint: {harness_fp}\n"
             f'evidencia: "{s.evidencia}"\n'
             f"---\n\n"
-            f"**Why:** {s.detalle} (observado {s.conteo} vez/veces).\n\n"
-            f"**How to apply:** Tener en cuenta esta evidencia al ajustar reglas, hooks o evals del harness.\n"
+            f"**Why:** {s.detalle} (visto {veces} en {s.fuente}).\n\n"
+            f"**How to apply:** si vuelve a salir «{s.codigo}», mira primero la regla, el hook o la eval que lo produce, "
+            f"antes de repetir lo mismo. La medida que hizo adoptar esta nota está en EXPERIENCE.md.\n"
         )
         propuestas.append(
             Propuesta(
@@ -283,6 +294,8 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
                 razon=s.detalle,
                 evidencia=s.evidencia,
                 harness_fp=harness_fp,
+                fuente=s.fuente,
+                codigo=s.codigo,
             )
         )
     return propuestas
@@ -357,6 +370,30 @@ def _errores_validacion(raiz: str) -> Set[Tuple[str, str, str]]:
     return {(p.codigo, os.path.relpath(p.ruta, raiz), p.mensaje) for p in vres.errores}
 
 
+MEJORA = "mejora"
+SIN_EFECTO = "sin efecto observado"
+EMPEORA = "empeora"
+SIN_MEDIR = "sin medir"
+DESCARTADA = "descartada"
+NO_ENTRY = "NO_ENTRY"
+_EPS = 1e-9
+MODOS = {"isolated": "isolated", "parallel": "isolated", "sequential": "sequential"}
+
+
+def _reglas_de(sandbox_dir: str) -> Optional[str]:
+    """Las reglas que se miden: las del sandbox, si las tiene, aunque haya unas globales en AGENTES_RULES_JSON."""
+    ruta = os.path.join(sandbox_dir, "rules.json")
+    return ruta if os.path.isfile(ruta) else None
+
+
+def _probe(propuesta: Propuesta, veredicto: str, razon: str, *, validar_ok: bool, score_antes: Optional[float],
+           score_despues: Optional[float] = None, errores_tecnicos: int = 0, delta: Optional[float] = None,
+           archivos_tocados: Optional[List[str]] = None) -> ResultadoProbe:
+    return ResultadoProbe(propuesta_id=propuesta.id, promovible=veredicto == MEJORA, razon=razon, validar_ok=validar_ok,
+                          score_antes=score_antes, score_despues=score_despues, errores_tecnicos=errores_tecnicos,
+                          delta=delta, archivos_tocados=list(archivos_tocados or []), veredicto=veredicto)
+
+
 def _evaluar_sandbox(
     sandbox_dir: str,
     eval_suite: Optional[str],
@@ -366,93 +403,47 @@ def _evaluar_sandbox(
     archivos_tocados: List[str],
     base_errores: Optional[Set[Tuple[str, str, str]]] = None,
 ) -> ResultadoProbe:
+    """El veredicto de una propuesta ya escrita en su sandbox. Solo una mejora medida la hace adoptable."""
     rel_esperada = surface.normalize_rel(propuesta.ruta_rel)
     extras = [a for a in archivos_tocados if a != rel_esperada]
     if extras:
-        return ResultadoProbe(
-            propuesta_id=propuesta.id,
-            promovible=False,
-            razon=f"violó contrato omitted-is-inherited (tocó {', '.join(extras)})",
-            validar_ok=False,
-            score_antes=score_antes,
-            score_despues=None,
-            errores_tecnicos=0,
-            delta=None,
-            archivos_tocados=archivos_tocados,
-        )
+        return _probe(propuesta, DESCARTADA, f"tocó más de lo que proponía ({', '.join(extras)})",
+                      validar_ok=False, score_antes=score_antes, archivos_tocados=archivos_tocados)
 
-    cur_errores = _errores_validacion(sandbox_dir)
-    nuevos_errores = cur_errores - (base_errores or set())
+    nuevos_errores = _errores_validacion(sandbox_dir) - (base_errores or set())
     if nuevos_errores:
-        return ResultadoProbe(
-            propuesta_id=propuesta.id,
-            promovible=False,
-            razon=f"añadió errores de validación estática ({len(nuevos_errores)} nuevos)",
-            validar_ok=False,
-            score_antes=score_antes,
-            score_despues=None,
-            errores_tecnicos=0,
-            delta=None,
-            archivos_tocados=archivos_tocados,
-        )
+        return _probe(propuesta, DESCARTADA, f"añade {len(nuevos_errores)} error(es) de validación",
+                      validar_ok=False, score_antes=score_antes, archivos_tocados=archivos_tocados)
 
     if not eval_suite:
-        return ResultadoProbe(
-            propuesta_id=propuesta.id,
-            promovible=True,
-            razon="validación estática OK (sin eval suite)",
-            validar_ok=True,
-            score_antes=score_antes,
-            score_despues=score_antes,
-            errores_tecnicos=0,
-            delta=0.0 if score_antes is not None else None,
-            archivos_tocados=archivos_tocados,
-        )
+        return _probe(propuesta, SIN_MEDIR, "sin suite de eval, no hay con qué medirla", validar_ok=True,
+                      score_antes=score_antes, archivos_tocados=archivos_tocados)
 
-    inf = evaluar.ejecutar_suite(eval_suite, harness_dir=sandbox_dir, rollouts=rollouts, registrar_ledger=False)
+    inf = evaluar.ejecutar_suite(eval_suite, harness_dir=sandbox_dir, rollouts=rollouts, registrar_ledger=False,
+                                 reglas=_reglas_de(sandbox_dir))
     if inf.errores_tecnicos > 0 or inf.score_medio is None:
-        return ResultadoProbe(
-            propuesta_id=propuesta.id,
-            promovible=False,
-            razon=f"error técnico en eval ({inf.errores_tecnicos} errores, score=None)",
-            validar_ok=True,
-            score_antes=score_antes,
-            score_despues=inf.score_medio,
-            errores_tecnicos=inf.errores_tecnicos,
-            delta=None,
-            archivos_tocados=archivos_tocados,
-        )
+        return _probe(propuesta, SIN_MEDIR, f"la suite dio {inf.errores_tecnicos} error(es) técnico(s): no hay medida",
+                      validar_ok=True, score_antes=score_antes, score_despues=inf.score_medio,
+                      errores_tecnicos=inf.errores_tecnicos, archivos_tocados=archivos_tocados)
+    if score_antes is None:
+        return _probe(propuesta, SIN_MEDIR, "la suite falló sin la propuesta: no hay con qué compararla",
+                      validar_ok=True, score_antes=None, score_despues=inf.score_medio,
+                      archivos_tocados=archivos_tocados)
 
-    delta = round(inf.score_medio - score_antes, 4) if score_antes is not None else None
-    if score_antes is not None and inf.score_medio < score_antes - 1e-9:
-        return ResultadoProbe(
-            propuesta_id=propuesta.id,
-            promovible=False,
-            razon=f"regresión de eval ({score_antes:.3f} -> {inf.score_medio:.3f})",
-            validar_ok=True,
-            score_antes=score_antes,
-            score_despues=inf.score_medio,
-            errores_tecnicos=0,
-            delta=delta,
-            archivos_tocados=archivos_tocados,
-        )
-
-    return ResultadoProbe(
-        propuesta_id=propuesta.id,
-        promovible=True,
-        razon=f"probe OK (validar=True, score={inf.score_medio:.3f})",
-        validar_ok=True,
-        score_antes=score_antes,
-        score_despues=inf.score_medio,
-        errores_tecnicos=0,
-        delta=delta,
-        archivos_tocados=archivos_tocados,
-    )
+    delta = round(inf.score_medio - score_antes, 4)
+    medida = f"{score_antes:.3f} → {inf.score_medio:.3f} ({delta:+.3f})"
+    if inf.score_medio < score_antes - _EPS:
+        veredicto = EMPEORA
+    elif inf.score_medio > score_antes + _EPS:
+        veredicto = MEJORA
+    else:
+        veredicto = SIN_EFECTO
+    return _probe(propuesta, veredicto, f"{veredicto}: {medida}", validar_ok=True, score_antes=score_antes,
+                  score_despues=inf.score_medio, delta=delta, archivos_tocados=archivos_tocados)
 
 
 def _descartada(propuesta: Propuesta, score_antes: Optional[float], razon: str) -> ResultadoProbe:
-    return ResultadoProbe(propuesta_id=propuesta.id, promovible=False, razon=razon, validar_ok=False,
-                          score_antes=score_antes, score_despues=None, errores_tecnicos=0, delta=None)
+    return _probe(propuesta, DESCARTADA, razon, validar_ok=False, score_antes=score_antes)
 
 
 def probar_propuestas(
@@ -460,12 +451,14 @@ def probar_propuestas(
     propuestas: List[Propuesta],
     *,
     eval_suite: Optional[str] = None,
-    modo: str = "parallel",
+    modo: str = "isolated",
     rollouts: int = 1,
 ) -> List[ResultadoProbe]:
-    """Probe proposals in isolated temporary sandboxes (`parallel` or `sequential`)."""
-    if modo not in ("parallel", "sequential"):
-        raise ValueError(f"modo inválido: {modo!r} (esperado 'parallel' o 'sequential')")
+    """Probe proposals in temporary copies of the harness: each alone against the base, one after another (`isolated`,
+    old name `parallel`), or each on top of the ones already adopted (`sequential`)."""
+    if modo not in MODOS:
+        raise ValueError(f"modo inválido: {modo!r} (esperado 'isolated' o 'sequential')")
+    modo = MODOS[modo]
     if not propuestas:
         return []
 
@@ -475,12 +468,13 @@ def probar_propuestas(
         score_base: Optional[float] = None
         if eval_suite:
             base_inf = evaluar.ejecutar_suite(
-                eval_suite, harness_dir=base_sandbox, rollouts=rollouts, registrar_ledger=False
+                eval_suite, harness_dir=base_sandbox, rollouts=rollouts, registrar_ledger=False,
+                reglas=_reglas_de(base_sandbox),
             )
             score_base = base_inf.score_medio if base_inf.errores_tecnicos == 0 else None
 
         resultados: List[ResultadoProbe] = []
-        if modo == "parallel":
+        if modo == "isolated":
             for prop in propuestas:
                 sb = _copiar_sandbox(harness_dir)
                 try:
@@ -541,47 +535,111 @@ def probar_propuestas(
         shutil.rmtree(os.path.dirname(base_sandbox), ignore_errors=True)
 
 
+def _confianza(rollouts: int, delta: float) -> str:
+    """Una regla fija y a la vista: pocas repeticiones o una mejora pequeña, poca confianza."""
+    if rollouts >= 3 and delta >= 0.1:
+        return f"alta ({rollouts} rollouts, {delta:+.3f})"
+    if rollouts >= 3 or delta >= 0.1:
+        return f"media ({rollouts} rollout{'s' if rollouts != 1 else ''}, {delta:+.3f})"
+    return f"baja ({rollouts} rollout{'s' if rollouts != 1 else ''}, {delta:+.3f})"
+
+
+def extraer_leccion(
+    propuestas: List[Propuesta],
+    probes: List[ResultadoProbe],
+    *,
+    eval_suite: Optional[str] = None,
+    rollouts: int = 1,
+) -> Optional[Dict[str, str]]:
+    """La lección de una vuelta, de la propuesta que más mejoró la medida, o None (NO_ENTRY) si ninguna la mejoró."""
+    prop_map = {p.id: p for p in propuestas}
+    mejores = [pr for pr in probes if pr.veredicto == MEJORA and pr.delta is not None and pr.propuesta_id in prop_map]
+    if not mejores:
+        return None
+    pr = max(mejores, key=lambda x: x.delta or 0.0)
+    p = prop_map[pr.propuesta_id]
+    senal = f"«{p.codigo}» ({p.fuente})" if p.codigo else f"lo que motivó «{p.titulo}»"
+    suite = os.path.basename(eval_suite) if eval_suite else "la suite"
+    return {
+        "cue": f"vuelve a aparecer la señal {senal}",
+        "lesson": f"{p.razon}: lo recoge `{p.ruta_rel}`",
+        "evidence": (f"{suite}: {pr.score_antes:.3f} → {pr.score_despues:.3f} ({pr.delta:+.3f}) con "
+                     f"{rollouts} rollout{'s' if rollouts != 1 else ''}"),
+        "confidence": _confianza(rollouts, pr.delta or 0.0),
+        "ruta": p.ruta_rel,
+    }
+
+
 def render_experience_entry(
     harness_fp: str,
     modo: str,
     senales: List[Senal],
     propuestas: List[Propuesta],
     probes: List[ResultadoProbe],
+    *,
+    eval_suite: Optional[str] = None,
+    rollouts: int = 1,
 ) -> str:
-    """Render a structured Markdown entry for `EXPERIENCE.md`."""
+    """Una vuelta de `agentes reflexionar` en Markdown: lo que se probó, lo que se midió y su lección (o NO_ENTRY)."""
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     probe_map = {pr.propuesta_id: pr for pr in probes}
-    prop_map = {p.id: p for p in propuestas}
-    promovidas = [pr for pr in probes if pr.promovible]
-    descartadas = [pr for pr in probes if not pr.promovible]
-
+    adoptadas = sum(1 for pr in probes if pr.promovible)
     lines = [
-        f"## Reflexión {ts} (harness_fp={harness_fp} · modo={modo})",
-        f"- **Señales recogidas:** {len(senales)}",
-        f"- **Propuestas generadas:** {len(propuestas)} · **Promovidas:** {len(promovidas)} · **Descartadas:** {len(descartadas)}",
+        f"## {ts} · huella {harness_fp} · modo {MODOS.get(modo, modo)}",
+        "",
+        f"- Señales: {len(senales)} · propuestas: {len(propuestas)} · adoptadas: {adoptadas}",
     ]
-    for pr in promovidas:
-        p = prop_map.get(pr.propuesta_id)
-        titulo = p.titulo if p else pr.propuesta_id
-        delta_txt = f"delta={pr.delta:+.3f}" if pr.delta is not None else "sin eval"
-        lines.append(f"- ✓ **{titulo}** (`{p.ruta_rel if p else ''}`) — {pr.razon} ({delta_txt})")
-    for pr in descartadas:
-        p = prop_map.get(pr.propuesta_id)
-        titulo = p.titulo if p else pr.propuesta_id
-        lines.append(f"- ✗ **{titulo}** — descartada: {pr.razon}")
+    for p in propuestas:
+        pr = probe_map.get(p.id)
+        lines.append(f"- `{p.ruta_rel}`: {pr.razon if pr else 'sin probar'}")
+    leccion = extraer_leccion(propuestas, probes, eval_suite=eval_suite, rollouts=rollouts)
+    lines.append("")
+    if leccion:
+        lines += ["**Lección**", ""] + [f"- {k}: {leccion[k]}" for k in ("cue", "lesson", "evidence", "confidence")]
+    elif not propuestas:
+        lines.append(f"**Lección:** {NO_ENTRY}: no hubo nada que probar.")
+    elif not eval_suite:
+        lines.append(f"**Lección:** {NO_ENTRY}: sin suite de eval no se midió nada, así que no se adopta nada.")
+    else:
+        lines.append(f"**Lección:** {NO_ENTRY}: ninguna propuesta mejoró la medida de la suite.")
     return "\n".join(lines) + "\n"
 
 
-def _escribir_experience(ruta: str, entry: str) -> str:
+EXPERIENCE_TITULO = "# Experiencia de este proyecto"
+EXPERIENCE_NOTA = (
+    "> Lo que `agentes reflexionar` probó aquí y lo que midió. Una propuesta solo se adopta si la suite de eval mide una\n"
+    "> mejora; si no, queda como «sin efecto observado», «empeora», «sin medir» o «descartada», y la lección de esa\n"
+    "> vuelta es NO_ENTRY. Cada lección lleva cue (cuándo vale), lesson (qué hacer), evidence (la medida) y confidence.\n"
+)
+INDICE_INICIO = "<!-- agentes:lecciones -->"
+INDICE_FIN = "<!-- /agentes:lecciones -->"
+INDICE_VACIO = "- (ninguna todavía)"
+_CABECERA_ANTIGUA = re.compile(r"(?m)^# Experience Library\n+(?:> [^\n]*\n)?\n*")
+
+
+def _linea_indice(leccion: Dict[str, str]) -> str:
+    fecha = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    return f"- {fecha} · cue: {leccion['cue']} → lesson: {leccion['lesson']} ({leccion['confidence']})"
+
+
+def _escribir_experience(ruta: str, entry: str, leccion: Optional[Dict[str, str]] = None) -> str:
+    """Añade una vuelta al EXPERIENCE.md del proyecto y, si dejó una lección, su línea al índice de arriba. Un
+    EXPERIENCE.md del formato anterior se pone al día sin perder sus entradas."""
     entry = secretos.tachar(entry)
     destino = os.path.abspath(os.path.expanduser(ruta))
     previo = leer_texto(destino) or ""
-    if not previo:
-        contenido = "# Experience Library\n\n> Lecciones contrastadas por `agentes reflexionar` (Propose -> Probe -> Compose).\n\n" + entry
-    else:
-        sep = "" if previo.endswith("\n\n") else ("\n" if previo.endswith("\n") else "\n\n")
-        contenido = previo + sep + entry
-    runmark.atomic_write_text(destino, contenido)
+    if INDICE_INICIO not in previo or INDICE_FIN not in previo:
+        cuerpo = _CABECERA_ANTIGUA.sub("", previo, count=1).strip("\n")
+        previo = (f"{EXPERIENCE_TITULO}\n\n{EXPERIENCE_NOTA}\n## Índice de lecciones\n\n{INDICE_INICIO}\n"
+                  f"{INDICE_VACIO}\n{INDICE_FIN}\n" + (f"\n{cuerpo}\n" if cuerpo else ""))
+    if leccion:
+        antes, resto = previo.split(INDICE_INICIO, 1)
+        dentro, despues = resto.split(INDICE_FIN, 1)
+        lineas = [ln for ln in dentro.strip("\n").splitlines() if ln.strip() and ln.strip() != INDICE_VACIO]
+        lineas.insert(0, secretos.tachar(_linea_indice(leccion)))
+        previo = antes + INDICE_INICIO + "\n" + "\n".join(lineas) + "\n" + INDICE_FIN + despues
+    sep = "" if previo.endswith("\n\n") else ("\n" if previo.endswith("\n") else "\n\n")
+    runmark.atomic_write_text(destino, previo + sep + entry)
     return destino
 
 
@@ -592,13 +650,16 @@ def reflexionar(
     eval_report: Optional[Union[str, Dict[str, Any]]] = None,
     handoffs_dir: Optional[str] = None,
     eval_suite: Optional[str] = None,
-    modo: str = "parallel",
+    modo: str = "isolated",
     rollouts: int = 1,
     aplicar: bool = False,
     experience_out: Optional[str] = None,
     registrar_ledger: bool = True,
 ) -> InformeReflexion:
     """Run the full Propose -> Probe -> Compose cycle on `harness_dir`."""
+    if modo not in MODOS:
+        raise ValueError(f"modo inválido: {modo!r} (esperado 'isolated' o 'sequential')")
+    modo = MODOS[modo]
     h_dir = os.path.abspath(os.path.expanduser(harness_dir))
     h_fp = runmark.tree_fingerprint(h_dir)
     senales = recoger_senales(
@@ -611,7 +672,8 @@ def reflexionar(
     probes = probar_propuestas(h_dir, propuestas, eval_suite=eval_suite, modo=modo, rollouts=rollouts)
     promovidas_ids = [pr.propuesta_id for pr in probes if pr.promovible]
     prop_map = {p.id: p for p in propuestas}
-    entry = render_experience_entry(h_fp, modo, senales, propuestas, probes)
+    entry = render_experience_entry(h_fp, modo, senales, propuestas, probes, eval_suite=eval_suite, rollouts=rollouts)
+    leccion = extraer_leccion(propuestas, probes, eval_suite=eval_suite, rollouts=rollouts)
 
     aplicadas: List[str] = []
     exp_path = ""
@@ -628,9 +690,9 @@ def reflexionar(
                 runmark.atomic_write_text(indice, "# Memoria\n")
             memoria.arreglar(mem_abs)
         exp_target = experience_out or os.path.join(h_dir, mem_rel, "EXPERIENCE.md")
-        exp_path = _escribir_experience(exp_target, entry)
+        exp_path = _escribir_experience(exp_target, entry, leccion)
     elif experience_out:
-        exp_path = _escribir_experience(experience_out, entry)
+        exp_path = _escribir_experience(experience_out, entry, leccion)
 
     if registrar_ledger:
         ledger.registrar(
@@ -653,23 +715,29 @@ def reflexionar(
         aplicadas=aplicadas,
         experience_md=entry,
         experience_path=exp_path,
+        leccion=leccion,
     )
 
 
 def formatear_reflexion(inf: InformeReflexion) -> str:
     """Format an `InformeReflexion` cleanly for terminal output."""
     lines = [
-        f"Reflexión sobre {inf.harness_dir} (harness_fp={inf.harness_fp} · modo={inf.modo}):",
-        f"  Señales: {len(inf.senales)} · Propuestas: {len(inf.propuestas)} · Promovidas: {len(inf.promovidas)} · Aplicadas: {len(inf.aplicadas)}",
+        f"Reflexión sobre {inf.harness_dir} (huella {inf.harness_fp} · modo {inf.modo}):",
+        f"  Señales: {len(inf.senales)} · propuestas: {len(inf.propuestas)} · adoptables: {len(inf.promovidas)}"
+        f" · aplicadas: {len(inf.aplicadas)}",
     ]
     probe_map = {pr.propuesta_id: pr for pr in inf.probes}
     for p in inf.propuestas:
         pr = probe_map.get(p.id)
         marca = "✓" if (pr and pr.promovible) else "✗"
-        razon = pr.razon if pr else "sin probar"
-        lines.append(f"  {marca} {p.id} ({p.ruta_rel}) — {razon}")
+        lines.append(f"  {marca} {p.ruta_rel} — {pr.razon if pr else 'sin probar'}")
+    if inf.leccion:
+        lines.append(f"  Lección: cue: {inf.leccion['cue']} · lesson: {inf.leccion['lesson']}")
+        lines.append(f"           evidence: {inf.leccion['evidence']} · confidence: {inf.leccion['confidence']}")
+    elif inf.propuestas:
+        lines.append(f"  Lección: {NO_ENTRY} (ninguna propuesta mejoró una medida)")
     if inf.experience_path:
         lines.append(f"  EXPERIENCE.md: {inf.experience_path}")
     elif not inf.aplicadas and inf.promovidas:
-        lines.append("  (Modo lectura: pasa --aplicar para escribir las propuestas promovidas y EXPERIENCE.md.)")
+        lines.append("  (Solo lectura: pasa --aplicar para escribir lo adoptable y EXPERIENCE.md.)")
     return "\n".join(lines)

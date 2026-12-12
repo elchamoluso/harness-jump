@@ -74,7 +74,10 @@ class Escrituras(unittest.TestCase):
         with open(handoff, "w", encoding="utf-8") as fh:
             fh.write(f"# Pendiente: rotar {GITHUB}\n")
         inf = reflexionar.reflexionar(harness_dir=self.harness, ledger_path=self.ledger_path, aplicar=True)
-        self.assertTrue(inf.aplicadas)
+        self.assertTrue(inf.propuestas)
+        for p in inf.propuestas:
+            self.assertNotIn(GITHUB, p.contenido)
+        self.assertTrue(os.path.isfile(os.path.join(self.harness, "memoria", "EXPERIENCE.md")))
         for dirpath, _, filenames in os.walk(os.path.join(self.harness, "memoria")):
             for fn in filenames:
                 if fn == "HANDOFF-fuga.md":

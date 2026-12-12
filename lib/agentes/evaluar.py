@@ -547,8 +547,12 @@ def ejecutar_suite(
     rollouts: int = 1,
     tag: Optional[str] = None,
     registrar_ledger: bool = True,
+    reglas: Optional[str] = None,
 ) -> InformeEval:
-    """Run an evaluation suite against `harness_dir`, returning an `InformeEval`."""
+    """Run an evaluation suite against `harness_dir`, returning an `InformeEval`.
+
+    The firewall tasks use the harness's rules.json unless AGENTES_RULES_JSON is set; «reglas» forces a rules file
+    even then (the reflector measures its sandbox's rules, not the global ones)."""
     t_suite = time.monotonic()
     nombre, tareas_spec = cargar_suite(suite_path)
     if tag:
@@ -559,8 +563,8 @@ def ejecutar_suite(
     n_rollouts = max(1, int(rollouts))
 
     prev_rules = os.environ.get("AGENTES_RULES_JSON")
-    reglas_locales = os.path.join(h_dir, "rules.json")
-    cambio_rules = prev_rules is None and os.path.isfile(reglas_locales)
+    reglas_locales = reglas or os.path.join(h_dir, "rules.json")
+    cambio_rules = (reglas is not None or prev_rules is None) and os.path.isfile(reglas_locales)
     if cambio_rules:
         os.environ["AGENTES_RULES_JSON"] = reglas_locales
 
@@ -606,7 +610,10 @@ def ejecutar_suite(
             )
     finally:
         if cambio_rules:
-            os.environ.pop("AGENTES_RULES_JSON", None)
+            if prev_rules is None:
+                os.environ.pop("AGENTES_RULES_JSON", None)
+            else:
+                os.environ["AGENTES_RULES_JSON"] = prev_rules
 
     valid_means = [t.mean_score for t in resultados if t.mean_score is not None]
     score_medio = round(sum(valid_means) / len(valid_means), 4) if valid_means else None

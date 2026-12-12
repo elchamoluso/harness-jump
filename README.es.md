@@ -29,7 +29,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - `validar.py`: validador estático para `hooks.json` (eventos PascalCase), `SKILL.md` (autotriggers), compilación Python en memoria (sin `__pycache__`), refs locales y `sub_agents/*/AGENT.md`.
    - `ledger.py`: ledger JSONL sin colisiones (`~/.cache/agentes/ledger.jsonl`) para ejecuciones, bloqueos, sync y evals.
    - `evaluar.py`: evaluador conductual desacoplado (`agentes eval`) con `None` en fallos técnicos y multi-rollout contrastivo.
-   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox y `EXPERIENCE.md`.
+   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox; solo adopta lo que mejora una medida, y `EXPERIENCE.md` cuenta lo que se midió.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.

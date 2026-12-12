@@ -191,10 +191,21 @@ def run_demo(output_dir: Optional[str] = None, keep: bool = False) -> Tuple[int,
             eval_suite=starter_suite,
             experience_out=exp_path,
         )
-        if len(ref_inf.senales) >= 1 and len(ref_inf.promovidas) >= 1 and os.path.isfile(exp_path):
-            ok(f"10. Experience Reflector: {len(ref_inf.senales)} signal(s) -> {len(ref_inf.promovidas)} probed & promoted -> EXPERIENCE.md")
+        medidas = all(pr.veredicto for pr in ref_inf.probes)
+        honestas = all(pr.veredicto == reflexionar.MEJORA and (pr.delta or 0) > 0 for pr in ref_inf.probes
+                       if pr.promovible)
+        exp_txt = ""
+        if os.path.isfile(exp_path):
+            with open(exp_path, encoding="utf-8") as fh:
+                exp_txt = fh.read()
+        if (len(ref_inf.senales) >= 1 and ref_inf.probes and medidas and honestas
+                and ("cue:" in exp_txt or reflexionar.NO_ENTRY in exp_txt)):
+            leccion = "a lesson" if ref_inf.leccion else reflexionar.NO_ENTRY
+            ok(f"10. Experience Reflector: {len(ref_inf.senales)} signal(s) -> {len(ref_inf.probes)} probed, "
+               f"{len(ref_inf.promovidas)} adopted (only measured improvements) -> EXPERIENCE.md with {leccion}")
         else:
-            fail(f"10. Experience Reflector failed: signals={len(ref_inf.senales)}, promoted={len(ref_inf.promovidas)}")
+            fail(f"10. Experience Reflector failed: signals={len(ref_inf.senales)}, probes={len(ref_inf.probes)}, "
+                 f"adopted={len(ref_inf.promovidas)}")
 
         header = [
             f"harness-jump offline demo (sandbox: {root})",

@@ -29,7 +29,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - `validar.py`: static validator for `hooks.json` schemas/PascalCase events, `SKILL.md` autotriggers, in-memory Python syntax checks (without `__pycache__`), script refs, and `sub_agents/*/AGENT.md`.
    - `ledger.py`: collision-free JSONL execution, firewall, sync, and eval traceability (`~/.cache/agentes/ledger.jsonl`).
    - `evaluar.py`: decoupled behavioral evaluator (`agentes eval`) with strict `None` on technical errors and multi-rollout discrepancy detection.
-   - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification and `EXPERIENCE.md`.
+   - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification; only measured improvements are adopted, and `EXPERIENCE.md` says what was measured.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Deterministic Shields & Shims (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks. `largas.py` (written by `scripts/largas.py` from each tool's `--help`) lists every long option, so an abbreviation such as `cp --target-dir` reads as the tool reads it.
@@ -99,7 +99,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes validar [path] [--surface S] [--strict] [--arreglar]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`; checks that no CLI silently truncates the `AGENTS.md` it always loads (agy per file at 24,000 bytes, Codex on the whole cascade) and that none is empty; warns about anything shaped like a secret in the files the harness loads or keeps as memory. `--arreglar` adds a line to the root `AGENTS.md` for each skill with no clear trigger, showing the diff |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |
 | `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
-| `agentes reflexionar [--harness DIR] [--eval-suite S] [--aplicar]` | Runs *Propose → Probe → Compose* and updates `EXPERIENCE.md` |
+| `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`) |
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
 | `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
