@@ -1696,12 +1696,24 @@ ZIP_LARGAS_VALOR = ("--temp-path", "--output-file", "--suffixes", "--exclude", "
 def _zip_cortas(t: List[str]) -> List[str]:
     """La orden de zip con sus opciones cortas de dos letras pasadas a su --larga, y las demás, una a una. Un «-»
     dentro de un grupo niega la opción de delante (-db-): no es el «--» que acaba las opciones. Un valor pegado puede
-    llevar un «=» delante (-lf=ruta): se quita, por si zip lo quita."""
+    llevar un «=» delante (-lf=ruta): se quita, por si zip lo quita. Una opción que espera su valor en la palabra
+    siguiente (-P, -lf, --password…) se la lleva entera, aunque empiece por «-» (C27)."""
+    datos = LARGAS_DE.get("zip")
+    con_valor = set(ZIP_LARGAS_VALOR) | (datos[1] if datos else set())
     salida = t[:1]
+    espera = False
     for i, a in enumerate(t[1:], 1):
+        if espera:                           # el valor de la opción de delante, tal cual
+            salida.append(a)
+            espera = False
+            continue
         if a == "--":
             return salida + t[i:]
-        if len(a) < 2 or a[0] != "-" or a[1] == "-":
+        if a.startswith("--"):
+            salida.append(a)
+            espera = "=" not in a and entera(a, "zip") in con_valor
+            continue
+        if len(a) < 2 or a[0] != "-":
             salida.append(a)
             continue
         j = 1
@@ -1709,12 +1721,14 @@ def _zip_cortas(t: List[str]) -> List[str]:
             larga = ZIP_DOS_LETRAS.get("-" + a[j:j + 2]) if j + 2 <= len(a) else None
             if larga in ZIP_LARGAS_VALOR:                   # -lf ruta, -lfruta, -tt fecha…: lo de detrás es su valor
                 salida.append(larga + ("=" + _sin_igual(a[j + 2:]) if a[j + 2:] else ""))
+                espera = not a[j + 2:]
                 break
             if larga:
                 salida.append(larga)
                 j += 2
             elif a[j] in ZIP_VALOR:                         # -b ruta, -bruta: lo de detrás es su valor
                 salida.append("-" + a[j] + _sin_igual(a[j + 1:]))
+                espera = not a[j + 1:]
                 break
             elif a[j] == "-":                               # -db-: la negación de -db
                 j += 1
@@ -1751,11 +1765,10 @@ def _zip_listas(t: List[str]) -> List[str]:
 
 def _zip(t: List[str]) -> List[Optional[str]]:
     t = _zip_cortas(t)
-    antes = t[1:t.index("--")] if "--" in t else t[1:]
-    if any(a.startswith("-TT") or (a.startswith("--") and entera(a.partition("=")[0], "zip") == "--unzip-command")
-           for a in antes):
-        return [None]
     listas = _zip_listas(t)
+    for lectura in (t, listas):              # -TT, en lo que zip lee como opción: un «--» puede ser una contraseña
+        if any(n == "--unzip-command" for n, _ in opciones(lectura, ZIP_VALOR, ZIP_LARGAS_VALOR)[0]):
+            return [None]
     salida = _zip_escribe(t)
     if listas != t:                          # las dos lecturas: lo que escriba cualquiera de ellas
         salida += [s for s in _zip_escribe(listas) if s not in salida]

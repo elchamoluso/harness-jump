@@ -972,6 +972,17 @@ class Encargos(Entorno):
         self.si("git clone --dep 1 https://example.org/r.git copia", "git diff --outp=salida", "git log --oneline -3",
                 "git grep -e x", "git fetch origin")
 
+    def test_c27_zip_deja_entero_el_valor_de_una_opcion(self):
+        """C27 (pasada 5 del 12-dic): _zip_cortas partía también la palabra que es el valor de una opción. En
+        «zip -P -qt <fuera>/a.zip src», la contraseña «-qt» salía como -q -t, -t se llevaba el archivo como fecha y
+        solo se veía src.zip. Una opción que espera su valor en la palabra siguiente se la lleva entera, sea corta o
+        larga. Y -TT se busca en lo que zip lee como opción, no hasta el primer «--», que puede ser una contraseña."""
+        f = self.fuera
+        self.no(f"zip -P -qt {f}/a.zip src", f"zip -qP -qt {f}/a.zip src", f"zip --password -qt {f}/a.zip src",
+                f"zip --passw -qt {f}/a.zip src", f"zip -lf -qt {f}/a.zip src", "zip -T -P -- -TT cat out.zip a")
+        self.si("zip -P secreto out.zip a", "zip -P -qt out.zip a", "zip --password -qt out.zip a", "zip -e out.zip a",
+                "zip -- out.zip -TT")
+
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
         """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una
