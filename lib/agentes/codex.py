@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -557,10 +558,20 @@ def planear(maquina: Maquina) -> List[Cambio]:
                         planear_reglas(cerebro=maquina.cerebro, maquina=maquina), planear_skills()) if c]
 
 
-def estado(maquina: Maquina) -> Dict[str, bool]:
+def sin_tomllib() -> Optional[str]:
+    """El aviso de que el kit no gestiona config.toml en este Python (sin tomllib, antes de 3.11), o None."""
+    if toml_simple.disponible():
+        return None
+    return (f"Python {sys.version.split()[0]} no trae tomllib: el kit no gestiona ~/.codex/config.toml "
+            "(sandbox_codex, project_doc_max_bytes ni los MCP de Codex); usa Python 3.11 o más")
+
+
+def estado(maquina: Maquina) -> Dict[str, Optional[bool]]:
+    """¿Está al día cada parte? None en «config» si este Python no puede leer el config.toml (no se sabe)."""
     from .proyectos import Mapa
     mapa = Mapa(maquina)
-    return {"shim": planear_shim() is None, "config": planear_config(maquina, mapa) is None,
+    config = (planear_config(maquina, mapa) is None) if toml_simple.disponible() else None
+    return {"shim": planear_shim() is None, "config": config,
             "mcp": planear_tsv(maquina) is None, "hook": planear_hooks() is None,
             "reglas": planear_reglas(validar=False, cerebro=maquina.cerebro, maquina=maquina) is None,
             "skills": planear_skills() is None}

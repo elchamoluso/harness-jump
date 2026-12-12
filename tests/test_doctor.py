@@ -1,5 +1,7 @@
 """«agentes doctor»: cada fallo dice cómo se arregla, avisa de versiones no probadas, y Codex sale también del PATH."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -8,7 +10,7 @@ import unittest
 from unittest import mock
 
 from apoyo import KIT, Entorno, escribir
-from agentes import codex, doctor, toml_simple, versiones
+from agentes import cli, codex, doctor, toml_simple, versiones
 from agentes.maquina import cargar
 from agentes.util import bonita
 
@@ -206,6 +208,28 @@ class CodexEnElPath(Entorno):
             seccion = dict(doctor.comprobar(cargar()))["Codex"]
         self.assertTrue(any(x.simbolo == "⚠" and "tomllib" in x.texto for x in seccion))
         self.assertFalse([x for x in seccion if "config.toml con las claves" in x.texto])
+
+    def test_sin_tomllib_el_config_no_esta_al_dia_sino_sin_saber(self):
+        # P2-13 (revisión 4): sin tomllib, planear_config() no planea nada y estado() lo daba por bueno (True).
+        with mock.patch.object(toml_simple, "disponible", return_value=False):
+            self.assertIsNone(codex.estado(cargar())["config"])
+        self.assertIn(codex.estado(cargar())["config"], (True, False))
+
+    def test_sin_tomllib_sincronizar_avisa_de_que_no_toca_el_config(self):
+        for ensayo in (True, False):
+            with self.subTest(ensayo=ensayo):
+                salida = io.StringIO()
+                with mock.patch.object(toml_simple, "disponible", return_value=False), \
+                        contextlib.redirect_stdout(salida):
+                    cli._sincronizar(cargar(), ensayo)
+                [aviso] = [ln for ln in salida.getvalue().splitlines() if "tomllib" in ln]
+                self.assertTrue(aviso.startswith("⚠ Codex:"), aviso)
+                self.assertIn("config.toml", aviso)
+                self.assertIn("3.11", aviso)
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            cli._sincronizar(cargar(), True)
+        self.assertNotIn("tomllib", salida.getvalue())
 
 
 if __name__ == "__main__":

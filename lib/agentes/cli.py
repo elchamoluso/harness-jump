@@ -418,6 +418,9 @@ def _sincronizar(maquina, ensayo: bool) -> int:
             fallos += 1
             continue
         print(f"✓ {que} ({bonita(ruta)})")
+    from . import codex
+    if maquina.permite("codex") and codex.real() and codex.sin_tomllib():
+        print(f"⚠ Codex: {codex.sin_tomllib()}")       # sin esto saldría 0 sin decir que no lo ha tocado
     for c in generar.planear(maquina):
         bytes_ = len(c.despues.encode("utf-8"))
         if c.error:

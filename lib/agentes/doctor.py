@@ -11,7 +11,7 @@ import shutil
 import sys
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from . import KIT, claude, codex, generar, instalar, mcp, surface, toml_simple, validar, version, versiones
+from . import KIT, claude, codex, generar, instalar, mcp, surface, validar, version, versiones
 from .ficha import ruta_ficha
 from .maquina import Maquina, ruta_conf
 from .util import bonita
@@ -246,7 +246,7 @@ def _codex(maquina: Maquina) -> List[Linea]:
                      "si lo quieres: npm i -g @openai/codex --prefix ~/.local/opt/codex, y «agentes sincronizar»")]
     v = codex.version()
     s: List[Linea] = [_version_probada("codex", v, f"Codex {v or '?'} ({bonita(b)})")]
-    if not toml_simple.disponible():
+    if codex.sin_tomllib():
         s.append(aviso(f"Python {sys.version.split()[0]} no trae tomllib: el kit no gestiona el config.toml de Codex",
                        "usa Python 3.11 o más para «agentes sincronizar»"))
     e = codex.estado(maquina)
@@ -260,8 +260,8 @@ def _codex(maquina: Maquina) -> List[Linea]:
         ("reglas", "reglas en ~/.codex/rules/agentes.rules", "reglas desfasadas"),
         ("skills", "skills globales en ~/.codex/skills", "skills desfasadas"),
     ):
-        if clave == "config" and not toml_simple.disponible():
-            continue                       # ya lo dice el aviso de tomllib: no se puede saber
+        if e[clave] is None:
+            continue                       # no se puede saber (config.toml sin tomllib): ya lo dice su aviso
         s.append(bien(texto_bien) if e[clave] else fallo(texto_mal, SINCRONIZAR))
     ruta_hk_codex = os.path.join(codex.home_codex(), "hooks.json")
     if os.path.isfile(ruta_hk_codex):

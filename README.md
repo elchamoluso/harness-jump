@@ -72,6 +72,8 @@ agentes init --brain-template
 ```
 
 The package has no dependencies (standard library only, Python 3.9+) and carries its templates and shims inside.
+Managing Codex's `~/.codex/config.toml` needs Python 3.11+ (`tomllib`); on 3.9 and 3.10 the rest works, and
+`agentes sincronizar` and `agentes doctor` say that file was left alone.
 Like `python3 -I bin/agentes`, the `agentes` command pipx makes never imports anything from the folder you run it
 in, which is often a Drive folder; if you call the module directly, keep the `-I`: `python3 -I -m agentes`. The
 optional modules (`modules/`) install from a clone, with their own `install.sh`.
@@ -115,6 +117,10 @@ everything else alone. **By default it does not touch Codex's sandbox.** Where C
 Google Drive FUSE mount it may not even start), you can turn it off for that machine with `sandbox_codex|apagar` in
 `~/.config/agentes/maquina.conf`: `sincronizar` then sets `sandbox_mode = "danger-full-access"`, and Codex runs
 commands with no sandbox, guarded only by the kit's `execpolicy` rules and its hook.
+
+All of this needs Python 3.11 or later, which brings `tomllib`. On Python 3.9 and 3.10 `sincronizar` leaves
+`config.toml` untouched (so neither `sandbox_codex|apagar` nor the MCP servers reach Codex) and prints a `⚠ Codex:` line
+saying so; `doctor` warns too.
 
 ---
 

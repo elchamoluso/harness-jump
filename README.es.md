@@ -72,9 +72,11 @@ agentes init --brain-template
 ```
 
 El paquete no tiene dependencias (solo la biblioteca estándar, Python 3.9 o más) y lleva dentro sus plantillas y sus
-shims. Como `python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo
-lanzas, que a menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los
-módulos opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
+shims. Gestionar el `~/.codex/config.toml` de Codex necesita Python 3.11 o más (`tomllib`); con 3.9 y 3.10 funciona todo
+lo demás, y `agentes sincronizar` y `agentes doctor` dicen que ese archivo se queda sin tocar. Como
+`python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo lanzas, que a
+menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los módulos
+opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
 
 ### Sin Google Drive
 
@@ -98,6 +100,10 @@ funcionar (en un montaje FUSE de Google Drive puede que ni arranque), puedes apa
 `sandbox_codex|apagar` en `~/.config/agentes/maquina.conf`: entonces `sincronizar` pone `sandbox_mode =
 "danger-full-access"`, y Codex ejecuta las órdenes sin sandbox, con solo las reglas `execpolicy` del kit y su hook de
 por medio.
+
+Todo esto necesita Python 3.11 o más, que trae `tomllib`. Con Python 3.9 y 3.10, `sincronizar` deja el `config.toml` sin
+tocar (así que ni `sandbox_codex|apagar` ni los MCP llegan a Codex) y lo dice en una línea `⚠ Codex:`; `doctor` también
+lo avisa.
 
 ---
 
