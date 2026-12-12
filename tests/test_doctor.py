@@ -213,7 +213,8 @@ class CodexEnElPath(Entorno):
         # P2-13 (revisión 4): sin tomllib, planear_config() no planea nada y estado() lo daba por bueno (True).
         with mock.patch.object(toml_simple, "disponible", return_value=False):
             self.assertIsNone(codex.estado(cargar())["config"])
-        self.assertIn(codex.estado(cargar())["config"], (True, False))
+        if toml_simple.disponible():                   # con tomllib (3.11 o más), sí se sabe
+            self.assertIn(codex.estado(cargar())["config"], (True, False))
 
     def test_sin_tomllib_sincronizar_avisa_de_que_no_toca_el_config(self):
         for ensayo in (True, False):
@@ -226,10 +227,11 @@ class CodexEnElPath(Entorno):
                 self.assertTrue(aviso.startswith("⚠ Codex:"), aviso)
                 self.assertIn("config.toml", aviso)
                 self.assertIn("3.11", aviso)
-        salida = io.StringIO()
-        with contextlib.redirect_stdout(salida):
-            cli._sincronizar(cargar(), True)
-        self.assertNotIn("tomllib", salida.getvalue())
+        if toml_simple.disponible():                   # con tomllib (3.11 o más), ni una palabra
+            salida = io.StringIO()
+            with contextlib.redirect_stdout(salida):
+                cli._sincronizar(cargar(), True)
+            self.assertNotIn("tomllib", salida.getvalue())
 
 
 if __name__ == "__main__":
