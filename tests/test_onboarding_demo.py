@@ -56,6 +56,24 @@ class OnboardingAndDemo(unittest.TestCase):
         with open(os.path.join(cerebro, "rules.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["version"], 1)
 
+    def test_init_sin_maquina_toma_el_id_de_gws_cuentas_como_install_sh(self):
+        # bootstrap.sh crea maquina.conf con init: sin --maquina, init tiene que llamar a la máquina como install.sh,
+        # por el id de gws-cuentas, y no por el hostname, que en una Chromebook es «penguin».
+        home = os.path.join(self.tmp, "home")
+        os.environ["HOME"] = home
+        os.environ["AGENTES_MAQUINA_CONF"] = os.path.join(home, ".config", "agentes", "maquina.conf")
+        os.environ["GCUENTAS_CONF"] = os.path.join(home, ".config", "gws-cuentas", "cuentas.conf")
+        with mock.patch("socket.gethostname", return_value="penguin"):
+            res = onboarding.init_maquina(drive=os.path.join(self.tmp, "trabajo"))
+            self.assertEqual(res["maquina"], "penguin")                    # sin gws-cuentas, el hostname
+            os.makedirs(os.path.dirname(os.environ["GCUENTAS_CONF"]))
+            with open(os.environ["GCUENTAS_CONF"], "w", encoding="utf-8") as fh:
+                fh.write("# cuentas\nmaquina|chromebook-negocio\n")
+            res = onboarding.init_maquina(drive=os.path.join(self.tmp, "trabajo"), force=True)
+        self.assertEqual(res["maquina"], "chromebook-negocio")
+        with open(res["conf_path"], encoding="utf-8") as fh:
+            self.assertIn("maquina|chromebook-negocio\n", fh.read())
+
     def test_init_guarda_rutas_absolutas_aunque_le_den_una_relativa(self):
         # P3-15 (revisión 4): «agentes init --drive ./trabajo» guardaba la ruta relativa en maquina.conf, y luego se
         # leía desde cualquier otra carpeta.
