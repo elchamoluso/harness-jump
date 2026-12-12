@@ -199,11 +199,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             if nuevo is None and diff:
                 print(f"agentes validar --arreglar: {diff}", file=sys.stderr)
                 return 1
+            # Con --json, stdout es solo el JSON: el diff y lo que se escribió van a stderr.
+            aviso = sys.stderr if a.json else sys.stdout
             if nuevo is not None:
-                print(diff, end="" if diff.endswith("\n") else "\n")
-                print(f"→ escrito {bonita(validar.escribir_triggers(os.path.expanduser(objetivo), nuevo))}\n")
+                print(diff, end="" if diff.endswith("\n") else "\n", file=aviso)
+                print(f"→ escrito {bonita(validar.escribir_triggers(os.path.expanduser(objetivo), nuevo))}\n",
+                      file=aviso)
             else:
-                print("agentes validar --arreglar: no hay skills sin disparador; nada que cambiar\n")
+                print("agentes validar --arreglar: no hay skills sin disparador; nada que cambiar\n", file=aviso)
         try:
             res = validar.validar_arbol(objetivo, surfaces=supr)
         except KeyError as err:

@@ -788,8 +788,13 @@ def _escribir_experience(ruta: str, entry: str, leccion: Optional[Dict[str, str]
     entry = secretos.tachar(entry)
     destino = os.path.abspath(os.path.expanduser(ruta))
     previo = leer_texto(destino) or ""
-    if INDICE_INICIO not in previo or INDICE_FIN not in previo:
-        cuerpo = _CABECERA_ANTIGUA.sub("", previo, count=1).strip("\n")
+    en_orden = (previo.count(INDICE_INICIO) == 1 and previo.count(INDICE_FIN) == 1
+                and previo.index(INDICE_INICIO) < previo.index(INDICE_FIN))
+    if not en_orden:
+        # Sin índice (formato anterior) o con los marcadores descolocados a mano: cabecera nueva, y lo de antes, sin
+        # marcadores sueltos, debajo.
+        cuerpo = previo.replace(INDICE_INICIO, "").replace(INDICE_FIN, "")
+        cuerpo = _CABECERA_ANTIGUA.sub("", cuerpo, count=1).strip("\n")
         previo = (f"{EXPERIENCE_TITULO}\n\n{EXPERIENCE_NOTA}\n## Índice de lecciones\n\n{INDICE_INICIO}\n"
                   f"{INDICE_VACIO}\n{INDICE_FIN}\n" + (f"\n{cuerpo}\n" if cuerpo else ""))
     if leccion:

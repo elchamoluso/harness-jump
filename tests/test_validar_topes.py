@@ -1,5 +1,6 @@
 """«agentes validar»: el tope de lo que carga siempre cada CLI, el AGENTS.md vacío y --arreglar para las skills."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 import unittest
 
 import apoyo  # noqa: F401
-from agentes import validar
+from agentes import reflexionar, validar
 
 
 class Base(unittest.TestCase):
@@ -53,6 +54,19 @@ class Topes(Base):
         self.w("sub/AGENTS.md", "")
         self.assertEqual(self.codigos(codigo="agents_vacio"), [("agents_vacio", "aviso", "sub/AGENTS.md", "")])
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root lee cualquier archivo")
+    def test_un_agents_md_que_no_se_puede_leer_no_esta_vacio(self):
+        """P2-11 (revisión 4): sin permiso de lectura, leer_texto() da None y se decía «vacío». (Un AGENTS.md que no es
+        UTF-8 sí se lee, con caracteres de sustitución: no es este caso.)"""
+        self.w("AGENTS.md", "# Reglas\n")
+        sub = self.w("sub/AGENTS.md", "# Reglas de sub\n")
+        os.chmod(sub, 0)
+        try:
+            self.assertEqual(self.codigos(codigo="agents_vacio"), [])
+            self.assertEqual(self.codigos(codigo="agents_ilegible"), [("agents_ilegible", "aviso", "sub/AGENTS.md", "")])
+        finally:
+            os.chmod(sub, 0o644)
+
 
 SKILL_CORTA = "---\nname: corta\ndescription: x\n---\nCuerpo.\n"
 
@@ -91,6 +105,71 @@ class Arreglar(Base):
         self.assertIn("→ escrito", r.stdout)
         with open(agents, encoding="utf-8") as fh:
             self.assertIn(validar.FIN_SKILLS, fh.read())
+
+    def test_respeta_la_cascada_de_codex(self):
+        """P2-11 (revisión 4): el tope de Codex es la suma de los AGENTS.md hasta cada carpeta, y --arreglar no lo
+        miraba: con 'codex' no había ningún tope, y con las superficies por defecto, solo el de agy."""
+        agents = self.w("AGENTS.md", "# Reglas\n")
+        self.w("sub/AGENTS.md", "# Sub\n" + "y" * (256 * 1024 - 100))       # cabe, pero por poco
+        self.w(".claude/skills/corta/SKILL.md", SKILL_CORTA)
+        self.w(".codex/skills/corta/SKILL.md", SKILL_CORTA)                    # la que ve Codex
+        for surfaces in (["codex"], None, ["all"]):
+            with self.subTest(surfaces=surfaces):
+                nuevo, motivo = validar.arreglar_triggers(self.tmp, surfaces=surfaces)
+                self.assertIsNone(nuevo)
+                self.assertIn("no cabe", motivo)
+                self.assertIn("codex", motivo)
+        with open(agents, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "# Reglas\n")
+        nuevo, _ = validar.arreglar_triggers(self.tmp, surfaces=["claude", "agy"])      # sin Codex, cabe
+        self.assertIsNotNone(nuevo)
+
+    def test_con_json_la_salida_sigue_siendo_json(self):
+        self.w("AGENTS.md", "# Reglas\n")
+        self.w(".claude/skills/corta/SKILL.md", SKILL_CORTA)
+        agentes = [sys.executable, "-I", os.path.join(apoyo.KIT, "bin", "agentes"), "validar", self.tmp, "--json"]
+        r = subprocess.run(agentes + ["--arreglar"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ok", json.loads(r.stdout))
+        self.assertIn("+- `corta`", r.stderr)
+        self.assertIn("→ escrito", r.stderr)
+        r = subprocess.run(agentes + ["--arreglar"], capture_output=True, text=True, timeout=60)   # ya no queda nada
+        self.assertIn("ok", json.loads(r.stdout))
+        self.assertIn("nada que cambiar", r.stderr)
+
+    def test_marcadores_descolocados_no_revientan(self):
+        """Un AGENTS.md editado a mano con el cierre antes que la apertura (o un marcador suelto): no se toca."""
+        self.w(".claude/skills/corta/SKILL.md", SKILL_CORTA)
+        for texto in (f"# Reglas\n{validar.FIN_SKILLS}\n- x\n{validar.INICIO_SKILLS}\n",
+                      f"# Reglas\n{validar.INICIO_SKILLS}\n- x\n",
+                      f"# Reglas\n{validar.INICIO_SKILLS}\n{validar.FIN_SKILLS}\n{validar.INICIO_SKILLS}\n"):
+            with self.subTest(texto=texto):
+                agents = self.w("AGENTS.md", texto)
+                nuevo, motivo = validar.arreglar_triggers(self.tmp)
+                self.assertIsNone(nuevo)
+                self.assertIn("marcadores", motivo)
+                r = subprocess.run([sys.executable, "-I", os.path.join(apoyo.KIT, "bin", "agentes"), "validar",
+                                    self.tmp, "--arreglar"], capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("marcadores", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                with open(agents, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), texto)
+
+    def test_experience_md_con_el_indice_descolocado(self):
+        """Lo mismo en EXPERIENCE.md, que sí es nuestro: se rehace la cabecera y no se pierde lo que había."""
+        exp = self.w("EXPERIENCE.md", f"# Experiencia de este proyecto\n\n{reflexionar.INDICE_FIN}\n- vieja\n"
+                                      f"{reflexionar.INDICE_INICIO}\n\n## 2026-12-01 · vuelta anterior\n")
+        leccion = {"cue": "c", "lesson": "l", "evidence": "e", "confidence": "baja", "ruta": "r"}
+        reflexionar._escribir_experience(exp, "## nueva\n", leccion)
+        with open(exp, encoding="utf-8") as fh:
+            txt = fh.read()
+        self.assertEqual((txt.count(reflexionar.INDICE_INICIO), txt.count(reflexionar.INDICE_FIN)), (1, 1))
+        indice = txt.split(reflexionar.INDICE_INICIO, 1)[1].split(reflexionar.INDICE_FIN, 1)[0]
+        self.assertIn("cue: c → lesson: l (baja)", indice)
+        self.assertIn("## 2026-12-01 · vuelta anterior", txt)
+        self.assertIn("- vieja", txt)
+        self.assertTrue(txt.rstrip().endswith("## nueva"))
 
 
 if __name__ == "__main__":
