@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # codex-shim — ~/.local/bin/codex apunta aquí (harness-jump). Lanza el Codex de verdad: el de
 # AGENTES_CODEX_PREFIJO si se da; si no, el de ~/.local/opt/codex (npm i -g @openai/codex@<versión> --prefix
-# ~/.local/opt/codex) y, si no está, el primero del PATH que no sea un shim (npm -g, Homebrew…). Es el mismo
-# orden que codex.real() en lib/agentes/codex.py.
+# ~/.local/opt/codex), luego el que deja npm con el prefijo ~/.local (cuyo enlace ~/.local/bin/codex es ahora este
+# shim) y, si no está, el primero del PATH que no sea un shim (npm -g, Homebrew…). Es el mismo orden que
+# codex.real() en lib/agentes/codex.py.
 #
 # Enciende los MCP de la carpeta: en config.toml están todos apagados, y aquí se añade
 # «-c mcp_servers.<nombre>.enabled=true» por cada uno que valga en la carpeta de la sesión (la actual, o la de
 # -C/--cd), según ~/.config/agentes/mcp-codex.tsv, que escribe «agentes sincronizar».
 es_codex() { [ -f "$1" ] && [ -x "$1" ]; } # un archivo ejecutable: una carpeta también tiene -x
 real=${AGENTES_CODEX_PREFIJO:-$HOME/.local/opt/codex}/bin/codex
+if ! es_codex "$real" && [ -z "${AGENTES_CODEX_PREFIJO:-}" ]; then
+    real=$HOME/.local/lib/node_modules/@openai/codex/bin/codex.js
+fi
 if ! es_codex "$real" && [ -z "${AGENTES_CODEX_PREFIJO:-}" ]; then
     IFS=: read -r -a _dirs <<<"$PATH"
     for _d in "${_dirs[@]}"; do
@@ -25,8 +29,12 @@ if ! es_codex "$real" && [ -z "${AGENTES_CODEX_PREFIJO:-}" ]; then
     done
 fi
 if ! es_codex "$real"; then
-    printf 'codex: no encuentro el Codex de verdad (ni en %s ni en el PATH) (harness-jump)\n' \
-        "${AGENTES_CODEX_PREFIJO:-$HOME/.local/opt/codex}" >&2
+    if [ -n "${AGENTES_CODEX_PREFIJO:-}" ]; then
+        printf 'codex: no encuentro el Codex de verdad en %s (harness-jump)\n' "$AGENTES_CODEX_PREFIJO" >&2
+    else
+        printf 'codex: no encuentro el Codex de verdad (ni en %s, ni en %s, ni en el PATH) (harness-jump)\n' \
+            "$HOME/.local/opt/codex" "$HOME/.local/lib/node_modules/@openai/codex" >&2
+    fi
     exit 127
 fi
 

@@ -408,6 +408,74 @@ class ShimSinBucles(Entorno):
         self.assertEqual((codex.real(), codex.version()), (en_opt, "0.150.0"))     # el del prefijo, con el suyo
 
 
+class CodexDeNpmEnLocal(Entorno):
+    """C30: con Codex instalado por npm con el prefijo ~/.local, ~/.local/bin/codex es su enlace a
+    ../lib/node_modules/@openai/codex/bin/codex.js. El shim lo pisaba y luego no encontraba ningún Codex (127). Ahora
+    el shim y real() miran ese sitio, y planear_shim() no pisa un enlace a un Codex que el shim no lanzaría."""
+
+    def setUp(self):
+        super().setUp()
+        self.paquete = os.path.join(self.home, ".local", "lib", "node_modules", "@openai", "codex")
+        self.js = ejecutable(os.path.join(self.paquete, "bin", "codex.js"), '#!/bin/sh\necho "codex-cli 0.170.0"\n')
+        escribir(os.path.join(self.paquete, "package.json"), json.dumps({"version": "0.170.0"}))
+        self.enlace = os.path.join(self.home, ".local", "bin", "codex")
+        os.makedirs(os.path.dirname(self.enlace))
+        os.symlink("../lib/node_modules/@openai/codex/bin/codex.js", self.enlace)    # como lo deja npm
+        os.environ["PATH"] = f"{os.path.dirname(self.enlace)}:/usr/bin:/bin"
+
+    def version_por_el_enlace(self):
+        r = subprocess.run([self.enlace, "--version"], env=dict(os.environ), capture_output=True, text=True,
+                           timeout=15)
+        return r.returncode, r.stdout.strip()
+
+    def test_el_shim_lanza_el_codex_que_enlazaba_npm(self):
+        self.assertEqual(self.version_por_el_enlace(), (0, "codex-cli 0.170.0"))
+        self.assertEqual(codex.real(), self.js)
+        que, _, aplicar = codex.planear_shim()
+        self.assertIn("el shim del kit", que)
+        aplicar()
+        self.assertEqual(os.path.realpath(self.enlace), os.path.realpath(os.path.join(KIT, "bin", "codex-shim")))
+        self.assertIsNone(codex.planear_shim())
+        self.assertEqual(self.version_por_el_enlace(), (0, "codex-cli 0.170.0"))
+        self.assertEqual((codex.real(), codex.version()), (self.js, "0.170.0"))
+
+    def test_no_pisa_el_unico_enlace_a_un_codex_que_el_shim_no_encontraria(self):
+        shutil.rmtree(os.path.join(self.home, ".local", "lib"))
+        aparte = ejecutable(os.path.join(self.tmp, "aparte", "codex"), '#!/bin/sh\necho "codex-cli 0.171.0"\n')
+        os.remove(self.enlace)
+        os.symlink(aparte, self.enlace)
+        que, _, aplicar = codex.planear_shim()
+        self.assertIn("no lo piso", que)
+        with self.assertRaisesRegex(RuntimeError, "no lanzaría ningún Codex"):
+            aplicar()
+        self.assertEqual(os.readlink(self.enlace), aparte)
+        self.assertEqual(self.version_por_el_enlace(), (0, "codex-cli 0.171.0"))
+
+    def test_no_cambia_de_codex_sin_avisar(self):
+        shutil.rmtree(os.path.join(self.home, ".local", "lib"))
+        a = ejecutable(os.path.join(self.tmp, "a", "codex"), '#!/bin/sh\necho "codex-cli 0.171.0"\n')
+        b = ejecutable(os.path.join(self.tmp, "b", "codex"), '#!/bin/sh\necho "codex-cli 0.150.0"\n')
+        os.remove(self.enlace)
+        os.symlink(a, self.enlace)
+        os.environ["PATH"] = f"{os.path.dirname(self.enlace)}:{os.path.dirname(b)}:/usr/bin:/bin"
+        que, _, aplicar = codex.planear_shim()
+        self.assertIn("no lo piso", que)
+        with self.assertRaisesRegex(RuntimeError, "lanzaría otro"):
+            aplicar()
+        self.assertEqual(os.readlink(self.enlace), a)
+
+    def test_el_shim_de_otro_kit_si_se_cambia(self):
+        # La migración: ~/.local/bin/codex lleva al shim del kit de antes, y pasa al de este.
+        viejo = ejecutable(os.path.join(self.tmp, "agentes-global", "bin", "codex-shim"), "#!/bin/sh\nexit 0\n")
+        os.remove(self.enlace)
+        os.symlink(viejo, self.enlace)
+        que, _, aplicar = codex.planear_shim()
+        self.assertIn("el shim del kit", que)
+        aplicar()
+        self.assertEqual(os.path.realpath(self.enlace), os.path.realpath(os.path.join(KIT, "bin", "codex-shim")))
+        self.assertEqual(self.version_por_el_enlace(), (0, "codex-cli 0.170.0"))
+
+
 @CON_TOML
 class Cascada(EntornoCodex):
     def setUp(self):

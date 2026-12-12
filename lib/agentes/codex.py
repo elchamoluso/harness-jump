@@ -1,9 +1,9 @@
 """Codex en esta máquina: su config.toml, su hook, sus reglas, sus skills y su shim.
 
 El kit busca el Codex de verdad en AGENTES_CODEX_PREFIJO, si se da; si no, en ~/.local/opt/codex
-(npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex) y después en el PATH (npm -g, Homebrew…),
-sin contar su propio shim. ~/.local/bin/codex es el shim del kit (bin/codex-shim). Comprobado en el código
-de Codex 0.163:
+(npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex), luego donde lo deja npm con el prefijo ~/.local y
+después en el PATH (npm -g, Homebrew…), sin contar su propio shim. ~/.local/bin/codex es el shim del kit
+(bin/codex-shim). Comprobado en el código de Codex 0.163:
 
 - AGENTS.md: carga los de la carpeta y los de arriba hasta su raíz de proyecto, que es la carpeta más
   cercana con alguna marca de `project_root_markers`. Con «memoria/MEMORY.md» (y `.claude/memory/MEMORY.md`) como
@@ -79,11 +79,20 @@ def _ejecutable(ruta: str) -> bool:
     return os.path.isfile(ruta) and os.access(ruta, os.X_OK)
 
 
-def _en_el_path() -> Optional[str]:
+def npm_local() -> str:
+    """Donde deja Codex «npm i -g @openai/codex» con el prefijo ~/.local: su enlace ~/.local/bin/codex lleva aquí, y es
+    el sitio del shim (C30)."""
+    return os.path.expanduser("~/.local/lib/node_modules/@openai/codex/bin/codex.js")
+
+
+def _en_el_path(salvo: Optional[str] = None) -> Optional[str]:
+    fuera = os.path.realpath(os.path.dirname(salvo)) if salvo else None
     for d in os.environ.get("PATH", "").split(os.pathsep):
         # Solo rutas absolutas: una entrada vacía, «.» o relativa es la carpeta actual (o una de debajo), y un «codex»
         # de ahí no cuenta nunca.
         if not os.path.isabs(d):
+            continue
+        if fuera and os.path.realpath(d) == fuera:
             continue
         b = os.path.join(d, "codex")
         if _ejecutable(b) and not es_un_shim(b):
@@ -91,15 +100,19 @@ def _en_el_path() -> Optional[str]:
     return None
 
 
-def real() -> Optional[str]:
+def real(salvo: Optional[str] = None) -> Optional[str]:
     """El Codex de verdad, o None si no está en esta máquina: en AGENTES_CODEX_PREFIJO si se da; si no, en
-    ~/.local/opt/codex y luego en el PATH, sin contar ningún shim (bin/codex-shim busca en el mismo orden)."""
+    ~/.local/opt/codex, luego el de npm con el prefijo ~/.local y luego en el PATH, sin contar ningún shim
+    (bin/codex-shim busca en el mismo orden). Con «salvo», el que lanzaría el shim si estuviera en esa ruta: la
+    carpeta de «salvo» no cuenta en el PATH."""
     b = os.path.join(prefijo(), "bin", "codex")
     if _ejecutable(b):
         return b
     if os.environ.get("AGENTES_CODEX_PREFIJO"):
         return None
-    return _en_el_path()
+    if _ejecutable(npm_local()):
+        return npm_local()
+    return _en_el_path(salvo)
 
 
 def version() -> Optional[str]:
@@ -591,6 +604,20 @@ def planear_shim() -> Optional[Cambio]:
     if os.path.exists(enlace) and not os.path.islink(enlace):
         return ("Codex: ~/.local/bin/codex es un archivo de verdad; no lo piso", enlace,
                 _falla("~/.local/bin/codex no es un symlink: muévelo y repite"))
+    # Un enlace a un Codex de verdad se cambia por el shim solo si el shim lanzaría después ese mismo Codex. Si no,
+    # «codex» dejaría de arrancar (127) o cambiaría de versión sin avisar (C30).
+    if os.path.islink(enlace) and _ejecutable(enlace) and not es_un_shim(enlace):
+        antes = os.path.realpath(enlace)
+        luego = real(salvo=enlace)
+        if not luego or os.path.realpath(luego) != antes:
+            instalar = f"npm i -g @openai/codex --prefix {bonita(prefijo())}"
+            if luego:
+                por_que = f"lleva a {bonita(antes)}, y el shim lanzaría otro: {bonita(luego)}"
+            else:
+                por_que = f"lleva a {bonita(antes)}, y el shim no lanzaría ningún Codex"
+            return ("Codex: ~/.local/bin/codex lleva a un Codex que el shim no lanzaría; no lo piso", enlace,
+                    _falla(f"~/.local/bin/codex {por_que}. Instala Codex con «{instalar}», o deja en el PATH el "
+                           "que quieras, y repite"))
 
     def aplicar():
         os.makedirs(os.path.dirname(enlace), exist_ok=True)
