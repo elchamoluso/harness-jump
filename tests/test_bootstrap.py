@@ -1,0 +1,235 @@
+"""bootstrap.sh, el instalador de un comando, en un HOME temporal y con un repo local que hace de GitHub.
+
+Nada de esto toca la máquina: el HOME, la Drive y el «GitHub» viven en una carpeta temporal, el temporizador de systemd
+está apagado (AGENTES_SIN_TEMPORIZADOR) y las variables que apuntan a la configuración de verdad no pasan. Cada
+bootstrap corre en una sesión nueva, sin terminal: no puede preguntar, como en «curl … | bash» desde un programa.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import apoyo
+
+BOOTSTRAP = os.path.join(apoyo.KIT, "bootstrap.sh")
+GIT = shutil.which("git")
+# Lo que apunta a la configuración de verdad de la máquina (o cambia cómo se comportan git y Python) no pasa.
+FUERA = ("AGENTES_", "GCUENTAS_", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GH_", "GIT_", "XDG_", "PYTHON")
+MODULO_FALSO = '#!/usr/bin/env bash\necho "$(basename "$(dirname "$0")")${*:+ $*}" >>"$HOME/modulos.log"\n'
+
+
+def git(*args, cwd=None):
+    r = subprocess.run([GIT, "-c", "user.name=pruebas", "-c", "user.email=pruebas@example.invalid",
+                        "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", *args],
+                       cwd=cwd, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        raise AssertionError(f"git {' '.join(args)}: {r.stderr}")
+    return r.stdout
+
+
+@unittest.skipUnless(GIT, "hace falta git")
+class Bootstrap(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bootstrap-test-"))
+        self.home = os.path.join(self.tmp, "home")
+        self.origen = os.path.join(self.tmp, "origen")              # hace de GitHub
+        self.dir = os.path.join(self.home, "dev", "harness-jump")
+        self.trabajo = os.path.join(self.tmp, "trabajo")            # una Drive local
+        self.conf = os.path.join(self.home, ".config", "agentes", "maquina.conf")
+        self.enlace = os.path.join(self.home, ".local", "bin", "agentes")
+        os.makedirs(self.home)
+        self._origen()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _origen(self):
+        # Este árbol tal como está (lo que sigue git y lo nuevo que no ignora), en un repo con una sola rama, main.
+        try:
+            lista = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=apoyo.KIT)
+        except AssertionError:
+            self.skipTest("el kit no es un clon de git")
+        for rel in filter(None, lista.split("\0")):
+            src = os.path.join(apoyo.KIT, rel)
+            if not os.path.lexists(src):                             # borrado, pero aún sin guardar
+                continue
+            dst = os.path.join(self.origen, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst, follow_symlinks=False)
+        git("init", "-q", cwd=self.origen)
+        git("add", "-A", cwd=self.origen)
+        git("commit", "-q", "-m", "origen", cwd=self.origen)
+
+    def commit_en_origen(self, rel, texto):
+        apoyo.escribir(os.path.join(self.origen, rel), texto)
+        if rel.endswith(".sh"):
+            os.chmod(os.path.join(self.origen, rel), 0o755)
+        git("add", "-A", cwd=self.origen)
+        git("commit", "-q", "-m", f"cambia {rel}", cwd=self.origen)
+        return self.head(self.origen)
+
+    @staticmethod
+    def head(repo):
+        return git("rev-parse", "HEAD", cwd=repo).strip()
+
+    def entorno(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(FUERA)}
+        rutas = [os.path.dirname(sys.executable), os.path.dirname(GIT), "/usr/bin", "/bin"]
+        env.update(HOME=self.home, PATH=os.pathsep.join(dict.fromkeys(rutas)), AGENTES_SIN_TEMPORIZADOR="1")
+        return env
+
+    def bootstrap(self, *args, tuberia=False):
+        orden = ["--repo", self.origen, "--dir", self.dir, *args]
+        if tuberia:     # como «curl … | bash -s -- <opciones>»: el script llega por la entrada estándar
+            with open(BOOTSTRAP, encoding="utf-8") as fh:
+                script = fh.read()
+            return subprocess.run(["bash", "-s", "--", *orden], input=script, env=self.entorno(), cwd=self.tmp,
+                                  capture_output=True, text=True, timeout=300, start_new_session=True)
+        return subprocess.run(["bash", BOOTSTRAP, *orden], env=self.entorno(), cwd=self.tmp,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300,
+                              start_new_session=True)
+
+    def instalar(self, *args):
+        r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template", "--si", *args)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def foto(self):
+        """Cada archivo del HOME y de la Drive, con su tamaño y su hora: lo que el ensayo no puede cambiar."""
+        salida = []
+        for raiz in (self.home, self.trabajo):
+            for d, carpetas, archivos in os.walk(raiz):
+                carpetas.sort()
+                for n in sorted(carpetas + archivos):
+                    st = os.lstat(os.path.join(d, n))
+                    salida.append((os.path.relpath(os.path.join(d, n), self.tmp), st.st_size, st.st_mtime_ns))
+        return salida
+
+    def leer(self, ruta):
+        with open(ruta, encoding="utf-8") as fh:
+            return fh.read()
+
+    # --- Los casos ---
+
+    def test_instala_de_cero_con_un_solo_comando(self):
+        r = self.instalar()
+        self.assertEqual(self.head(self.dir), self.head(self.origen))
+        self.assertEqual(git("symbolic-ref", "--short", "HEAD", cwd=self.dir).strip(), "main")
+        self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
+        conf = self.leer(self.conf)
+        self.assertIn("maquina|prueba\n", conf)
+        self.assertIn(f"drive|{self.trabajo}\n", conf)
+        self.assertTrue(os.path.isfile(os.path.join(self.trabajo, "Cerebro", "AGENTS.md")))     # --brain-template
+        self.assertTrue(os.path.isfile(os.path.join(self.home, ".claude", "CLAUDE.md")))       # sincronizar, de verdad
+        self.assertIn("agentes sincronizar --ensayo", r.stdout)
+        self.assertIn("Instalación:", r.stdout)                                                 # y doctor
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_por_una_tuberia_como_curl(self):
+        # Con «curl … | bash», lo que lanza el script no puede comerse el resto del script por la entrada estándar.
+        r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template", "--si", tuberia=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
+        self.assertTrue(os.path.isfile(os.path.join(self.home, ".claude", "CLAUDE.md")))
+        self.assertIn("Instalación:", r.stdout)
+
+    def test_ensayo_en_una_maquina_vacia_no_cambia_nada(self):
+        r = self.bootstrap("--ensayo", "--drive", self.trabajo, "--modulos", "security-audit,skillspector")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(os.listdir(self.home), [])
+        self.assertFalse(os.path.exists(self.trabajo))
+        self.assertIn(f"clonaría {self.origen} (rama main) en {self.dir}", r.stdout)
+        self.assertLess(r.stdout.index("módulo skillspector"), r.stdout.index("módulo security-audit"))
+
+    def test_repetir_pone_al_dia_el_clon_y_no_toca_la_configuracion(self):
+        self.instalar()
+        conf = self.leer(self.conf)
+        antes = self.head(self.dir)
+        nuevo = self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        # El ensayo dice que lo pondría al día, y no cambia nada: ni el clon ni el HOME.
+        foto = self.foto()
+        r = self.bootstrap("--ensayo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"pondría al día {self.dir} ({antes[:7]} → {nuevo[:7]})", r.stdout)
+        self.assertEqual(self.head(self.dir), antes)
+        self.assertEqual(self.foto(), foto)
+        # De verdad: avance rápido hasta el commit nuevo, y la configuración de la máquina, como estaba.
+        r = self.bootstrap("--si", "--maquina", "otra")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.head(self.dir), nuevo)
+        self.assertEqual(self.leer(self.conf), conf)
+        self.assertIn("--maquina no se aplica", r.stdout)
+        self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
+
+    def test_no_toca_un_clon_con_cambios_sin_guardar(self):
+        self.instalar()
+        antes = self.head(self.dir)
+        readme = os.path.join(self.dir, "README.md")
+        apoyo.escribir(readme, "mis cambios\n")
+        self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        r = self.bootstrap("--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cambios sin guardar", r.stderr)
+        self.assertEqual(self.head(self.dir), antes)
+        self.assertEqual(self.leer(readme), "mis cambios\n")
+
+    def test_no_toca_un_clon_en_otra_rama(self):
+        self.instalar()
+        git("switch", "-q", "-c", "mi-rama", cwd=self.dir)
+        self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        r = self.bootstrap("--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("está en «mi-rama», no en «main»", r.stderr)
+        self.assertEqual(git("symbolic-ref", "--short", "HEAD", cwd=self.dir).strip(), "mi-rama")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "NUEVO.md")))
+
+    def test_un_modulo_que_no_existe_para_antes_de_instalar_nada(self):
+        r = self.bootstrap("--drive", self.trabajo, "--modulos", "skillspector,no-existe", "--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no hay módulo «no-existe»", r.stderr)
+        self.assertFalse(os.path.lexists(self.enlace))
+        self.assertFalse(os.path.exists(self.conf))
+
+    def test_los_modulos_van_en_orden_y_rutas_jump_sin_preguntar(self):
+        for m in ("skillspector", "security-audit", "rutas-jump"):
+            self.commit_en_origen(f"modules/{m}/install.sh", MODULO_FALSO)
+        self.instalar("--modulos", "security-audit,rutas-jump,skillspector,rutas-jump")
+        self.assertEqual(self.leer(os.path.join(self.home, "modulos.log")).splitlines(),
+                         [f"rutas-jump --yes --base {self.trabajo}", "skillspector", "security-audit"])
+
+    def test_sin_terminal_ni_si_no_escribe_las_reglas_de_los_agentes(self):
+        r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("~/.claude/CLAUDE.md cambiaría", r.stdout)          # el ensayo, sí
+        self.assertIn("no hay terminal para preguntarte", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "CLAUDE.md")))
+        self.assertTrue(os.path.islink(self.enlace))                        # lo demás, hecho
+
+    def test_sin_cerebro_lo_explica_y_sigue_con_doctor(self):
+        # Sin --brain-template y sin Cerebro, sincronizar no tiene reglas comunes que repartir: el bootstrap lo dice,
+        # no escribe nada en los agentes, y lo demás queda hecho.
+        r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("repite con --brain-template", r.stdout)
+        self.assertNotIn("\n→ agentes sincronizar\n", "\n" + r.stdout)     # el paso, no el remedio de doctor
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "CLAUDE.md")))
+        self.assertTrue(os.path.islink(self.enlace))
+        self.assertIn("Instalación:", r.stdout)
+
+    def test_opciones_mal_dadas(self):
+        for args, error in ((["--no-existe"], "no conozco «--no-existe»"),
+                            (["--modulos"], "--modulos necesita un valor"),
+                            (["--dir", ""], "--dir necesita un valor")):
+            r = subprocess.run(["bash", BOOTSTRAP, *args], env=self.entorno(), cwd=self.tmp,
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+                               start_new_session=True)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn(error, r.stderr)
+        self.assertEqual(os.listdir(self.home), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

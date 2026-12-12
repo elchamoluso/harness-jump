@@ -30,6 +30,17 @@ jobs:
         run: python3 -I bin/agentes validar templates/brain --surface all --strict
       - name: Behavioral starter evals
         run: AGENTES_LEDGER_PATH=/tmp/ci-ledger.jsonl python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
+      - name: One-command install (bootstrap.sh) in a fresh HOME, through a pipe like «curl … | bash»
+        run: |
+          # The checkout is a detached commit: a branch on it is what bootstrap.sh clones, as it would clone main.
+          git branch -f ci-bootstrap HEAD
+          export HOME="$RUNNER_TEMP/casa" AGENTES_SIN_TEMPORIZADOR=1
+          mkdir -p "$HOME"
+          bash -s -- --repo "$GITHUB_WORKSPACE" --rama ci-bootstrap --drive "$RUNNER_TEMP/trabajo" \
+            --brain-template --si < bootstrap.sh
+          "$HOME/.local/bin/agentes" version
+          test -f "$HOME/.claude/CLAUDE.md"
+          test -f "$RUNNER_TEMP/trabajo/Cerebro/AGENTS.md"
       - name: Optional module suites (gws-cuentas & graphify-global)
         if: matrix.python-version == '3.11'
         run: |

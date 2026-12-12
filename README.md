@@ -65,6 +65,32 @@ agentes doctor
 agentes sincronizar
 ```
 
+### One command
+
+`bootstrap.sh` does the whole install in one go. It clones the repo into `~/dev/harness-jump`, or brings it up to date
+with a fast-forward (only if it is clean and on `main`; if not, it stops and touches nothing). It creates
+`maquina.conf` with `agentes init` if there is none, runs `install.sh` and the modules you ask for, shows what
+`agentes sincronizar` would change and applies it if you say yes, and ends with `agentes doctor`. Run it again whenever
+you like: it updates the clone and leaves your configuration as it is.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
+```
+
+While the repository is private, fetch the script with the GitHub CLI, and `--gh` lets git use gh's credentials:
+
+```bash
+gh api -H 'Accept: application/vnd.github.raw' repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh --brain-template
+```
+
+- `--brain-template` starts your brain (`Cerebro/`) from `templates/brain`. Leave it out if you already have one: it
+  never overwrites a file, but it adds the template files your brain lacks.
+- `--ensayo` (dry run) says what it would do and changes nothing.
+- `--modulos gws-cuentas,graphify-global` adds modules (`skillspector` always goes before `security-audit`).
+- `--drive <folder>` takes a local folder instead of Google Drive (see below).
+- `--si` applies the agents' rules without asking. With no terminal to ask in, it shows them and leaves them for you.
+- `bash bootstrap.sh --ayuda` lists every option. To read it before running it, save it with `curl -o` first.
+
 ### Install it as a package
 
 `install.sh` links the clone's `bin/agentes` into `~/.local/bin`. If you would rather not keep a clone, install the
@@ -141,7 +167,7 @@ rules, which `agentes skill reglas` prints.
 ## Testing
 
 ```bash
-# Core test suite (unit & integration tests in isolated temp dirs)
+# Core test suite (unit & integration tests in isolated temp dirs; bootstrap.sh in a temporary HOME, too)
 bash tests/ejecutar.sh
 
 # Optional module suites
