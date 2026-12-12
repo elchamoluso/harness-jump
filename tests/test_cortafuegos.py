@@ -173,6 +173,17 @@ class Cortafuegos(Entorno):
             self.assertEqual(hook("ls; clasp login"), "deny")
             self.assertIsNone(hook("ls"))
 
+    def test_c20_lo_que_parte_env_s_se_mira(self):
+        """C20 (pasada 3 del 12-dic): env -S parte su texto en palabras, y esas palabras no se miraban, ni solas ni
+        dentro de find -exec o xargs."""
+        for linea in ("env -S 'cat ${HOME}/secrets/key'", "env -S 'cat ~/secrets/key'", "env -S'cat ~/secrets/key'",
+                      "env --split-string='cat ~/secrets/key'", "env -iS 'cat ~/secrets/key'",
+                      "find ~/dev -maxdepth 0 -exec env -S 'cat ~/secrets/key' \\;",
+                      "echo x | xargs env -S 'cat ~/secrets/key'", "sudo env -S 'cat ~/secrets/key'"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+        for linea in ("env -S 'echo hola'", "env -S 'cat ~/.bashrc'", "sudo -u otro cat ~/.bashrc"):
+            self.assertIsNone(self.orden(linea), linea)
+
     def test_la_salida_del_hook(self):
         def llamada(nombre, **args):
             return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}, "stepIdx": 3}))

@@ -435,7 +435,8 @@ def ordenes(linea: str, hondo: int = 0) -> Iterator[List[str]]:
 
 def palabras(linea: str, hondo: int = 0) -> Iterator[str]:
     """Todas las palabras de una línea, como las verá la shell: las de cada orden (con sus envoltorios y sus VAR=…),
-    las de sus redirecciones y las de lo que corre dentro: $(…), <(…), bash -c, eval, xargs y find -exec."""
+    las de sus redirecciones, las que salen al quitar los envoltorios (env -S 'cat x' parte su texto) y las de lo
+    que corre dentro: $(…), <(…), bash -c, eval, xargs y find -exec."""
     trozos, _ = tokens(linea)
     for actual, _, otras in _simples(trozos):
         for p in actual + otras:
@@ -444,8 +445,16 @@ def palabras(linea: str, hondo: int = 0) -> Iterator[str]:
                 for sub in getattr(p, "subs", ()):
                     yield from palabras(sub, hondo + 1)
         t = sin_envoltorios(actual).t
-        if t and hondo < PROFUNDIDAD:
-            yield from _palabras_de_dentro(t, hondo)
+        if t:
+            yield from _nuevas(t, actual)
+            if hondo < PROFUNDIDAD:
+                yield from _palabras_de_dentro(t, hondo)
+
+
+def _nuevas(t: Sequence[str], vistas: Sequence[str]) -> Iterator[str]:
+    """Las palabras de «t» que no estaban en «vistas»: lo que sale de un envoltorio que parte su texto (C20)."""
+    ya = set(vistas)
+    return (w for w in t if w not in ya)
 
 
 def _palabras_de_dentro(t: List[str], hondo: int) -> Iterator[str]:
@@ -458,8 +467,10 @@ def _palabras_de_dentro(t: List[str], hondo: int) -> Iterator[str]:
     for interior in _interiores(t):
         yield from interior
         it = sin_envoltorios(interior).t
-        if it and hondo + 1 < PROFUNDIDAD:
-            yield from _palabras_de_dentro(it, hondo + 1)
+        if it:
+            yield from _nuevas(it, interior)
+            if hondo + 1 < PROFUNDIDAD:
+                yield from _palabras_de_dentro(it, hondo + 1)
 
 
 def _con_las_de_dentro(t: List[str], hondo: int) -> Iterator[List[str]]:
