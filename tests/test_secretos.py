@@ -32,6 +32,7 @@ class Buscar(unittest.TestCase):
 
     def test_no_ve_secretos_en_texto_normal(self):
         for texto in ("usa scikit-learn y sk-learn", "skeleton key", "el token de sesión caduca", "Bearer corto",
+                      "la skill sk-review-pull-requests-rapido-y-limpio",
                       "ghp_corto", "AKIA en minúsculas akiaabcdefghijklmnop", "eyJ.no.es"):
             with self.subTest(texto=texto):
                 self.assertEqual(secretos.buscar(texto), [])

@@ -18,7 +18,8 @@ from typing import Any, List, Tuple
 PATRONES: Tuple[Tuple[str, "re.Pattern[str]"], ...] = tuple((tipo, re.compile(p)) for tipo, p in (
     ("clave privada PEM", r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
     ("clave de Anthropic", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
-    ("clave de OpenAI", r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}"),
+    # Con al menos un dígito y 32 caracteres: un nombre como «sk-review-pull-requests» no es una clave.
+    ("clave de OpenAI", r"\bsk-(?:proj-|svcacct-|admin-)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}"),
     ("token de GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})"),
     ("clave de Google", r"\bAIza[0-9A-Za-z_-]{35}"),
     ("secreto OAuth de Google", r"\bGOCSPX-[A-Za-z0-9_-]{20,}"),
