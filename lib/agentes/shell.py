@@ -852,7 +852,10 @@ def _ruta_cruda(ruta: Optional[str], base: str, shell: bool) -> Optional[str]:
         return None
     r = ruta.strip()
     if r[:5].lower() == "file:":
-        u = urllib.parse.urlparse(r)
+        try:
+            u = urllib.parse.urlparse(r)
+        except ValueError:                   # file://[ : una URL rota es una ruta que no se sabe (C24)
+            return None
         if u.netloc not in ("", "localhost"):
             return None
         r = urllib.parse.unquote(u.path)
@@ -1057,7 +1060,11 @@ OPCIONES = {
 }
 BORRAN = {"rm", "rmdir", "unlink", "chmod", "chown", "chgrp", "shred"}     # sobre lo que hay debajo, también
 TODOS = {"tee", "mkfifo", "mknod", "mkdir", "touch", "truncate", "fallocate"}
-COMPRIMEN = {"gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "lzma", "unlzma", "zstd", "unzstd"}
+COMPRIMEN = {"gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "lzma", "unlzma", "zstd", "unzstd", "zstdmt"}
+ZSTD = {"zstd", "unzstd", "zstdmt"}
+# zstd lleva el valor de estas en la palabra siguiente o tras «=»; las dos primeras dejan cada archivo en otra carpeta,
+# --trace escribe un registro y --filelist lee de una lista los archivos que toca.
+ZSTD_LARGAS = ("--output-dir-flat", "--output-dir-mirror", "--trace", "--filelist", "--patch-from")
 AWK = {"awk", "gawk", "mawk", "nawk"}
 # Las que escriben donde no se puede ver (editores, patch, archivos que se extraen a ciegas…): en un encargo, no.
 INCIERTOS = {"ed", "ex", "vi", "vim", "nvim", "view", "emacs", "nano", "patch", "busybox", "toybox", "chroot"} | PRIVILEGIO
@@ -1123,10 +1130,24 @@ def _escritos(t: List[str], base: str) -> List[Optional[str]]:
     if o == "unzip":
         return _unzip(t, base)
     if o in COMPRIMEN:
-        ops, pos = opciones(t, "SoTMb", ("--suffix", "--output", "--threads", "--memlimit"))
-        if {n for n, _ in ops} & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
-            return []
-        return list(pos) + [v for n, v in ops if n in ("-o", "--output")]
+        es_zstd = o in ZSTD
+        ops, pos = opciones(t, "SoTMb" + ("D" if es_zstd else ""),
+                            ("--suffix", "--output", "--threads", "--memlimit") + (ZSTD_LARGAS if es_zstd else ()))
+        nombres = {n for n, _ in ops}
+        if "--filelist" in nombres:
+            return [None]                    # los archivos, de una lista: no se sabe cuáles
+        registro: List[Optional[str]] = [v for n, v in ops if n == "--trace"]
+        if nombres & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
+            return registro
+        salida: List[Optional[str]] = list(pos) + [v for n, v in ops if n in ("-o", "--output")] + registro
+        for n, v in ops:
+            if n not in ("--output-dir-flat", "--output-dir-mirror"):
+                continue
+            if not v or (n == "--output-dir-mirror" and any(".." in p.split("/") for p in pos)):
+                return [None]
+            salida += [os.path.join(v, os.path.basename(p) if n == "--output-dir-flat" else p.lstrip("/"))
+                       for p in pos] or [os.path.join(v, "zstd")]
+        return salida
     if o == "find":
         inicios, sigue, expr = _find_partes(t)
         archivos: List[Optional[str]] = [expr[k + 1] for k, a in enumerate(expr[:-1])
@@ -1550,7 +1571,10 @@ def _tar(t: List[str], base: str) -> List[Optional[str]]:
                   "--delete"}:
         salidas += [v for v in archivos if v != "-"]
         if "--remove-files" in nombres:
+            if nombres & {"-C", "--directory", "-T", "--files-from"}:
+                return [None]                # borra según por dónde lleven los -C, o lo que diga una lista (C25)
             salidas += [ARBOL + p for p in pos]
+            salidas += [ARBOL + v if v else None for n, v in ops if n == "--add-file"]    # también lo que añade (C25)
         return salidas
     if nombres & {"-x", "--extract", "--get"}:
         if nombres & {"-O", "--to-stdout"}:
@@ -1690,12 +1714,24 @@ ZIP_LARGAS_VALOR = ("--temp-path", "--output-file", "--suffixes", "--exclude", "
 def _zip_cortas(t: List[str]) -> List[str]:
     """La orden de zip con sus opciones cortas de dos letras pasadas a su --larga, y las demás, una a una. Un «-»
     dentro de un grupo niega la opción de delante (-db-): no es el «--» que acaba las opciones. Un valor pegado puede
-    llevar un «=» delante (-lf=ruta): se quita, por si zip lo quita."""
+    llevar un «=» delante (-lf=ruta): se quita, por si zip lo quita. Una opción que espera su valor en la palabra
+    siguiente (-P, -lf, --password…) se la lleva entera, aunque empiece por «-» (C27)."""
+    datos = LARGAS_DE.get("zip")
+    con_valor = set(ZIP_LARGAS_VALOR) | (datos[1] if datos else set())
     salida = t[:1]
+    espera = False
     for i, a in enumerate(t[1:], 1):
+        if espera:                           # el valor de la opción de delante, tal cual
+            salida.append(a)
+            espera = False
+            continue
         if a == "--":
             return salida + t[i:]
-        if len(a) < 2 or a[0] != "-" or a[1] == "-":
+        if a.startswith("--"):
+            salida.append(a)
+            espera = "=" not in a and entera(a, "zip") in con_valor
+            continue
+        if len(a) < 2 or a[0] != "-":
             salida.append(a)
             continue
         j = 1
@@ -1703,12 +1739,14 @@ def _zip_cortas(t: List[str]) -> List[str]:
             larga = ZIP_DOS_LETRAS.get("-" + a[j:j + 2]) if j + 2 <= len(a) else None
             if larga in ZIP_LARGAS_VALOR:                   # -lf ruta, -lfruta, -tt fecha…: lo de detrás es su valor
                 salida.append(larga + ("=" + _sin_igual(a[j + 2:]) if a[j + 2:] else ""))
+                espera = not a[j + 2:]
                 break
             if larga:
                 salida.append(larga)
                 j += 2
             elif a[j] in ZIP_VALOR:                         # -b ruta, -bruta: lo de detrás es su valor
                 salida.append("-" + a[j] + _sin_igual(a[j + 1:]))
+                espera = not a[j + 1:]
                 break
             elif a[j] == "-":                               # -db-: la negación de -db
                 j += 1
@@ -1745,11 +1783,10 @@ def _zip_listas(t: List[str]) -> List[str]:
 
 def _zip(t: List[str]) -> List[Optional[str]]:
     t = _zip_cortas(t)
-    antes = t[1:t.index("--")] if "--" in t else t[1:]
-    if any(a.startswith("-TT") or (a.startswith("--") and entera(a.partition("=")[0], "zip") == "--unzip-command")
-           for a in antes):
-        return [None]
     listas = _zip_listas(t)
+    for lectura in (t, listas):              # -TT, en lo que zip lee como opción: un «--» puede ser una contraseña
+        if any(n == "--unzip-command" for n, _ in opciones(lectura, ZIP_VALOR, ZIP_LARGAS_VALOR)[0]):
+            return [None]
     salida = _zip_escribe(t)
     if listas != t:                          # las dos lecturas: lo que escriba cualquiera de ellas
         salida += [s for s in _zip_escribe(listas) if s not in salida]
@@ -1787,6 +1824,7 @@ GIT_EJECUTAN = {"filter-branch", "difftool", "mergetool", "send-email", "imap-se
                 "receive-pack", "upload-archive", "shell", "remote-ext", "remote-fd", "http-backend", "hook"}
 GIT_OPCIONES_EJECUTAN = {"--upload-pack", "--receive-pack", "--exec", "--unsafe-paths", "--template",
                          "--open-files-in-pager", "--extcmd", "--config"}
+GIT_ABREVIABLES = GIT_OPCIONES_EJECUTAN | {"--output"}
 
 
 def git_partes(t: List[str]) -> Tuple[List[str], bool, str, List[str]]:
@@ -1818,6 +1856,28 @@ def git_normal(t: List[str]) -> List[str]:
     return [t[0], sub] + resto if sub else list(t)
 
 
+def _git_enteras(sub: str, resto: List[str]) -> List[str]:
+    """Las opciones de la suborden como las lee git: cada --larga entera aunque venga abreviada, con su «=valor»,
+    hasta «--». Sin la lista de opciones de la suborden, una abreviatura de una opción que lanza programas, o de
+    --output, cuenta como ella: git la aceptaría si no hay otra que empiece igual. Las guardas miran esto (C26)."""
+    orden = "git " + sub
+    salida: List[str] = []
+    for k, a in enumerate(resto):
+        if a == "--":
+            return salida + resto[k:]
+        if a.startswith("--") and len(a) > 2:
+            nombre, igual, valor = a.partition("=")
+            entero = entera(nombre, orden)
+            if orden not in LARGAS_DE and entero == nombre and nombre not in GIT_ABREVIABLES:
+                encajan = sorted(o for o in GIT_ABREVIABLES if o.startswith(nombre))
+                if encajan:
+                    entero = next((o for o in encajan if o in GIT_OPCIONES_EJECUTAN), encajan[0])
+            salida.append(entero + igual + valor)
+        else:
+            salida.append(a)
+    return salida
+
+
 def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     """Dónde escribe git: en su repo (git -C; si no, la carpeta), salvo las subórdenes de lectura, y donde digan sus
     opciones. Lo que cambia la configuración o lanza programas (-c, --upload-pack, rebase -x, difftool…), y git en un
@@ -1829,7 +1889,8 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     real = expandir(repo, base)
     if real is None or repositorio_falso(real):
         return [None]
-    if any(a.split("=", 1)[0] in GIT_OPCIONES_EJECUTAN for a in resto):
+    enteras = _git_enteras(sub, resto)
+    if any(a.split("=", 1)[0] in GIT_OPCIONES_EJECUTAN for a in enteras):
         return [None]
     cortas = [a for a in resto if re.match(r"^-[A-Za-z]", a)]
     if ((sub == "rebase" and any(a.startswith("-x") for a in cortas))
@@ -1839,9 +1900,9 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
             or (sub == "submodule" and "foreach" in resto)
             or (sub == "maintenance" and resto[:1] != ["run"])):
         return [None]
-    salidas: List[Optional[str]] = [os.path.join(repo, resto[k + 1]) for k, a in enumerate(resto[:-1])
+    salidas: List[Optional[str]] = [os.path.join(repo, enteras[k + 1]) for k, a in enumerate(enteras[:-1])
                                     if a == "--output"]
-    salidas += [os.path.join(repo, a.split("=", 1)[1]) for a in resto if a.startswith("--output=")]
+    salidas += [os.path.join(repo, a.split("=", 1)[1]) for a in enteras if a.startswith("--output=")]
     if sub in GIT_LECTURA:
         return salidas
     lee, extra = _git_lee(sub, resto, repo, base)

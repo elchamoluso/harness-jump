@@ -173,6 +173,27 @@ class Cortafuegos(Entorno):
             self.assertEqual(hook("ls; clasp login"), "deny")
             self.assertIsNone(hook("ls"))
 
+    def test_c24_una_url_rota_en_otro_sitio_no_apaga_secrets(self):
+        """C24 (pasada 6 del 12-dic): en «printf '%s' -C 'file://['», _bases tomaba la URL rota por una carpeta;
+        expandir lanzaba ValueError, el análisis entero fallaba y, fuera de un encargo, la reserva de C19 solo miraba
+        las reglas: «cat ~/secrets/key» pasaba. Una URL rota es una ruta que no se sabe, y la reserva niega cualquier
+        «secrets» de la llamada, mirado a lo bruto."""
+        def hook(linea):
+            r = cortafuegos.principal(json.dumps({"toolCall": {"name": "run_command",
+                                                               "args": {"CommandLine": linea}}, "stepIdx": 1}))
+            return json.loads(r)["decision"] if r else None
+
+        self.assertIsNone(shell.expandir("file://[", "/tmp"))
+        for linea in ("printf '%s' -C 'file://['; cat ~/secrets/key", "tar -C 'file://[' -cf /dev/null ~/secrets",
+                      "cd 'file://[' && cat ~/secrets/key"):
+            self.assertEqual(hook(linea), "deny", linea)
+        self.assertIsNone(hook("printf '%s' -C 'file://['; ls"))
+        with mock.patch.object(cortafuegos, "decidir", side_effect=RuntimeError("fallo")):
+            for linea in ("cat ~/secrets/key", "cat ~/sec''rets/key", "cat ~/Secrets/key"):
+                self.assertEqual(hook(linea), "deny", linea)
+            self.assertEqual(hook("gws auth login"), "deny")
+            self.assertIsNone(hook("ls"))
+
     def test_c20_lo_que_parte_env_s_se_mira(self):
         """C20 (pasada 3 del 12-dic): env -S parte su texto en palabras, y esas palabras no se miraban, ni solas ni
         dentro de find -exec o xargs."""
@@ -933,6 +954,60 @@ class Encargos(Entorno):
                 "zip -sf out.zip", "zip -li -lf run.log out.zip a", "zip -ws -r out.zip src", "zip -db- -dc out.zip a",
                 "zip -r out.zip src -x '*.o' '*.c'", "zip -- out.zip a", "wget --warc-tempdir=tmp --warc-file=w http://x/",
                 "install -s a b")
+
+    def test_c25_tar_remove_files_borra_tambien_lo_de_add_file(self):
+        """C25 (pasada 6 del 12-dic): con --remove-files, tar borra también lo que añade --add-file, y desde C10 esa
+        palabra es el valor de la opción, no un posicional: no se miraba, ni en «solo-lectura». Tampoco se sabe qué
+        borra si un -C cambia de carpeta por el camino o la lista viene de -T."""
+        f = self.fuera
+        self.no(f"tar -cf /dev/null --remove-files --add-file {f}/victima",
+                f"tar -cf /dev/null --remove-files --add-file={f}/victima",
+                f"tar -cf /dev/null --remove-f --add-f {f}/victima",
+                f"tar -cf x.tar -C {f} --remove-files victima", "tar -cf x.tar --remove-files -T lista",
+                f"tar -cf /dev/null --remove-files {f}/victima")
+        self.si("tar -cf x.tar --remove-files --add-file a", f"tar -cf x.tar --add-file {f}/leido",
+                f"tar -cf x.tar -C {f} leido", "tar -cf x.tar -T lista", "tar -cf x.tar --remove-files a b")
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "solo-lectura", "tmp": False})
+        self.no(f"tar -cf /dev/null --remove-files --add-file {f}/victima")
+
+    def test_c26_git_mira_sus_opciones_enteras(self):
+        """C26 (pasadas 5 y 6 del 12-dic): desde C10, git clone lee «--upload-p» como --upload-pack y se lleva su
+        valor, pero la guarda de las opciones que lanzan programas miraba lo escrito: el clon pasaba. Las guardas
+        miran ahora la opción entera. En las subórdenes sin lista de opciones (fetch, push, grep, diff…), una
+        abreviatura de una opción que lanza programas, o de --output, cuenta como ella."""
+        f = self.fuera
+        self.no(f"git clone --no-local --upload-p {f}/programa {f}/repo copia",
+                f"git clone --upload-pa={f}/programa {f}/repo copia",
+                f"git clone --conf core.sshCommand={f}/p {f}/repo copia",
+                f"git clone --templ={f}/plantilla {f}/repo copia",
+                f"git fetch --upload-p={f}/programa origin", f"git ls-remote --upload-p={f}/programa origin",
+                f"git push --rece={f}/programa origin", "git grep --open-files -e x", "git grep --open -e x",
+                f"git diff --outp={f}/salida", f"git log --outpu {f}/salida")
+        self.si("git clone --dep 1 https://example.org/r.git copia", "git diff --outp=salida", "git log --oneline -3",
+                "git grep -e x", "git fetch origin")
+
+    def test_c27_zip_deja_entero_el_valor_de_una_opcion(self):
+        """C27 (pasada 5 del 12-dic): _zip_cortas partía también la palabra que es el valor de una opción. En
+        «zip -P -qt <fuera>/a.zip src», la contraseña «-qt» salía como -q -t, -t se llevaba el archivo como fecha y
+        solo se veía src.zip. Una opción que espera su valor en la palabra siguiente se la lleva entera, sea corta o
+        larga. Y -TT se busca en lo que zip lee como opción, no hasta el primer «--», que puede ser una contraseña."""
+        f = self.fuera
+        self.no(f"zip -P -qt {f}/a.zip src", f"zip -qP -qt {f}/a.zip src", f"zip --password -qt {f}/a.zip src",
+                f"zip --passw -qt {f}/a.zip src", f"zip -lf -qt {f}/a.zip src", "zip -T -P -- -TT cat out.zip a")
+        self.si("zip -P secreto out.zip a", "zip -P -qt out.zip a", "zip --password -qt out.zip a", "zip -e out.zip a",
+                "zip -- out.zip -TT")
+
+    def test_zstd_escribe_en_su_carpeta_de_salida(self):
+        """El hueco de zstd que dejó apuntado la revisión del 12-dic: --output-dir-flat y --output-dir-mirror dejan
+        cada archivo en otra carpeta (con «=», la carpeta no se veía), --trace escribe un registro, también con -c, y
+        con --filelist los archivos salen de una lista."""
+        f = self.fuera
+        self.no(f"zstd --output-dir-flat={f} a", f"zstd --output-dir-flat {f} a", f"zstd --output-dir-mirror={f} a",
+                f"zstd -d --output-dir-flat={f} a.zst", f"unzstd --output-dir-flat={f} a.zst",
+                f"zstdmt --output-dir-flat={f} a", f"zstd --trace={f}/registro a", f"zstd -c --trace {f}/registro a",
+                "zstd --filelist lista", "zstd --output-dir-mirror=salida -r ../repo")
+        self.si("zstd --output-dir-flat=salida a", "zstd --output-dir-mirror=salida sub/a", "zstd -c a",
+                "zstd -o a.zst a", "zstd --trace=registro a", "zstd -D diccionario a", "gzip a")
 
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
