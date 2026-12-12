@@ -104,12 +104,6 @@ class Config(EntornoCodex):
         self.assertEqual(d["sandbox_workspace_write"], {"network_access": True})   # sin las raíces de antes
         self.assertIsNone(codex.planear_config(maquina, Mapa(maquina)))
 
-    def test_sandbox_codex_con_un_valor_que_no_existe(self):
-        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{self.drive}\nsandbox_codex|nunca\n")
-        maquina = cargar()
-        self.assertFalse(maquina.apaga_sandbox_codex)
-        self.assertTrue(any("sandbox_codex" in e and "respetar" in e and "apagar" in e for e in maquina.errores))
-
     def test_config_ilegible_no_se_toca(self):
         ruta = os.path.join(self.codex_home, "config.toml")
         escribir(ruta, "esto = no es toml [\n")
@@ -119,6 +113,16 @@ class Config(EntornoCodex):
             aplicar()
         with open(ruta, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "esto = no es toml [\n")
+
+
+class SandboxEnLaConf(EntornoCodex):
+    """Lo que no lee ni escribe config.toml no se salta sin tomllib (Python 3.9 y 3.10)."""
+
+    def test_sandbox_codex_con_un_valor_que_no_existe(self):
+        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{self.drive}\nsandbox_codex|nunca\n")
+        maquina = cargar()
+        self.assertFalse(maquina.apaga_sandbox_codex)
+        self.assertTrue(any("sandbox_codex" in e and "respetar" in e and "apagar" in e for e in maquina.errores))
 
 
 class Hooks(EntornoCodex):

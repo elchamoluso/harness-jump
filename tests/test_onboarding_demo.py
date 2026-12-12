@@ -1,5 +1,7 @@
 """Tests for `agentes init` onboarding wizard and `agentes demo` offline workflow."""
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -10,7 +12,7 @@ import unittest
 from unittest import mock
 
 import apoyo  # noqa: F401
-from agentes import demo, onboarding
+from agentes import cli, demo, onboarding
 
 
 class OnboardingAndDemo(unittest.TestCase):
@@ -53,6 +55,48 @@ class OnboardingAndDemo(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(cerebro, "evals", "starter.json")))
         with open(os.path.join(cerebro, "rules.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["version"], 1)
+
+    def test_init_guarda_rutas_absolutas_aunque_le_den_una_relativa(self):
+        # P3-15 (revisión 4): «agentes init --drive ./trabajo» guardaba la ruta relativa en maquina.conf, y luego se
+        # leía desde cualquier otra carpeta.
+        home = os.path.join(self.tmp, "home")
+        conf = os.path.join(home, ".config", "agentes", "maquina.conf")
+        os.environ["HOME"] = home
+        os.environ["AGENTES_MAQUINA_CONF"] = conf
+        trabajo = os.path.join(self.tmp, "trabajo")
+        os.makedirs(os.path.join(trabajo, "Proyecto A"))
+
+        def lineas():
+            with open(conf, encoding="utf-8") as fh:
+                return fh.read().splitlines()
+
+        antes = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            res = onboarding.init_maquina(drive="./trabajo", maquina_id="rel")
+            self.assertEqual(res["drive"], trabajo)
+            self.assertIn(f"drive|{trabajo}", lineas())
+            self.assertIn(f"compartidas|{trabajo}", lineas())
+            with open(conf, "w", encoding="utf-8") as fh:
+                fh.write("maquina|rel\n")              # la que deja install.sh cuando no encuentra la Drive
+            from agentes import maquina as mod_maquina
+            # Sin el montaje de ChromeOS (esta máquina puede tener el de verdad): solo vale la carpeta que se le da.
+            with mock.patch.object(mod_maquina, "detectar_drive", return_value=None):
+                self.assertTrue(onboarding.init_maquina(drive="trabajo")["drive_added"])
+            self.assertIn(f"drive|{trabajo}", lineas())
+            self.assertIn(f"compartidas|{trabajo}", lineas())
+            onboarding.init_maquina(drive="~/carpeta", maquina_id="rel", force=True)
+            self.assertIn(f"drive|{os.path.join(home, 'carpeta')}", lineas())
+        finally:
+            os.chdir(antes)
+
+    def test_la_ayuda_de_init_habla_tambien_de_una_carpeta_local(self):
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida), self.assertRaises(SystemExit):
+            cli.main(["init", "--help"])
+        texto = " ".join(salida.getvalue().split())
+        self.assertIn("o una carpeta local", texto)
+        self.assertIn("<carpeta>/Cerebro", texto)
 
     def test_c3_init_preserves_existing_drive_and_m6_shared_drives_name(self):
         home = os.path.join(self.tmp, "home2")

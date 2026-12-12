@@ -1,6 +1,8 @@
 """Tests for `reflexionar.py`: signals, omitted-is-inherited, isolated/sequential probing, the measured-improvement
 rule, and EXPERIENCE.md with its lessons (or NO_ENTRY) and index."""
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -11,7 +13,7 @@ import unittest
 from unittest import mock
 
 import apoyo  # noqa: F401
-from agentes import evaluar, ledger, memoria, reflexionar
+from agentes import cli, evaluar, ledger, memoria, reflexionar
 
 
 class ReflexionarTest(unittest.TestCase):
@@ -27,6 +29,22 @@ class ReflexionarTest(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self.env_antes)
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_una_suite_que_no_existe_o_no_es_json_sale_con_2_sin_traza(self):
+        # P3-15 (revisión 4): «agentes eval» ya lo hacía; «agentes reflexionar» enseñaba la traza de Python.
+        for _ in range(2):
+            ledger.registrar("sync", "error", detail="fallo de prueba")
+        mala = os.path.join(self.tmp, "mala.json")
+        with open(mala, "w", encoding="utf-8") as fh:
+            fh.write("no es json")
+        for suite in (os.path.join(self.tmp, "no-existe.json"), mala):
+            with self.subTest(suite=os.path.basename(suite)):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    codigo = cli.main(["reflexionar", "--harness", self.harness, "--ledger", self.ledger_path,
+                                       "--eval-suite", suite])
+                self.assertEqual(codigo, 2)
+                self.assertTrue(err.getvalue().startswith("agentes reflexionar: "), err.getvalue())
 
     def test_collects_signals_and_respects_read_only_by_default(self):
         ledger.registrar("firewall", "deny", agent="agy", target="run_command", detail="cat ~/secrets/key")

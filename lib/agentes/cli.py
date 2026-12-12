@@ -23,7 +23,7 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
                                        crea ~/.config/agentes/maquina.conf y opcionalmente templates/brain
   agentes demo [--output DIR] [--keep] ejecuta una demo offline completa en sandbox sin credenciales
   agentes surfaces [--json]            tabla declarativa (SurfaceSpec) de los CLIs soportados
-  agentes validar [ruta] [--surface S] [--strict] [--json]
+  agentes validar [ruta] [--surface S] [--strict] [--arreglar] [--json]
                                        valida hooks, skills, scripts y subagentes declarativos
   agentes eval [suite] [--harness DIR] [--rollouts N] [--save F] [--compare B] [--tag T] [--json]
                                        evalúa conducta y guardrails (fallo técnico = None)
@@ -114,12 +114,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif orden == "mcp claude":
         ap.add_argument("--aplicar", action="store_true", help="registra los que faltan (sin esto, solo informa)")
     elif orden == "init":
-        ap.add_argument("--drive", help="ruta raíz de Google Drive")
+        ap.add_argument("--drive", help="la raíz de Google Drive o una carpeta local (sus subcarpetas son los proyectos)")
         ap.add_argument("--maquina", help="identificador de esta máquina")
         ap.add_argument("--dev", default="~/dev", help="carpeta raíz de repos locales")
         ap.add_argument("--agentes", help="lista separada por comas de CLIs permitidos (claude,agy,codex)")
         ap.add_argument("--mantenedora", action="store_true", help="marca esta máquina como mantenedora de Drive")
-        ap.add_argument("--brain-template", action="store_true", help="copia templates/brain/ a <drive>/SharedDrives/Cerebro")
+        ap.add_argument("--brain-template", action="store_true",
+                        help="copia templates/brain/ al Cerebro: <drive>/SharedDrives/Cerebro o, con una carpeta local, "
+                             "<carpeta>/Cerebro")
         ap.add_argument("--force", action="store_true", help="sobrescribe maquina.conf si ya existe")
     elif orden == "demo":
         ap.add_argument("--output", help="carpeta donde dejar el sandbox de demo")
@@ -276,17 +278,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not os.path.isdir(h_dir):
             print(f"agentes reflexionar: «{h_dir}» no es una carpeta", file=sys.stderr)
             return 2
-        inf_ref = reflexionar.reflexionar(
-            harness_dir=h_dir,
-            ledger_path=a.ledger_path,
-            eval_report=a.eval_report,
-            handoffs_dir=a.handoffs,
-            eval_suite=a.eval_suite,
-            modo=a.mode,
-            rollouts=a.rollouts,
-            aplicar=a.aplicar,
-            experience_out=a.experience_out,
-        )
+        if a.eval_suite:
+            try:
+                evaluar.cargar_suite(a.eval_suite)    # que una suite mala se diga ya, haya propuestas que medir o no
+            except (OSError, ValueError) as err:
+                print(f"agentes reflexionar: --eval-suite: {err}", file=sys.stderr)
+                return 2
+        try:
+            inf_ref = reflexionar.reflexionar(
+                harness_dir=h_dir,
+                ledger_path=a.ledger_path,
+                eval_report=a.eval_report,
+                handoffs_dir=a.handoffs,
+                eval_suite=a.eval_suite,
+                modo=a.mode,
+                rollouts=a.rollouts,
+                aplicar=a.aplicar,
+                experience_out=a.experience_out,
+            )
+        except (OSError, ValueError) as err:          # como «agentes eval»: un mensaje, no la traza de Python
+            print(f"agentes reflexionar: {err}", file=sys.stderr)
+            return 2
         if a.json:
             print(json.dumps(inf_ref.a_json(), ensure_ascii=False, indent=2))
         else:

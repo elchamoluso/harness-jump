@@ -32,14 +32,14 @@ flowchart TB
         direction LR
         CONF["~/.config/agentes/\nmaquina.conf\n(ID máquina + montaje Drive)"]
         AG["harness-jump (Core)<br/>Python 3.9+ · biblioteca estándar · 0 deps<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
-        GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
-        GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
-        RUTAS["rutas-jump (Opcional · MIT)\n~1.300 LOC Bash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
+        GWS["gws-cuentas (Opcional · MIT)\nBash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
+        GRAF["graphify-global (Opcional)\nBash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
+        RUTAS["rutas-jump (Opcional · MIT)\nBash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
         direction LR
-        FW["Cortafuegos unificado\n• PreToolUse en agy (shell.py 2.308 LOC)\n• execpolicy en Codex (agentes.rules)\n• deny/ask en Claude\n• bloquea ~/secrets, logins, git push y envío directo"]
+        FW["Cortafuegos unificado\n• PreToolUse en agy (analizador de Bash en shell.py)\n• execpolicy en Codex (agentes.rules)\n• deny/ask en Claude\n• bloquea ~/secrets, logins, git push y envío directo"]
         SHIMS["Shims en ~/.local/bin\n• cuenta-shim (gws / gcloud / clasp)\n• codex-shim (MCP por carpeta)\n• graphify-shim (bloquea LLM)\n• figma-puente (agy → Codex/Claude)"]
     end
 
@@ -143,25 +143,26 @@ flowchart LR
 | `handoffs.md` | Índice agregado y autogenerado de handoffs abiertos en los proyectos. |
 | `memoria/` | Índice `MEMORY.md` (<17 KB) y notas atómicas sobre el funcionamiento del propio sistema. |
 
-### 6.2 Motor Core (`lib/agentes/` — 34 módulos Python + 3 binarios, ~12.000 LOC, 0 dependencias)
+### 6.2 Motor Core (`lib/agentes/` y `bin/`, sin dependencias)
 
 | Grupo | Módulos | Responsabilidad |
 |---|---|---|
-| **Identidad, Superficies y Mapa** | `maquina.py`, `ficha.py`, `proyectos.py`, `surface.py`, `util.py`, `toml_simple.py` | Detecta máquina, montajes Drive (Linux/ChromeOS/macOS NFC-NFD), mapa de proyectos, registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`, `opencode`) y parser TOML sin deps. |
+| **Identidad, Superficies y Mapa** | `maquina.py`, `ficha.py`, `proyectos.py`, `surface.py`, `util.py`, `toml_simple.py` | Detecta máquina, montajes Drive (Linux/ChromeOS/macOS NFC-NFD), mapa de proyectos, registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`) y parser TOML sin deps. |
 | **Contexto, Instrucciones y Atomicidad** | `instrucciones.py`, `contexto.py`, `generar.py`, `hook.py`, `comparar.py`, `runmark.py` | Calcula cascada de `AGENTS.md`, `ContextTree.layout` compacto, compila reglas globales, inyecta `sub_agents/`, ejecuta `SessionStart` y garantiza escrituras atómicas + SHA-256 (`tree_fingerprint`). |
-| **Memoria, Validación y Mantenimiento** | `memoria.py`, `iniciar.py`, `revisar.py`, `validar.py`, `mantener.py`, `doctor.py` | Enlaza memorias (con `harness_fingerprint`), audita Drive (`revisar`), valida hooks/skills/scripts/subagentes (`validar.py`), ejecuta cron y backups diarios. |
+| **Memoria, Validación y Mantenimiento** | `memoria.py`, `iniciar.py`, `revisar.py`, `validar.py`, `mantener.py`, `doctor.py`, `versiones.py` | Enlaza memorias (con `harness_fingerprint`), audita Drive (`revisar`), valida hooks/skills/scripts/subagentes (`validar.py`), ejecuta cron y backups diarios; `doctor` avisa de las versiones de los CLI que no se han probado (`versiones.py`). |
 | **Adaptación Multi-CLI, MCP y Onboarding** | `claude.py`, `codex.py`, `instalar.py`, `mcp.py`, `onboarding.py`, `demo.py`, `cli.py` | Adapta `settings.json`, `config.toml`, skills curadas, catálogo MCP, wizard `agentes init`, `agentes demo` (10 checks offline) y CLI unificada. |
-| **Seguridad, Trazabilidad y Harnessing** | `reglas.py`, `cortafuegos.py`, `shell.py`, `largas.py`, `envguard.py`, `ledger.py`, `evaluar.py`, `reflexionar.py` | Parser completo de Bash (`shell.py`), `PreToolUse` + `rules.json`, `scrub_env`, `ledger.jsonl`, `agentes eval` (`None` en fallo técnico) y `agentes reflexionar` (*Propose → Probe → Compose* + `EXPERIENCE.md`). |
+| **Seguridad, Trazabilidad y Harnessing** | `reglas.py`, `cortafuegos.py`, `shell.py`, `largas.py`, `envguard.py`, `secretos.py`, `ledger.py`, `evaluar.py`, `reflexionar.py` | Parser completo de Bash (`shell.py`), `PreToolUse` + `rules.json`, `scrub_env`, tachado de secretos en lo que se escribe o se enseña (`secretos.py`), `ledger.jsonl`, `agentes eval` (`None` en fallo técnico) y `agentes reflexionar` (*Propose → Probe → Compose* + `EXPERIENCE.md`). |
+| **Paquete** | `__init__.py`, `__main__.py` | `KIT` (el clon, o la copia que lleva el wheel) y la versión; `python3 -I -m agentes`. |
 | **Binarios / Shims** | `bin/agentes`, `bin/codex-shim`, `bin/figma-puente` | Punto de entrada CLI, scrubbing de claves ajenas + MCP dinámico en Codex y puente para herramientas externas con entorno saneado. |
 
 ### 6.3 Módulos opcionales del ecosistema
 
-| Módulo | Tamaño | Qué aporta al harness | Estado OSS actual |
+| Módulo | Lenguaje | Qué aporta al harness | Estado OSS actual |
 |---|---|---|---|
-| **`gws-cuentas`** | ~1.250 LOC Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). | Público MIT (`elchamoluso/gws-cuentas`), 0 refs personales |
-| **`graphify-global`** | ~1.024 LOC Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
+| **`gws-cuentas`** | Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). | Público MIT (`elchamoluso/gws-cuentas`), 0 refs personales |
+| **`graphify-global`** | Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
-| **`rutas-jump`** | ~1.300 LOC Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
+| **`rutas-jump`** | Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
 
 ---
 

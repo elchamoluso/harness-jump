@@ -1,7 +1,10 @@
 """«agentes validar»: el tope de lo que carga siempre cada CLI, el AGENTS.md vacío y --arreglar para las skills."""
 
+import contextlib
+import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -9,7 +12,7 @@ import tempfile
 import unittest
 
 import apoyo  # noqa: F401
-from agentes import reflexionar, validar
+from agentes import cli, reflexionar, validar
 
 
 class Base(unittest.TestCase):
@@ -170,6 +173,21 @@ class Arreglar(Base):
         self.assertIn("## 2026-12-01 · vuelta anterior", txt)
         self.assertIn("- vieja", txt)
         self.assertTrue(txt.rstrip().endswith("## nueva"))
+
+
+class Ayuda(unittest.TestCase):
+    def test_la_ayuda_general_nombra_todas_las_opciones_de_validar(self):
+        # P3-15 (revisión 4): «agentes --help» no decía que validar tiene --arreglar.
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida), self.assertRaises(SystemExit):
+            cli.main(["validar", "--help"])
+        opciones = set(re.findall(r"--[a-z][a-z-]*", salida.getvalue())) - {"--help"}
+        self.assertIn("--arreglar", opciones)
+        lineas = cli.AYUDA.splitlines()
+        i = next(n for n, ln in enumerate(lineas) if ln.strip().startswith("agentes validar"))
+        for opcion in sorted(opciones):
+            with self.subTest(opcion=opcion):
+                self.assertIn(f"[{opcion}", lineas[i])
 
 
 if __name__ == "__main__":
