@@ -32,8 +32,10 @@ PATRONES: Tuple[Tuple[str, "re.Pattern[str]"], ...] = tuple((tipo, re.compile(p)
     ("clave privada PEM", _PEM_BEGIN + r"[^-]*(?:-(?!----)[^-]*)*-----END " + _PEM_TIPO + r"-----"),
     ("clave privada PEM", _PEM_BEGIN + r"(?:" + _PEM_LINEA + r")*"),
     ("clave de Anthropic", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
-    # Con al menos un dígito y 32 caracteres: un nombre como «sk-review-pull-requests» no es una clave.
-    ("clave de OpenAI", r"\bsk-(?:proj-|svcacct-|admin-)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}"),
+    # Las de ahora llevan su prefijo (proyecto, cuenta de servicio, administración o de usuario); las antiguas, 32 o
+    # más letras y dígitos sin guiones. Un nombre como «sk-review-pull-requests-2026-12-12» no es ninguna de las dos.
+    ("clave de OpenAI", r"\bsk-(?:proj|svcacct|admin|None)-[A-Za-z0-9_-]{32,}"),
+    ("clave de OpenAI", r"\bsk-(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{32,}(?![A-Za-z0-9_-])"),
     ("token de GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})"),
     ("clave de Google", r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])"),
     ("secreto OAuth de Google", r"\bGOCSPX-[A-Za-z0-9_-]{20,}"),
@@ -44,8 +46,10 @@ PATRONES: Tuple[Tuple[str, "re.Pattern[str]"], ...] = tuple((tipo, re.compile(p)
     ("clave de Stripe", r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
     ("token de npm", r"\bnpm_[A-Za-z0-9]{36}\b"),
     ("token de Hugging Face", r"\bhf_[A-Za-z0-9]{30,}"),
-    ("JWT", r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
-    ("token Bearer", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{20,}"),
+    # Al principio de su tramo: con «\b», cada «-eyJ» de un texto largo volvía a recorrer el resto (cuadrático).
+    ("JWT", r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+    # En la misma línea: «Bearer» al final de una línea y una palabra larga en la siguiente no son un token.
+    ("token Bearer", r"(?i)\bbearer[ \t]+[A-Za-z0-9._~+/=-]{20,}"),
 ))
 
 

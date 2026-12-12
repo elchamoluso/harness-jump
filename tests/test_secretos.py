@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 import apoyo  # noqa: F401
@@ -34,6 +33,22 @@ def pem(tipo="", cuerpo=4, cabeceras=(), fin=True):
     if fin:
         lineas.append("-----END " + tipo + "PRIVATE KEY" + (" BLOCK" if tipo == "PGP " else "") + "-----")
     return "\n".join(lineas)
+
+
+def segundos(texto):
+    """Lo que tarda buscar() con «texto», medido en otro proceso: si un patrón vuelve atrás sin fin, el test falla a
+    los 20 s en vez de colgar la suite."""
+    codigo = ("import sys, time; sys.path.insert(0, sys.argv[1]); from agentes import secretos; "
+              "t = sys.stdin.buffer.read().decode('utf-8'); t0 = time.perf_counter(); secretos.buscar(t); "
+              "print(time.perf_counter() - t0)")
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", codigo, os.path.join(apoyo.KIT, "lib")],
+                           input=texto.encode("utf-8"), capture_output=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        return float("inf")
+    if r.returncode != 0:
+        raise AssertionError(r.stderr.decode("utf-8", "replace"))
+    return float(r.stdout)
 
 
 class Buscar(unittest.TestCase):
@@ -111,9 +126,7 @@ class ClavesPEM(unittest.TestCase):
             ("bloques enteros", (pem("RSA ") + "\n") * 2_500),
         ):
             with self.subTest(nombre=nombre):
-                t0 = time.perf_counter()
-                secretos.buscar(texto)
-                self.assertLess(time.perf_counter() - t0, 1.0)
+                self.assertLess(segundos(texto), 1.0)
 
 
 class Solapes(unittest.TestCase):
@@ -140,6 +153,48 @@ class Solapes(unittest.TestCase):
         hallados = secretos.buscar(f"a {GITHUB}\nb {YA29}\nc {OPENAI}")
         self.assertEqual([(h.tipo, h.linea) for h in hallados],
                          [("token de GitHub", 1), ("token OAuth de Google", 2), ("clave de OpenAI", 3)])
+
+
+class FalsosPositivos(unittest.TestCase):
+    """P2-12 (revisión 4): «Bearer» seguido de un salto de línea, o una skill «sk-…» con fecha, no son secretos."""
+
+    def test_bearer_solo_con_espacio_o_tabulador(self):
+        for texto in ("Bearer\nauthentication-middleware-config", "bearer\r\nauthentication-middleware-config",
+                      "Usa el esquema Bearer\n\nauthentication_middleware_configuration"):
+            with self.subTest(texto=texto):
+                self.assertEqual(secretos.buscar(texto), [])
+        for sep in (" ", "\t", " \t "):
+            with self.subTest(sep=sep):
+                [h] = secretos.buscar("x Bearer" + sep + "abc.DEF-ghi_" * 3)
+                self.assertEqual((h.tipo, h.inicio), ("token Bearer", 2))
+
+    def test_openai_con_prefijo_moderno_o_antigua_sin_guiones(self):
+        cuerpo = "Ab3x_" * 9 + "-Zq7"
+        antigua = "sk" + "-" + "Kq7x" * 5 + "T3Blbk" + "FJ" + "Wd2m" * 5    # 48 caracteres sin guiones
+        for clave in ("sk" + "-proj-" + cuerpo, "sk" + "-svcacct-" + cuerpo, "sk" + "-admin-" + cuerpo,
+                      "sk" + "-None-" + cuerpo, antigua):
+            with self.subTest(clave=clave[:10]):
+                self.assertEqual([(h.tipo, h.inicio, h.fin) for h in secretos.buscar(f"«{clave}»")],
+                                 [("clave de OpenAI", 1, 1 + len(clave))])
+
+    def test_un_nombre_de_skill_con_guiones_no_es_una_clave(self):
+        for nombre in ("sk-review-pull-requests-rapido-2026-12-12", "sk-reviewer2026rapidoylimpiocompleto-v2",
+                       "sk-revisa-los-pull-requests-de-la-semana-42", "sk-" + "sinningundigitoenelnombre" * 2):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(secretos.buscar(f"la skill {nombre} y su carpeta .claude/skills/{nombre}/"), [])
+
+    def test_ningun_patron_vuelve_atras_cuadraticamente(self):
+        """Un texto de 1 MB hecho para que un patrón recorra el resto del texto en cada comienzo posible."""
+        for nombre, texto in (
+            ("«sk-» sin dígitos", "sk-" * 330_000),
+            ("«sk-proj-» cortos", ("sk" + "-proj-" + "ab-" * 8 + " ") * 30_000),
+            ("JWT sin puntos", ("-eyJ" + "a" * 250) * 4_000),
+            ("JWT con un punto", ("-eyJ" + "a" * 20 + ".eyJ" + "b" * 1_000) * 1_000),
+            ("Bearer y espacios", ("Bearer" + " " * 1_000 + "x") * 1_000),
+            ("ya29 con puntos al final", ("ya" + "29." + "a" * 18 + "." * 1_000 + " ") * 1_000),
+        ):
+            with self.subTest(nombre=nombre):
+                self.assertLess(segundos(texto), 1.0)
 
 
 class Escrituras(unittest.TestCase):
