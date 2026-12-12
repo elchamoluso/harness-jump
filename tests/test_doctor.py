@@ -1,5 +1,7 @@
 """«agentes doctor»: cada fallo dice cómo se arregla, avisa de versiones no probadas, y Codex sale también del PATH."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -8,8 +10,9 @@ import unittest
 from unittest import mock
 
 from apoyo import KIT, Entorno, escribir
-from agentes import codex, doctor, toml_simple, versiones
+from agentes import cli, codex, doctor, toml_simple, versiones
 from agentes.maquina import cargar
+from agentes.util import bonita
 
 
 def lineas(maquina):
@@ -52,6 +55,101 @@ class Versiones(unittest.TestCase):
         self.assertEqual(versiones.de_texto("2.1.346 (Claude Code)"), "2.1.346")
         self.assertIn("0.163.x", versiones.aviso("codex", "0.170.2"))
         self.assertIsNone(versiones.aviso("codex", "0.163.9"))
+        self.assertIsNone(versiones.probada("claude", "cli.js"))       # lo que no es una versión no se compara
+        self.assertIsNone(versiones.aviso("claude", "cli.js"))
+
+
+def ejecutable(ruta, texto):
+    escribir(ruta, texto)
+    os.chmod(ruta, 0o755)
+    return ruta
+
+
+class VersionDeClaude(Entorno):
+    """P2-8 (revisión 4): con nvm, la ruta lleva «/versions/» y salía «Claude Code cli.js»; y un --version que falla
+    daba por versión cualquier número de su error."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        os.environ["PATH"] = f"{self.bin}:/usr/bin:/bin"
+
+    def enlazar(self, destino):
+        os.symlink(destino, os.path.join(self.bin, "claude"))
+
+    def test_con_nvm_se_pregunta_la_version(self):
+        cli = os.path.join(self.home, ".nvm", "versions", "node", "v22.11.0", "lib", "node_modules", "@anthropic-ai",
+                           "claude-code", "cli.js")
+        self.enlazar(ejecutable(cli, '#!/bin/sh\necho "2.1.346 (Claude Code)"\n'))
+        self.assertEqual(doctor._version_claude(), "2.1.346")
+        self.assertNotIn("cli.js", " ".join(x.texto for x in doctor._agentes(cargar())))
+
+    def test_con_el_instalador_nativo_la_version_es_el_nombre(self):
+        # Sale con 1: si se le preguntara, no habría versión.
+        nativo = ejecutable(os.path.join(self.home, ".local", "share", "claude", "versions", "2.1.346"),
+                            "#!/bin/sh\nexit 1\n")
+        self.enlazar(nativo)
+        self.assertEqual(doctor._version_claude(), "2.1.346")
+
+    def test_un_version_que_falla_no_da_version(self):
+        roto = ejecutable(os.path.join(self.bin, "roto"),
+                          '#!/bin/sh\necho "Error: node v20.11.0 no vale; mira /usr/lib/python3.13" >&2\nexit 1\n')
+        self.assertIsNone(versiones.preguntar(roto))
+        self.enlazar(roto)
+        self.assertIsNone(doctor._version_claude())
+
+
+class RemediosQueSirven(Entorno):
+    """P2-9 (revisión 4): instalado con pipx, KIT no trae install.sh ni modules/ y los remedios los nombraban; una
+    carpeta local necesita también «compartidas|»; y los hooks llaman a ~/.local/bin/agentes aunque «agentes» esté en
+    otro sitio del PATH."""
+
+    def remedios(self):
+        return " | ".join(x.remedio or "" for _, ls in doctor.comprobar(cargar()) for x in ls)
+
+    def con_avisos_de_graphify(self):
+        escribir(os.path.join(self.home, ".claude", "settings.json"), json.dumps({"hooks": {"PreToolUse": [
+            {"matcher": "*", "hooks": [{"type": "command", "command": "graphify hook-guard"}]}]}}))
+
+    def test_instalado_como_paquete_no_nombra_lo_que_no_trae(self):
+        kit = os.path.join(self.tmp, "site-packages", "agentes", "_kit")      # como en el wheel: sin install.sh
+        os.makedirs(os.path.join(kit, "bin"))
+        self.con_avisos_de_graphify()
+        with mock.patch.object(doctor, "KIT", kit):
+            remedios = self.remedios()
+        self.assertIn("pipx ensurepath", remedios)
+        for falta in ("install.sh", "modules", "pyproject.toml"):
+            self.assertNotIn(os.path.join(bonita(kit), falta), remedios)
+        self.assertNotIn(f"pipx install {bonita(kit)}", remedios)
+        self.assertIn("desde un clon del repo", remedios)
+
+    def test_desde_un_clon_se_nombra_su_ruta(self):
+        self.con_avisos_de_graphify()
+        remedios = self.remedios()
+        self.assertIn(bonita(os.path.join(KIT, "modules", "gws-cuentas", "install.sh")), remedios)
+        self.assertIn(bonita(os.path.join(KIT, "modules", "graphify-global", "install.sh")), remedios)
+        self.assertIn(f"./install.sh desde {bonita(KIT)}", remedios)
+
+    def test_una_carpeta_local_necesita_tambien_compartidas(self):
+        local = os.path.join(self.tmp, "proyectos")
+        os.makedirs(local)
+        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{local}\n")
+        [linea] = [x for x in doctor._drive(cargar()) if x.simbolo == "✗"]
+        self.assertIn("compartidas|<carpeta>", linea.remedio)
+        self.assertIn("drive|<carpeta>", linea.remedio)
+
+    def test_en_el_path_pero_no_donde_lo_llaman_los_hooks(self):
+        otra = ejecutable(os.path.join(self.tmp, "venv", "bin", "agentes"), "#!/bin/sh\nexit 0\n")
+        os.environ["PATH"] = f"{os.path.dirname(otra)}:/usr/bin:/bin"
+        [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
+        self.assertEqual(linea.simbolo, "⚠")
+        self.assertIn(f"ln -sf {otra} ~/.local/bin/agentes", linea.remedio)
+        enlace = os.path.join(self.home, ".local", "bin", "agentes")
+        os.makedirs(os.path.dirname(enlace))
+        os.symlink(otra, enlace)
+        [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
+        self.assertEqual(linea.simbolo, "✓")
 
 
 def codex_de_mentira(ruta, version="0.163.0"):
@@ -110,6 +208,30 @@ class CodexEnElPath(Entorno):
             seccion = dict(doctor.comprobar(cargar()))["Codex"]
         self.assertTrue(any(x.simbolo == "⚠" and "tomllib" in x.texto for x in seccion))
         self.assertFalse([x for x in seccion if "config.toml con las claves" in x.texto])
+
+    def test_sin_tomllib_el_config_no_esta_al_dia_sino_sin_saber(self):
+        # P2-13 (revisión 4): sin tomllib, planear_config() no planea nada y estado() lo daba por bueno (True).
+        with mock.patch.object(toml_simple, "disponible", return_value=False):
+            self.assertIsNone(codex.estado(cargar())["config"])
+        if toml_simple.disponible():                   # con tomllib (3.11 o más), sí se sabe
+            self.assertIn(codex.estado(cargar())["config"], (True, False))
+
+    def test_sin_tomllib_sincronizar_avisa_de_que_no_toca_el_config(self):
+        for ensayo in (True, False):
+            with self.subTest(ensayo=ensayo):
+                salida = io.StringIO()
+                with mock.patch.object(toml_simple, "disponible", return_value=False), \
+                        contextlib.redirect_stdout(salida):
+                    cli._sincronizar(cargar(), ensayo)
+                [aviso] = [ln for ln in salida.getvalue().splitlines() if "tomllib" in ln]
+                self.assertTrue(aviso.startswith("⚠ Codex:"), aviso)
+                self.assertIn("config.toml", aviso)
+                self.assertIn("3.11", aviso)
+        if toml_simple.disponible():                   # con tomllib (3.11 o más), ni una palabra
+            salida = io.StringIO()
+            with contextlib.redirect_stdout(salida):
+                cli._sincronizar(cargar(), True)
+            self.assertNotIn("tomllib", salida.getvalue())
 
 
 if __name__ == "__main__":

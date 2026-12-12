@@ -22,7 +22,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 
 1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `maquinas/*.md`, and `memoria/`.
-2. **Zero-Dependency Core Engine (`lib/agentes/` · 34 Python modules, ~12.000 LOC)**
+2. **Zero-Dependency Core Engine (`lib/agentes/`; every module is listed in [`docs/architecture.md`](docs/architecture.md))**
    - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`).
    - `runmark.py`: atomic writes (`fsync` + `os.replace`) and SHA-256 tree fingerprinting.
    - `envguard.py`: subprocess credential scrubbing (`scrub_env` + `agentes env-exec`).
@@ -72,6 +72,8 @@ agentes init --brain-template
 ```
 
 The package has no dependencies (standard library only, Python 3.9+) and carries its templates and shims inside.
+Managing Codex's `~/.codex/config.toml` needs Python 3.11+ (`tomllib`); on 3.9 and 3.10 the rest works, and
+`agentes sincronizar` and `agentes doctor` say that file was left alone.
 Like `python3 -I bin/agentes`, the `agentes` command pipx makes never imports anything from the folder you run it
 in, which is often a Drive folder; if you call the module directly, keep the `-I`: `python3 -I -m agentes`. The
 optional modules (`modules/`) install from a clone, with their own `install.sh`.
@@ -99,7 +101,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes validar [path] [--surface S] [--strict] [--arreglar]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`; checks that no CLI silently truncates the `AGENTS.md` it always loads (agy per file at 24,000 bytes, Codex on the whole cascade) and that none is empty; warns about anything shaped like a secret in the files the harness loads or keeps as memory. `--arreglar` adds a line to the root `AGENTS.md` for each skill with no clear trigger, showing the diff |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |
 | `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
-| `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`) |
+| `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`); when two or more win alone, they are also measured together and adopted together only if the mix beats the best one, otherwise only the best is adopted. A memory note updates `MEMORY.md` inside the sandbox too, so what is adopted is exactly what was measured |
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
 | `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
@@ -115,6 +117,10 @@ everything else alone. **By default it does not touch Codex's sandbox.** Where C
 Google Drive FUSE mount it may not even start), you can turn it off for that machine with `sandbox_codex|apagar` in
 `~/.config/agentes/maquina.conf`: `sincronizar` then sets `sandbox_mode = "danger-full-access"`, and Codex runs
 commands with no sandbox, guarded only by the kit's `execpolicy` rules and its hook.
+
+All of this needs Python 3.11 or later, which brings `tomllib`. On Python 3.9 and 3.10 `sincronizar` leaves
+`config.toml` untouched (so neither `sandbox_codex|apagar` nor the MCP servers reach Codex) and prints a `⚠ Codex:` line
+saying so; `doctor` warns too.
 
 ---
 

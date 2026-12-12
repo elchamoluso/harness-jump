@@ -22,14 +22,14 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 
 1. **Plano de Control en la Nube (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (reglas comunes), `proyectos.json` (mapa de proyectos, silos, memoria delegada `@Proyecto`), `mcp.json` (catálogo MCP por globs), `rules.json` (reglas configurables del cortafuegos), `sub_agents/*/AGENT.md` (subagentes declarativos), `evals/starter.json`, `maquinas/*.md` y `memoria/`.
-2. **Motor Core sin dependencias (`lib/agentes/` · 34 módulos Python, ~12.000 LOC)**
+2. **Motor Core sin dependencias (`lib/agentes/`; todos sus módulos están en [`docs/architecture.md`](docs/architecture.md))**
    - `surface.py`: registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`).
    - `runmark.py`: escrituras atómicas (`fsync` + `os.replace`) y huella SHA-256 de árbol.
    - `envguard.py`: saneamiento de entorno por subproceso (`scrub_env` + `agentes env-exec`).
    - `validar.py`: validador estático para `hooks.json` (eventos PascalCase), `SKILL.md` (autotriggers), compilación Python en memoria (sin `__pycache__`), refs locales y `sub_agents/*/AGENT.md`.
    - `ledger.py`: ledger JSONL sin colisiones (`~/.cache/agentes/ledger.jsonl`) para ejecuciones, bloqueos, sync y evals.
    - `evaluar.py`: evaluador conductual desacoplado (`agentes eval`) con `None` en fallos técnicos y multi-rollout contrastivo.
-   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox; solo adopta lo que mejora una medida, y `EXPERIENCE.md` cuenta lo que se midió.
+   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox; solo adopta lo que mejora una medida (si ganan varias, las mide también juntas y, si la mezcla no mejora a la mejor, adopta solo esa; el índice `MEMORY.md` se pone al día dentro del sandbox), y `EXPERIENCE.md` cuenta lo que se midió.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.
@@ -72,9 +72,11 @@ agentes init --brain-template
 ```
 
 El paquete no tiene dependencias (solo la biblioteca estándar, Python 3.9 o más) y lleva dentro sus plantillas y sus
-shims. Como `python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo
-lanzas, que a menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los
-módulos opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
+shims. Gestionar el `~/.codex/config.toml` de Codex necesita Python 3.11 o más (`tomllib`); con 3.9 y 3.10 funciona todo
+lo demás, y `agentes sincronizar` y `agentes doctor` dicen que ese archivo se queda sin tocar. Como
+`python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo lanzas, que a
+menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los módulos
+opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
 
 ### Sin Google Drive
 
@@ -98,6 +100,10 @@ funcionar (en un montaje FUSE de Google Drive puede que ni arranque), puedes apa
 `sandbox_codex|apagar` en `~/.config/agentes/maquina.conf`: entonces `sincronizar` pone `sandbox_mode =
 "danger-full-access"`, y Codex ejecuta las órdenes sin sandbox, con solo las reglas `execpolicy` del kit y su hook de
 por medio.
+
+Todo esto necesita Python 3.11 o más, que trae `tomllib`. Con Python 3.9 y 3.10, `sincronizar` deja el `config.toml` sin
+tocar (así que ni `sandbox_codex|apagar` ni los MCP llegan a Codex) y lo dice en una línea `⚠ Codex:`; `doctor` también
+lo avisa.
 
 ---
 

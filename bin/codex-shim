@@ -7,19 +7,24 @@
 # Enciende los MCP de la carpeta: en config.toml están todos apagados, y aquí se añade
 # «-c mcp_servers.<nombre>.enabled=true» por cada uno que valga en la carpeta de la sesión (la actual, o la de
 # -C/--cd), según ~/.config/agentes/mcp-codex.tsv, que escribe «agentes sincronizar».
+es_codex() { [ -f "$1" ] && [ -x "$1" ]; } # un archivo ejecutable: una carpeta también tiene -x
 real=${AGENTES_CODEX_PREFIJO:-$HOME/.local/opt/codex}/bin/codex
-if [ ! -x "$real" ] && [ -z "${AGENTES_CODEX_PREFIJO:-}" ]; then
+if ! es_codex "$real" && [ -z "${AGENTES_CODEX_PREFIJO:-}" ]; then
     IFS=: read -r -a _dirs <<<"$PATH"
     for _d in "${_dirs[@]}"; do
-        [ -n "$_d" ] || continue # una entrada vacía es la carpeta actual: nunca un «codex» de ahí
+        # Solo rutas absolutas: una entrada vacía, «.» o relativa es la carpeta actual (o una de debajo), y un
+        # «codex» de ahí no se lanza nunca.
+        case $_d in /*) ;; *) continue ;; esac
         _c=$_d/codex
-        [ -f "$_c" ] && [ -x "$_c" ] || continue
+        es_codex "$_c" || continue
+        # Él mismo, aunque no haya «readlink -f» (macOS antes de 12.3): sin esto se lanzaría a sí mismo sin fin.
+        [ "$_c" -ef "$0" ] && continue
         case $(readlink -f "$_c" 2>/dev/null || printf '%s' "$_c") in */codex-shim) continue ;; esac
         real=$_c
         break
     done
 fi
-if [ ! -x "$real" ]; then
+if ! es_codex "$real"; then
     printf 'codex: no encuentro el Codex de verdad (ni en %s ni en el PATH) (harness-jump)\n' \
         "${AGENTES_CODEX_PREFIJO:-$HOME/.local/opt/codex}" >&2
     exit 127

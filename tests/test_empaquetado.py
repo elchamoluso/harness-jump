@@ -20,8 +20,9 @@ from agentes import maquina, onboarding
 LIB = os.path.join(apoyo.KIT, "lib")
 # Lo que el código nombra del kit y no hace falta en un wheel: bin/ entero (el cortafuegos protege la carpeta; lo que se
 # lee de ella se mira archivo a archivo), el enlace que mira doctor, los textos de remedio de los módulos (se instalan
-# desde un clon) y tests/ (solo en un test del cortafuegos).
-NO_VA_EN_EL_WHEEL = {"bin", "bin/agentes", "modules", "tests"}
+# desde un clon), install.sh (doctor solo mira si está, para saber si corre desde un clon) y tests/ (solo en un test
+# del cortafuegos).
+NO_VA_EN_EL_WHEEL = {"bin", "bin/agentes", "install.sh", "modules", "tests"}
 
 
 def _python(codigo, *args, cwd=None):

@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -74,10 +75,18 @@ def es_un_shim(ruta: str) -> bool:
     return os.path.basename(os.path.realpath(ruta)) == "codex-shim"
 
 
+def _ejecutable(ruta: str) -> bool:
+    return os.path.isfile(ruta) and os.access(ruta, os.X_OK)
+
+
 def _en_el_path() -> Optional[str]:
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        b = os.path.join(d, "codex") if d else ""
-        if b and os.path.isfile(b) and os.access(b, os.X_OK) and not es_un_shim(b):
+        # Solo rutas absolutas: una entrada vacía, «.» o relativa es la carpeta actual (o una de debajo), y un «codex»
+        # de ahí no cuenta nunca.
+        if not os.path.isabs(d):
+            continue
+        b = os.path.join(d, "codex")
+        if _ejecutable(b) and not es_un_shim(b):
             return b
     return None
 
@@ -86,7 +95,7 @@ def real() -> Optional[str]:
     """El Codex de verdad, o None si no está en esta máquina: en AGENTES_CODEX_PREFIJO si se da; si no, en
     ~/.local/opt/codex y luego en el PATH, sin contar ningún shim (bin/codex-shim busca en el mismo orden)."""
     b = os.path.join(prefijo(), "bin", "codex")
-    if os.path.exists(b):
+    if _ejecutable(b):
         return b
     if os.environ.get("AGENTES_CODEX_PREFIJO"):
         return None
@@ -98,11 +107,15 @@ def version() -> Optional[str]:
     b = real()
     if not b:
         return None
-    candidatos = [os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json")]
-    partes = os.path.realpath(b).split(os.sep)            # …/node_modules/@openai/codex/bin/codex.js
+    # Primero, el package.json del Codex que se lanza (…/node_modules/@openai/codex/bin/codex.js). El del prefijo,
+    # solo si el que se lanza es el del prefijo: si viene del PATH, uno viejo que quedara allí diría otra versión.
+    candidatos: List[str] = []
+    partes = os.path.realpath(b).split(os.sep)
     for i in range(len(partes) - 2):
         if partes[i:i + 3] == ["node_modules", "@openai", "codex"]:
             candidatos.append(os.sep.join(partes[:i + 3] + ["package.json"]))
+    if b == os.path.join(prefijo(), "bin", "codex"):
+        candidatos.append(os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json"))
     for c in candidatos:
         try:
             with open(c, encoding="utf-8") as fh:
@@ -545,10 +558,20 @@ def planear(maquina: Maquina) -> List[Cambio]:
                         planear_reglas(cerebro=maquina.cerebro, maquina=maquina), planear_skills()) if c]
 
 
-def estado(maquina: Maquina) -> Dict[str, bool]:
+def sin_tomllib() -> Optional[str]:
+    """El aviso de que el kit no gestiona config.toml en este Python (sin tomllib, antes de 3.11), o None."""
+    if toml_simple.disponible():
+        return None
+    return (f"Python {sys.version.split()[0]} no trae tomllib: el kit no gestiona ~/.codex/config.toml "
+            "(sandbox_codex, project_doc_max_bytes ni los MCP de Codex); usa Python 3.11 o más")
+
+
+def estado(maquina: Maquina) -> Dict[str, Optional[bool]]:
+    """¿Está al día cada parte? None en «config» si este Python no puede leer el config.toml (no se sabe)."""
     from .proyectos import Mapa
     mapa = Mapa(maquina)
-    return {"shim": planear_shim() is None, "config": planear_config(maquina, mapa) is None,
+    config = (planear_config(maquina, mapa) is None) if toml_simple.disponible() else None
+    return {"shim": planear_shim() is None, "config": config,
             "mcp": planear_tsv(maquina) is None, "hook": planear_hooks() is None,
             "reglas": planear_reglas(validar=False, cerebro=maquina.cerebro, maquina=maquina) is None,
             "skills": planear_skills() is None}
