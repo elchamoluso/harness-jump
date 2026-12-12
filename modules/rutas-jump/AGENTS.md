@@ -15,7 +15,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 
 | Archivo | Propósito | Mantenimiento |
 |---|---|---|
-| `install.sh` | Instalador: detecta SO/base, escribe config, genera aliases, cablea el shell rc | Estable |
+| `install.sh` | Instalador: detecta SO/base, escribe config, genera aliases, cablea el shell rc (reglas abajo, en «Instalador y configuración») | Estable |
 | `rutas.config.sh` | Configuración del usuario (`RUTAS_BASE`, `RUTAS_PORT`, branding) | Generado/manual · **gitignored** |
 | `loader.sh` | Punto de entrada que sourcea el rc: config → aliases → lib → custom | Estable |
 | `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica, con el temporal en su misma carpeta; si no existe ninguna raíz, falla sin tocarlo) | Estable |
@@ -184,6 +184,21 @@ Sin ninguno de los dos se cae al modo `nohup`+`pkill` de siempre. No mezcles dos
 Bajo launchd el PATH no trae `/usr/local/bin`: por eso el servidor antepone la carpeta de su `node` al
 lanzar `regenerate-rutas.sh`. Y `node` necesita el permiso de macOS para leer la Drive (File Provider):
 sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la última versión.
+
+## Instalador y configuración
+
+`rutas.config.sh` lo sourcean bash y zsh (`loader.sh`, `regenerate-rutas.sh`) y lo lee `readConfig` de
+`generate-dashboard.js` **con las mismas reglas de comillas** (y `$HOME`), sin ejecutarlo. Reglas
+(`tests/instalar.sh`; no quites nada):
+
+- `install.sh` **no reescribe** `rutas.config.sh`: al reinstalar cambia en su sitio solo `RUTAS_BASE`,
+  `RUTAS_PORT`, `RUTAS_TITLE`, `RUTAS_EMOJI` y `RUTAS_ACCENT`, y solo las que cambian. Lo demás
+  (`RUTAS_ROOT_*`, `RUTAS_LLAVE_AMBITO`, `RUTAS_CLIS`, `RUTAS_LANZADOR_*`, comentarios) se queda igual.
+- Todo valor que escribe, en `rutas.config.sh` y en el bloque del rc, va entre comillas dobles, con
+  `\`, `$`, `` ` `` y `"` escapados, y los saltos de línea se rechazan. Lo que imprime para copiar va
+  entre comillas simples. `--base` se guarda absoluto y sin barra final.
+- El bloque del rc se reconoce por sus marcas ancladas (`# >>> rutas-jump >>>` y `# <<< rutas-jump <<<`):
+  si no casan, el instalador no toca el rc ni la configuración.
 
 ## Mantener actualizado (opcional)
 

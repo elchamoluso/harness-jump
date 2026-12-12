@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# tests/instalar.sh — install.sh, loader.sh y rutas.lib.sh en un HOME de mentira: que lo que escriben
+# (rutas.config.sh y el bloque del ~/.bashrc) se lea igual que se escribió, sin ejecutar nada; que
+# reinstalar conserve la configuración y lo tuyo del rc; y que rutas-jump-stop solo apunte a su servidor.
+# Las «órdenes intrusas» dejan una marca en $T si llegan a correr. systemctl, launchctl y pkill son
+# falsos: rutas-jump-stop nunca llega a los de verdad (pararían el panel que tengas en marcha).
+. "$(dirname "$(readlink -f "$0")")/comun.sh"
+export AYUDA="$modulo/tests/comun.js"
+
+mkdir -p "$T/bin" "$T/tmp"
+printf '#!/bin/sh\n: > "%s"\n' "$T/MARCA" >"$T/bin/intrusa"
+printf '#!/bin/sh\nexit 1\n' >"$T/bin/systemctl"
+printf '#!/bin/sh\nexit 1\n' >"$T/bin/launchctl"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s"\nexit 1\n' "$T/pkill.args" >"$T/bin/pkill"
+chmod +x "$T/bin/"*
+export PATH="$T/bin:$PATH" TMPDIR="$T/tmp"
+unset XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+for f in systemctl launchctl pkill; do
+    [ "$(command -v "$f")" = "$T/bin/$f" ] || { echo "ABORTO: $f no es el falso de $T/bin"; exit 1; }
+done
+
+marca() { [ -e "$T/MARCA" ] && echo "se ejecutó" || echo "nada"; }
+# Lo que bash lee de un rutas.config.sh, una clave por línea.
+en_bash() { bash -c '. "$1" >/dev/null 2>&1; shift; for k; do printf "%s\n" "${!k}"; done' _ "$@"; }
+# Lo que lee generate-dashboard.js (readConfig), visto en el window.DATA de dashboard.html.
+en_panel() {
+    rm -f "$R/dashboard.html"
+    node "$R/generate-dashboard.js" >/dev/null 2>&1
+    node -e '
+        const d = require(process.env.AYUDA).datos(process.argv[1]);
+        const s = d.sections[0] || {};
+        const v = { base: s.base, etiqueta: s.label, lanzador: s.lanzador, titulo: d.brand.title, emoji: d.brand.emoji,
+          acento: d.brand.accent, ambito: d.llaveAmbito, clis: d.launchers.clis.map((c) => c.id).join(",") };
+        for (const k of process.argv.slice(2)) console.log(v[k]);' "$R/dashboard.html" "$@"
+}
+iguales() { cmp -s "$1" "$2" && echo igual || echo distinto; }
+
+B="$T/base \"comillas\" \$(intrusa) \`intrusa\` \\ barra"
+mkdir -p "$B/carpeta"
+titulo='Mis "rutas" $(intrusa) `intrusa` \ fin'
+emoji='🗂️ $HOME'
+acento='#0070f3"; intrusa; "'
+
+echo "== install.sh escribe rutas.config.sh escapado"
+bash "$R/install.sh" --base "$B" --title "$titulo" --emoji "$emoji" --accent "$acento" --yes --no-shell >/dev/null 2>&1
+esperar "termina bien" "0" "$?"
+esperar "bash -n lo acepta" "ok" "$(bash -n "$R/rutas.config.sh" 2>&1 && echo ok)"
+esperar "bash lee cada valor tal cual" "$B
+$titulo
+$emoji
+$acento" "$(en_bash "$R/rutas.config.sh" RUTAS_BASE RUTAS_TITLE RUTAS_EMOJI RUTAS_ACCENT)"
+esperar "y el panel (readConfig), igual" "$B
+$titulo
+$emoji
+$acento" "$(en_panel base titulo emoji acento)"
+esperar "sin ejecutar nada" "nada" "$(marca)"
+salida=$(bash "$R/install.sh" --base "$B" --title "$(printf 'dos\nlíneas')" --yes --no-shell 2>&1)
+esperar "un valor con salto de línea se rechaza" "1" "$?"
+contiene "y lo dice" "salto de línea" "$salida"
+esperar "sin tocar la config" "$titulo" "$(en_bash "$R/rutas.config.sh" RUTAS_TITLE)"
+
+echo "== el bloque del ~/.bashrc y lo que se imprime para copiar, con el módulo en una carpeta rara"
+M="$T/mód 'x' \"y\" \$(intrusa) \`intrusa\`/rutas"
+mkdir -p "$(dirname "$M")"
+cp -R "$R" "$M"
+rm -f "$M/rutas.config.sh" "$M/rutas.generated.sh"
+salida=$(bash "$M/install.sh" --base "$B" --yes 2>&1)
+esperar "termina bien" "0" "$?"
+esperar "cargar ~/.bashrc deja RUTAS_DIR igual" "$M" "$(bash -c '. "$HOME/.bashrc" >/dev/null 2>&1; printf %s "$RUTAS_DIR"')"
+esperar "y carga las funciones" "function" "$(bash -c '. "$HOME/.bashrc" >/dev/null 2>&1; type -t rutas-help')"
+cargar=$(printf '%s\n' "$salida" | sed -n 's/.*ejecuta:  \(source .*\) )$/\1/p')
+esperar "el «source» que imprime lleva a su loader.sh" "$M/loader.sh" \
+    "$(bash -c 'source() { printf %s "$1"; }; eval "$1"' _ "$cargar")"
+cron=$(printf '%s\n' "$salida" | sed -n 's|.*\* \* \* \* /bin/bash \(.*\) >/dev/null 2>&1$|\1|p')
+esperar "y la línea del crontab, a su regenerate-rutas.sh" "$M/regenerate-rutas.sh" "$(bash -c 'eval "printf %s $1"' _ "$cron")"
+esperar "sin ejecutar nada" "nada" "$(marca)"
+rm -f "$HOME/.bashrc" "$HOME/.bashrc.rutasjump.bak"
+
+echo "== readConfig lee rutas.config.sh como bash"
+mkdir -p "$HOME/raiz/x"
+cat >"$R/rutas.config.sh" <<'EOF'
+RUTAS_ROOT_1='Uno '\''comillas'\'' $HOME y "dobles"|'"$HOME"'/raiz|uno|2|'
+export RUTAS_LANZADOR_UNO="lz \"x\" \$y \`z\` \\ w $HOME"
+RUTAS_TITLE="Título $HOME y ${HOME}"
+RUTAS_EMOJI=🗂️ # un comentario
+RUTAS_ACCENT="#123456"; RUTAS_LLAVE_AMBITO='personal'  # dos en una línea
+RUTAS_CLIS=claude,codex
+EOF
+esperar "lo mismo que bash" "$(en_bash "$R/rutas.config.sh" RUTAS_ROOT_1 RUTAS_LANZADOR_UNO RUTAS_TITLE RUTAS_EMOJI \
+    RUTAS_ACCENT RUTAS_LLAVE_AMBITO RUTAS_CLIS | sed '1s/|.*//')" "$(en_panel etiqueta lanzador titulo emoji acento ambito clis)"
+esperar "con la base de la raíz expandida" "$HOME/raiz" "$(en_panel base)"
+
+echo "== reinstalar conserva la configuración"
+mkdir -p "$T/otra base"
+cat >"$R/rutas.config.sh" <<'EOF'
+# mi configuración, con comentarios
+RUTAS_BASE="$HOME/raiz"
+RUTAS_PORT="7777"
+  export RUTAS_TITLE="Viejo"   # el título
+RUTAS_EMOJI="🙂"; RUTAS_ACCENT="#111111"   # marca
+export RUTAS_ROOT_1="Uno|$HOME/raiz|uno|2|"
+RUTAS_START_DIR=""
+RUTAS_LLAVE_AMBITO="personal"
+RUTAS_CLIS="claude,codex"
+RUTAS_LANZADOR_UNO="mi-lanzador uno"
+EOF
+cp "$R/rutas.config.sh" "$T/config.antes"
+bash "$R/install.sh" --yes --no-shell >/dev/null 2>&1
+esperar "sin cambiar nada, rutas.config.sh se queda igual, byte a byte" "igual" "$(iguales "$T/config.antes" "$R/rutas.config.sh")"
+bash "$R/install.sh" --yes --no-shell --title 'Nuevo "título"' >/dev/null 2>&1
+esperar "con --title solo cambia esa línea, con su export y su comentario" '<   export RUTAS_TITLE="Viejo"   # el título
+>   export RUTAS_TITLE="Nuevo \"título\""   # el título' "$(diff "$T/config.antes" "$R/rutas.config.sh" | grep '^[<>]')"
+salida=$(bash "$R/install.sh" --yes --no-shell --accent '#222222' 2>&1 >/dev/null)
+contiene "si la clave comparte línea, avisa" "comparte línea" "$salida"
+esperar "la deja y pone la nueva al final" 'RUTAS_EMOJI="🙂"; RUTAS_ACCENT="#111111"   # marca
+RUTAS_ACCENT="#222222"' "$(grep -E 'RUTAS_(EMOJI|ACCENT)=' "$R/rutas.config.sh")"
+esperar "bash sigue leyendo todo" "Uno|$HOME/raiz|uno|2|
+personal
+claude,codex
+mi-lanzador uno
+Nuevo \"título\"
+🙂
+#222222" "$(en_bash "$R/rutas.config.sh" RUTAS_ROOT_1 RUTAS_LLAVE_AMBITO RUTAS_CLIS RUTAS_LANZADOR_UNO RUTAS_TITLE \
+    RUTAS_EMOJI RUTAS_ACCENT)"
+esperar "y el panel, igual" "personal
+claude,codex
+mi-lanzador uno
+Nuevo \"título\"
+🙂
+#222222" "$(en_panel ambito clis lanzador titulo emoji acento)"
+salida=$(bash "$R/install.sh" --yes --no-shell --base "$T/otra base" 2>&1 >/dev/null)
+contiene "con raíces RUTAS_ROOT_*, --base avisa de que mandan ellas" "RUTAS_ROOT_" "$salida"
+
+echo "== el rc: no se toca si las marcas no casan, y reinstalar no lo cambia"
+rm -f "$R/rutas.config.sh"
+printf '%s\n' 'alias antes=1' '# >>> rutas-jump >>>' 'export RUTAS_DIR="/viejo"' 'alias despues=1' >"$HOME/.bashrc"
+cp "$HOME/.bashrc" "$T/rc.antes"
+salida=$(bash "$R/install.sh" --base "$HOME/raiz" --yes 2>&1)
+esperar "un bloque sin cerrar: no instala" "1" "$?"
+contiene "y lo dice" "sin cerrar" "$salida"
+esperar "el rc, intacto (con lo de después de la marca)" "igual" "$(iguales "$T/rc.antes" "$HOME/.bashrc")"
+esperar "y rutas.config.sh, sin escribir" "no" "$([ -e "$R/rutas.config.sh" ] && echo sí || echo no)"
+printf '%s\n' 'alias antes=1' '# <<< rutas-jump <<<' 'alias despues=1' >"$HOME/.bashrc"
+cp "$HOME/.bashrc" "$T/rc.antes"
+bash "$R/install.sh" --base "$HOME/raiz" --yes >/dev/null 2>&1
+esperar "un cierre suelto: tampoco" "1 igual" "$? $(iguales "$T/rc.antes" "$HOME/.bashrc")"
+printf '%s\n' 'alias antes=1' '' '  # >>> rutas-jump >>>  ' 'export RUTAS_DIR="/viejo"' '# <<< rutas-jump <<<' 'alias despues=1' '' '' >"$HOME/.bashrc"
+bash "$R/install.sh" --base "$HOME/raiz" --yes >/dev/null 2>&1
+esperar "con las marcas bien, cambia el bloque y deja lo tuyo" "alias antes=1
+
+alias despues=1
+
+# >>> rutas-jump >>>
+export RUTAS_DIR=\"$R\"
+[ -f \"\$RUTAS_DIR/loader.sh\" ] && . \"\$RUTAS_DIR/loader.sh\"
+# <<< rutas-jump <<<" "$(cat "$HOME/.bashrc")"
+cp "$HOME/.bashrc" "$T/rc.1"
+bash "$R/install.sh" --base "$HOME/raiz" --yes >/dev/null 2>&1
+bash "$R/install.sh" --base "$HOME/raiz" --yes >/dev/null 2>&1
+esperar "reinstalar deja el rc igual (sin sumar líneas en blanco)" "igual" "$(iguales "$T/rc.1" "$HOME/.bashrc")"
+mkdir -p "$T/otra/rel"
+(cd "$T/otra" && bash "$R/install.sh" --base ./rel/ --yes --no-shell >/dev/null 2>&1)
+esperar "un --base relativo se guarda absoluto y sin barra final" "$T/otra/rel" "$(en_bash "$R/rutas.config.sh" RUTAS_BASE)"
+esperar "no deja temporales" "" "$(ls -A "$T/tmp")"
+
+resumen

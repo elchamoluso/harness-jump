@@ -17,12 +17,14 @@ const path = require('path');
 const SCRIPT_DIR = __dirname;
 
 // Expande ~ y $HOME en una ruta leída de la config.
+// Solo el ~ inicial (como regenerate-rutas.sh). $HOME ya lo expande readConfig donde lo expandiría bash:
+// aquí, una carpeta que se llame «$HOME» de verdad (escrita \$HOME o entre comillas simples) cambiaría.
 function expandHome(p) {
   if (!p) return p;
   const home = process.env.HOME || process.env.USERPROFILE || '';
   if (p === '~') return home;
   if (p.startsWith('~/')) return path.join(home, p.slice(2));
-  return p.replace(/\$\{?HOME\}?/g, home);
+  return p;
 }
 
 // Quita las barras finales de una ruta (salvo la raíz «/»): con el autocompletado de la terminal es
@@ -31,19 +33,48 @@ function sinBarraFinal(p) {
   return p && p.length > 1 ? (p.replace(/\/+$/, '') || '/') : p;
 }
 
-// Lee rutas.config.sh (formato CLAVE="valor") sin ejecutar shell.
+// Lee rutas.config.sh SIN ejecutarlo, pero con las reglas de comillas de bash, para leer lo mismo que
+// loader.sh y regenerate-rutas.sh, que lo sourcean: entre comillas dobles, \" \$ \` \\ y $HOME o ${HOME};
+// entre simples, todo tal cual ('\'' mete una); sin comillas, \x es x, y un # a principio de palabra
+// empieza un comentario. Admite export delante y varias asignaciones por línea (con ; o espacios). Las
+// demás expansiones ($(…), `…`, $OTRA) no se hacen: se quedan como texto.
+const HOME_RE = /^\$(?:\{HOME\}|HOME(?![A-Za-z0-9_]))/;
 function readConfig(file) {
   const cfg = {};
   let txt;
   try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return cfg; }
-  for (const line of txt.split('\n')) {
-    const m = line.match(/^\s*(?:export\s+)?(RUTAS_[A-Z0-9_]+)\s*=\s*(.*)$/);
-    if (!m) continue;
-    let v = m[2].trim();
-    if (v.startsWith('"')) { const e = v.indexOf('"', 1); if (e !== -1) v = v.slice(1, e); }
-    else if (v.startsWith("'")) { const e = v.indexOf("'", 1); if (e !== -1) v = v.slice(1, e); }
-    else { v = v.split('#')[0].trim(); }
-    cfg[m[1]] = v;
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  const corta = (c) => c === ' ' || c === '\t' || c === ';';
+  for (const raw of txt.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    let i = 0;
+    for (;;) {
+      while (i < line.length && corta(line[i])) i++;
+      const m = /^(?:export[ \t]+)?(RUTAS_[A-Z0-9_]+)=/.exec(line.slice(i));
+      if (!m) break;
+      i += m[0].length;
+      let v = '';
+      while (i < line.length && !corta(line[i])) {
+        const c = line[i];
+        const h = c === '$' && HOME_RE.exec(line.slice(i));
+        if (h) { v += home; i += h[0].length; }
+        else if (c === "'") {
+          const fin = line.indexOf("'", i + 1) === -1 ? line.length : line.indexOf("'", i + 1);
+          v += line.slice(i + 1, fin);
+          i = fin + 1;
+        } else if (c === '"') {
+          for (i++; i < line.length && line[i] !== '"';) {
+            const hd = line[i] === '$' && HOME_RE.exec(line.slice(i));
+            if (hd) { v += home; i += hd[0].length; }
+            else if (line[i] === '\\' && i + 1 < line.length && '"$`\\'.includes(line[i + 1])) { v += line[i + 1]; i += 2; }
+            else { v += line[i]; i++; }
+          }
+          i++;
+        } else if (c === '\\') { v += line.slice(i + 1, i + 2); i += 2; }
+        else { v += c; i++; }
+      }
+      cfg[m[1]] = v;
+    }
   }
   return cfg;
 }

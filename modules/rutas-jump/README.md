@@ -51,7 +51,8 @@ bash install.sh
 
 El instalador:
 1. Detecta tu carpeta base (tu Google Drive, si lo encuentra) o te la pregunta.
-2. Escribe tu `rutas.config.sh`.
+2. Escribe tu `rutas.config.sh`. Si ya lo tienes, solo cambia lo que le pases (`--base`, `--port`,
+   `--title`, `--emoji`, `--accent`): tus raíces, lanzadores, bóveda y comentarios se quedan como están.
 3. Genera los atajos escaneando esa carpeta.
 4. Cablea tu `~/.bashrc` o `~/.zshrc` para cargarlos en cada terminal nueva.
 
@@ -75,7 +76,8 @@ Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" �
 
 ## ⚙️ Configuración
 
-Todo vive en `rutas.config.sh` (lo crea `install.sh`; es tuyo, está en `.gitignore`):
+Todo vive en `rutas.config.sh` (lo crea `install.sh`; es tuyo, está en `.gitignore`). Se lee como lo
+lee bash, con sus comillas y `$HOME`, pero sin ejecutar nada más: una asignación por línea.
 
 ```sh
 # Multi-raíz: una línea por raíz  →  RUTAS_ROOT_N="etiqueta|path|prefijo|maxdepth|filtro"
