@@ -234,6 +234,23 @@ class Skills(EntornoCodex):
         self.assertFalse(os.path.lexists(copia))
         self.assertEqual(json.loads(leer(os.path.join(self.home, ".codex", ".agentes-skills.json")))["copias"], {})
 
+    def test_la_copia_para_codex_no_sale_de_la_skill(self):
+        """C28: la copia sigue los enlaces, pero sin salir de la carpeta de la skill de Claude."""
+        from agentes import guardian
+        origen = os.path.join(self.home, ".claude", "skills", "security-audit")
+        escribir(os.path.join(origen, "SKILL.md"), "---\nname: security-audit\n---\n")
+        fuera = os.path.join(self.tmp, "fuera", "id_rsa")
+        escribir(fuera, "NO-ES-UNA-CLAVE")
+        os.symlink(fuera, os.path.join(origen, "datos"))
+        _, _, aplicar = codex.planear_skills()
+        with self.assertRaisesRegex(guardian.Error, "un enlace sale"):
+            aplicar()
+        copia = os.path.join(self.home, ".codex", "skills")
+        for d, _, archivos in os.walk(copia):
+            for a in archivos:
+                with open(os.path.join(d, a), encoding="utf-8", errors="replace") as fh:
+                    self.assertNotIn("NO-ES-UNA-CLAVE", fh.read())
+
     def test_el_enlace_de_antes_pasa_a_copia_y_una_ajena_no_se_pisa(self):
         sk = os.path.join(self.home, ".claude", "skills")
         origen = os.path.join(sk, "security-audit")

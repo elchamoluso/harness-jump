@@ -63,6 +63,9 @@ Un error (no existe el origen, un enlace sale del repositorio, un nombre raro) s
   skill. Lo mismo vale para `aceptar`. Esa versión (la huella de su contenido) queda aceptada: un instalador que la
   vuelve a pedir ya no pregunta. Una versión nueva vuelve a pasar por ti.
 - **Lo que se escanea es lo que se instala:** la skill sola, copiada con los enlaces resueltos, también desde git.
+  La copia mira cada cosa que sigue, también lo que cuelga de una carpeta enlazada: nada puede salir de su
+  repositorio (o de la carpeta, si no está en uno), y un enlace roto, un ciclo o un archivo que no sea normal (una
+  FIFO, un dispositivo) la paran. Lo mismo vale para la copia que recibe Codex, que no sale de la skill de Claude.
 - **`--llm`** añade el análisis con LLM, por el CLI de Claude (`claude_cli`). Gasta de tu plan de Claude y tarda más.
   Nunca usa el proveedor de NVIDIA que trae por defecto. Sin `--llm`, no llama a ningún LLM.
 

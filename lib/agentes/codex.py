@@ -564,7 +564,7 @@ def planear_skills() -> Optional[Cambio]:
             p = os.path.join(destino, nombre)
             nueva = os.path.join(destino, f".{nombre}.agentes-nueva")
             shutil.rmtree(nueva, ignore_errors=True)
-            guardian.copiar(objetivo, nueva)          # con los enlaces resueltos, como la instala el guardián
+            guardian.copiar(objetivo, nueva, raiz=objetivo)   # resuelta y sin salir de ella, como la instala el guardián
             _apartar(p)
             os.rename(nueva, p)
         for nombre in quitar:

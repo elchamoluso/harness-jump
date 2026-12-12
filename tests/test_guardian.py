@@ -387,6 +387,65 @@ class Instalar(Guardian):
         with self.assertRaisesRegex(guardian.Error, "no válido"):
             self.instalar(rara)
 
+    def repo_con_skill(self, nombre):
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(repo, exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        return repo, self.skill(os.path.join(repo, "skills", nombre), nombre)
+
+    def test_lo_que_cuelga_de_una_carpeta_enlazada_tambien_se_mira(self):
+        """C28: «refs → ../../shared» se queda dentro del repo, pero el enlace «shared/k» lleva fuera. Antes solo se
+        miraban los enlaces de la carpeta de la skill, y la copia los seguía todos: lo de fuera llegaba a la
+        cuarentena."""
+        fuera = os.path.join(self.tmp, "fuera", "credenciales")
+        escribir(fuera, "NO-ES-UN-SECRETO")
+        repo, carpeta = self.repo_con_skill("foo")
+        os.makedirs(os.path.join(repo, "shared"))
+        os.symlink(fuera, os.path.join(repo, "shared", "k"))
+        os.symlink("../../shared", os.path.join(carpeta, "refs"))
+        trabajo = os.path.join(self.tmp, "trabajo")
+        os.makedirs(trabajo)
+        with self.assertRaisesRegex(guardian.Error, "un enlace sale"):
+            guardian.traer(guardian.leer_origen(carpeta), trabajo)
+        for d, _, archivos in os.walk(trabajo):
+            for a in archivos:
+                with open(os.path.join(d, a), encoding="utf-8", errors="replace") as fh:
+                    self.assertNotIn("NO-ES-UN-SECRETO", fh.read(), "lo de fuera no llega a la cuarentena")
+        with self.assertRaisesRegex(guardian.Error, "un enlace sale"):
+            self.instalar(carpeta)
+        self.assertFalse(os.path.lexists(os.path.join(self.skills, "foo")))
+
+    def test_dentro_del_repo_se_resuelve_a_cualquier_profundidad(self):
+        repo, carpeta = self.repo_con_skill("bar")
+        escribir(os.path.join(repo, "comun", "guia.md"), "guía\n")
+        os.makedirs(os.path.join(repo, "shared"))
+        os.symlink("../comun/guia.md", os.path.join(repo, "shared", "guia.md"))
+        os.symlink("../../shared", os.path.join(carpeta, "refs"))
+        rc, out = self.instalar(carpeta)
+        self.assertEqual(rc, 0, out)
+        copia = os.path.join(self.skills, "bar", "refs", "guia.md")
+        self.assertFalse(os.path.islink(copia))
+        with open(copia, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "guía\n")
+
+    def test_un_ciclo_de_enlaces_para_la_copia(self):
+        _, carpeta = self.repo_con_skill("bucle")
+        os.symlink("..", os.path.join(carpeta, "arriba"))           # skills/bucle/arriba/bucle/arriba/…
+        with self.assertRaisesRegex(guardian.Error, "ciclo"):
+            guardian.copiar(carpeta, os.path.join(self.tmp, "copia"), raiz=carpeta + "/../..")
+        with self.assertRaisesRegex(guardian.Error, "ciclo"):
+            self.instalar(carpeta)
+
+    def test_un_enlace_roto_o_un_archivo_especial_paran_la_copia(self):
+        carpeta = self.skill(os.path.join(self.tmp, "especial"), "especial")
+        os.mkfifo(os.path.join(carpeta, "tuberia"))                  # abrirla para leer colgaría la copia
+        with self.assertRaisesRegex(guardian.Error, "no es un archivo normal"):
+            guardian.copiar(carpeta, os.path.join(self.tmp, "copia1"), raiz=carpeta)
+        os.remove(os.path.join(carpeta, "tuberia"))
+        os.symlink("no-existe", os.path.join(carpeta, "roto"))
+        with self.assertRaisesRegex(guardian.Error, "no lleva a ninguna parte"):
+            guardian.copiar(carpeta, os.path.join(self.tmp, "copia2"), raiz=carpeta)
+
     def test_varias_hay_que_elegir(self):
         raiz = os.path.join(self.tmp, "coleccion")
         self.skill(os.path.join(raiz, "skills", "a"), "a")

@@ -37,6 +37,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -525,18 +526,55 @@ def traer(origen: Dict[str, Optional[str]], trabajo: str) -> Tuple[str, Optional
         if malo:
             raise Error(f"un enlace sale del repositorio: {malo}")
         return destino, commit
+    # Lo de su repositorio, o de la carpeta si no está en uno. La copia mira cada cosa que sigue, también lo que cuelga
+    # de una carpeta enlazada, que os.walk no recorre (C28).
     carpeta = str(origen["url"])
-    malo = enlace_que_sale(carpeta, _raiz_local(carpeta))
-    if malo:
-        raise Error(f"un enlace sale de su repositorio o de la carpeta: {malo}")
-    copiar(carpeta, destino)
+    copiar(carpeta, destino, raiz=_raiz_local(carpeta))
     return destino, None
 
 
-def copiar(origen: str, destino: str) -> None:
+def copiar(origen: str, destino: str, raiz: Optional[str] = None) -> None:
     """Copia con los enlaces resueltos (lo que se escanea es lo que se instala), sin .git ni __pycache__. También la
-    usa codex.py para las skills que Codex recibe copiadas."""
-    shutil.copytree(origen, destino, symlinks=False, ignore=shutil.ignore_patterns(*SALTAR))
+    usa codex.py para las skills que Codex recibe copiadas.
+
+    Cada cosa se mira al copiarla, también lo que cuelga de una carpeta enlazada (C28): con «raiz», todo lo que se
+    copia tiene que estar dentro de ella, y un enlace que sale, aunque cuelgue de otro que no sale, para la copia.
+    Tampoco se sigue un enlace roto, un ciclo ni un archivo que no sea normal (una FIFO colgaría la copia), ni se pasa
+    de MAX_ARCHIVOS. Se recorre con una pila, no con recursión: un árbol muy hondo no la rompe."""
+    base = os.path.realpath(raiz) if raiz else None
+    carpetas: List[Tuple[str, str]] = []
+    vistos = 0
+    pendientes: List[Tuple[str, str, Tuple[str, ...]]] = [(origen, destino, ())]
+    while pendientes:
+        src, dst, arriba = pendientes.pop()
+        rel = os.path.relpath(src, origen)
+        real = os.path.realpath(src)
+        if base is not None and real != base and not real.startswith(base.rstrip("/") + "/"):
+            raise Error(f"un enlace sale de {bonita(base)}: {rel} → {real}")
+        try:
+            st = os.stat(src)
+        except OSError:
+            raise Error(f"un enlace no lleva a ninguna parte: {rel}") from None
+        vistos += 1
+        if vistos > MAX_ARCHIVOS:
+            raise Error(f"{bonita(origen)} tiene más de {MAX_ARCHIVOS} archivos y carpetas: no es una skill")
+        if stat.S_ISDIR(st.st_mode):
+            if real in arriba:
+                raise Error(f"un enlace forma un ciclo: {rel} → {real}")
+            if arriba:
+                os.mkdir(dst)
+            else:
+                os.makedirs(dst)
+            carpetas.append((real, dst))
+            for nombre in sorted(os.listdir(src), reverse=True):
+                if nombre not in SALTAR:
+                    pendientes.append((os.path.join(src, nombre), os.path.join(dst, nombre), arriba + (real,)))
+        elif stat.S_ISREG(st.st_mode):
+            shutil.copy2(real, dst)
+        else:
+            raise Error(f"no es un archivo normal ni una carpeta: {rel}")
+    for real, dst in reversed(carpetas):          # al final, como copytree: una carpeta de solo lectura no estorba
+        shutil.copystat(real, dst)
 
 
 
@@ -599,7 +637,7 @@ def _preparar(origen_txt: str, ref: Optional[str], ruta: Optional[str], skill: O
         base = os.path.basename(os.path.normpath(str(origen["url"])))
         base = base[:-4] if base.endswith(".git") else base
     carpeta = os.path.join(trabajo, "skill", base)
-    copiar(elegida, carpeta)
+    copiar(elegida, carpeta, raiz=raiz)
     nombre = nombre_de(carpeta)
     if not NOMBRE_VALIDO.match(nombre):
         raise Error(f"nombre de skill no válido: {nombre!r} (letras, números, «.», «_» y «-»)")
@@ -674,7 +712,7 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
         vieja = os.path.join(dir_skills_claude(), f".{nombre}.guardian-vieja")
         for p in (nueva, vieja):
             shutil.rmtree(p, ignore_errors=True)
-        copiar(carpeta, nueva)
+        copiar(carpeta, nueva, raiz=carpeta)
         if os.path.lexists(destino):
             os.rename(destino, vieja)
         os.rename(nueva, destino)
