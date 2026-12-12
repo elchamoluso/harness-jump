@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# tests/paquete.sh <agentes> — usa el «agentes» que instaló pip o pipx como lo usaría alguien nuevo: desde una carpeta
+# con módulos trampa (agentes/, json.py, argparse.py), con un HOME vacío y sin Google Drive. Lo lanza la CI después de
+# construir el wheel; aquí: «bash tests/paquete.sh <venv>/bin/agentes».
+set -uo pipefail
+agentes=${1:?uso: bash tests/paquete.sh <ruta del agentes instalado>}
+py=$(dirname "$agentes")/python
+kit=$(cd -P "$(dirname "$0")/.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+fallos=0
+ok() { printf '  ✓ %s\n' "$*"; }
+mal() { printf '  ✗ %s\n' "$*"; fallos=$((fallos + 1)); }
+
+mkdir -p "$t/trampa/agentes" "$t/home" "$t/trabajo/Proyecto A"
+for m in agentes/__init__ json argparse; do
+    printf 'open("%s", "w").write("x")\nraise ImportError("plantado")\n' "$t/plantado" >"$t/trampa/$m.py"
+done
+export HOME=$t/home AGENTES_MAQUINA_CONF=$t/home/.config/agentes/maquina.conf AGENTES_LEDGER_PATH=$t/home/ledger.jsonl
+cd "$t/trampa" || exit 1
+
+echo "El paquete instalado ($agentes):"
+v=$("$agentes" version 2>&1)
+if [ "$v" = "$(cat "$kit/VERSION")" ]; then ok "agentes version: $v"; else mal "agentes version da «$v»"; fi
+datos=$("$py" -I -c 'import agentes; print(agentes.KIT)' 2>&1)
+case $datos in
+*/site-packages/agentes/_kit) ok "los datos del kit, dentro del paquete" ;;
+*) mal "agentes.KIT es «$datos»" ;;
+esac
+salida=$("$agentes" demo 2>&1)
+if grep -q 'PASS (10/10' <<<"$salida"; then ok "demo 10/10"; else mal "demo: $(tail -3 <<<"$salida")"; fi
+if salida=$("$agentes" validar "$datos/templates/brain" --surface all --strict 2>&1); then
+    ok "validar --strict de la plantilla"
+else
+    mal "validar: $(tail -3 <<<"$salida")"
+fi
+salida=$("$agentes" eval --harness "$datos/templates/brain" 2>&1)
+if grep -q '6/6 aprobadas' <<<"$salida"; then ok "eval 6/6 con la suite que trae"; else mal "eval: $(tail -3 <<<"$salida")"; fi
+salida=$("$agentes" init --drive "$t/trabajo" --brain-template 2>&1)
+if [ -f "$t/trabajo/Cerebro/AGENTS.md" ] && grep -qxF "compartidas|$t/trabajo" "$AGENTES_MAQUINA_CONF" 2>/dev/null; then
+    ok "init con una carpeta local, sin Google Drive"
+else
+    mal "init sin Drive: $(tail -3 <<<"$salida")"
+fi
+if [ "$("$py" -I -m agentes version 2>&1)" = "$v" ]; then ok "python -I -m agentes"; else mal "python -I -m agentes"; fi
+if [ -x "$datos/bin/codex-shim" ] && [ -x "$datos/bin/figma-puente" ]; then ok "los shims, ejecutables"; else mal "shims"; fi
+if [ ! -e "$t/plantado" ]; then ok "no se cargó nada de la carpeta actual"; else mal "se cargó un módulo plantado"; fi
+
+if [ "$fallos" -eq 0 ]; then echo "OK"; else echo "FALLOS: $fallos"; exit 1; fi

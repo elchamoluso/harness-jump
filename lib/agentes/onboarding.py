@@ -38,8 +38,14 @@ def _dir_mydrive(drive_path: str) -> str:
 
 def _lineas_montaje(drive_path: str) -> List[str]:
     """The conf lines for a Drive mount: its root and, where they are not the defaults cargar() assumes (on the Mac,
-    «Shared drives» and «My Drive»), where the Shared drives and the My Drive are (M6, C13)."""
+    «Shared drives» and «My Drive»), where the Shared drives and the My Drive are (M6, C13).
+
+    A folder with no Drive layout (no SharedDrives or MyDrive in it) is a plain local folder, for whoever works
+    without Google Drive: its subfolders are the projects and the brain is <folder>/Cerebro."""
     lineas = [f"drive|{drive_path}"]
+    if not _tiene_drive_en(drive_path):
+        lineas.append(f"compartidas|{drive_path}")
+        return lineas
     compartidas = _dir_compartidas(drive_path)
     if compartidas != os.path.join(drive_path, "SharedDrives"):
         lineas.append(f"compartidas|{compartidas}")
@@ -149,7 +155,8 @@ def init_maquina(
     brain_files: List[str] = []
     if brain_template and (cerebro_dir or drive_path):
         if not cerebro_dir and drive_path:
-            cerebro_dir = os.path.join(_dir_compartidas(drive_path), "Cerebro")
+            base = _dir_compartidas(drive_path) if _tiene_drive_en(drive_path) else drive_path
+            cerebro_dir = os.path.join(base, "Cerebro")
         if cerebro_dir:
             os.makedirs(cerebro_dir, exist_ok=True)
             brain_files = _copiar_plantilla_cerebro(cerebro_dir)

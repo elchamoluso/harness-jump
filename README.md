@@ -61,6 +61,31 @@ agentes doctor
 agentes sincronizar
 ```
 
+### Install it as a package
+
+`install.sh` links the clone's `bin/agentes` into `~/.local/bin`. If you would rather not keep a clone, install the
+package with [pipx](https://pipx.pypa.io/), which keeps it in an environment of its own:
+
+```bash
+pipx install git+https://github.com/elchamoluso/harness-jump.git     # or «pipx install .» from a clone
+agentes init --brain-template
+```
+
+The package has no dependencies (standard library only, Python 3.9+) and carries its templates and shims inside.
+Like `python3 -I bin/agentes`, the `agentes` command pipx makes never imports anything from the folder you run it
+in, which is often a Drive folder; if you call the module directly, keep the `-I`: `python3 -I -m agentes`. The
+optional modules (`modules/`) install from a clone, with their own `install.sh`.
+
+### Without Google Drive
+
+Google Drive is where the brain lives on the author's machines, not a requirement. `agentes init --drive <folder>`
+takes any local folder: when it has no Google Drive layout in it (no `SharedDrives` or `MyDrive`), its subfolders are
+your projects and the brain goes in `<folder>/Cerebro`. With `--brain-template`, it starts from `templates/brain`.
+
+```bash
+agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<project> for each project
+```
+
 ---
 
 ## Key Commands
@@ -68,7 +93,7 @@ agentes sincronizar
 | Command | Purpose |
 |---|---|
 | `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
-| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/` |
+| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/`. `PATH` can be a Google Drive mount or any local folder |
 | `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
 | `agentes validar [path] [--surface S] [--strict] [--arreglar]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`; checks that no CLI silently truncates the `AGENTS.md` it always loads (agy per file at 24,000 bytes, Codex on the whole cascade) and that none is empty; warns about anything shaped like a secret in the files the harness loads or keeps as memory. `--arreglar` adds a line to the root `AGENTS.md` for each skill with no clear trigger, showing the diff |
@@ -103,6 +128,10 @@ bash tests/ejecutar.sh
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # needs node
+
+# The package: build it, install it in a clean environment and use it like a newcomer (needs network for the build)
+python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl
+bash tests/paquete.sh /tmp/hj/bin/agentes
 ```
 
 ---

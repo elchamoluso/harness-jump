@@ -61,6 +61,32 @@ agentes doctor
 agentes sincronizar
 ```
 
+### Como paquete
+
+`install.sh` enlaza el `bin/agentes` del clon en `~/.local/bin`. Si prefieres no guardar un clon, instala el paquete
+con [pipx](https://pipx.pypa.io/), que lo deja en un entorno propio:
+
+```bash
+pipx install git+https://github.com/elchamoluso/harness-jump.git     # o «pipx install .» desde un clon
+agentes init --brain-template
+```
+
+El paquete no tiene dependencias (solo la biblioteca estándar, Python 3.9 o más) y lleva dentro sus plantillas y sus
+shims. Como `python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo
+lanzas, que a menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los
+módulos opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
+
+### Sin Google Drive
+
+Google Drive es donde vive el cerebro en las máquinas del autor, no un requisito. `agentes init --drive <carpeta>`
+acepta cualquier carpeta local: si no tiene dentro la estructura de Google Drive (ni `SharedDrives` ni `MyDrive`), sus
+subcarpetas son tus proyectos y el cerebro va en `<carpeta>/Cerebro`. Con `--brain-template`, parte de
+`templates/brain`.
+
+```bash
+agentes init --drive ~/trabajo --brain-template     # ~/trabajo/Cerebro, y ~/trabajo/<proyecto> por proyecto
+```
+
 ---
 
 ## El sandbox de Codex
@@ -90,6 +116,10 @@ python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templat
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # necesita node
+
+# El paquete: se construye, se instala en un entorno limpio y se usa como lo haría alguien nuevo (el build necesita red)
+python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl
+bash tests/paquete.sh /tmp/hj/bin/agentes
 ```
 
 ---

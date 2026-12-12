@@ -69,7 +69,7 @@ import time
 import urllib.parse
 from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
-from . import ledger, maquina, shell
+from . import KIT, PAQUETE, ledger, maquina, shell
 from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
@@ -335,7 +335,6 @@ def sin_preguntas(pid: Optional[int] = None, proc: str = "/proc") -> bool:
 ALCANCE = "alcance.json"
 TRABAJOS = "~/.cache/agy-plugin"
 BRAIN = "~/.gemini/antigravity-cli/brain"
-KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 OPCIONES_LOG = ("--log-file", "--log_file", "--cli_log_file")
 APROBAR = {"ordenes", "todo", "solo-lectura"}
 LECTURA = {"read_file", "view_file", "view_files", "view_file_outline", "view_code_item", "list_dir", "find_by_name",
@@ -394,8 +393,11 @@ def _brain() -> str:
 def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
     """Lo que guarda los controles de agy, que en un encargo no se escribe aunque esté dentro de las raíces."""
     casa = os.path.expanduser("~")
-    rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.join(KIT, "lib"), os.path.join(KIT, "bin"),
+    # El código del cortafuegos: lib/ y bin/ en un clon; con pip o pipx, su entorno entero (el intérprete y el script).
+    rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.dirname(PAQUETE), os.path.join(KIT, "bin"),
              os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin")]
+    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
+        rutas.append(sys.prefix)
     try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
         with open(os.path.join(proc, str(_padre(apid, proc)), "cmdline"), "rb") as fh:
             for a in (x.decode("utf-8", "replace") for x in fh.read().split(b"\0") if x):
