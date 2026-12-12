@@ -7,17 +7,18 @@ import unittest
 import apoyo  # noqa: F401  (pone lib/ en el path)
 from agentes import claude
 
-# Pares (ruta, carpeta) copiados de ~/.claude/projects y ~/.claude.json el 2026-10-17.
+# Pares (ruta, carpeta) como los de ~/.claude/projects y ~/.claude.json del 2026-10-17, con otros nombres: las
+# tildes, los espacios y los signos siguen en su sitio, y cada carpeta es la que daba Claude Code.
 EJEMPLOS = [
     ("/home/workspace", "-home-workspace"),
     ("/home/workspace/.local/share/claude-figma-skills/src", "-home-workspace--local-share-claude-figma-skills-src"),
     ("/mnt/shared/GoogleDrive/SharedDrives/Study", "-mnt-shared-GoogleDrive-SharedDrives-Study"),
-    ("/mnt/shared/GoogleDrive/SharedDrives/Study/03-Instituto-Biblico-ALT-ORG/Nivel 1/Introducción a la Teología - Área Teológica",
-     "-mnt-shared-GoogleDrive-SharedDrives-Study-03-Instituto-Biblico-ALT-ORG-Nivel-1-Introducci-n-a-la-Teolog-a----rea-Teol-gica"),
-    ("/mnt/shared/GoogleDrive/SharedDrives/Study/04-Track/10786 - Prototipagem para a Web",
-     "-mnt-shared-GoogleDrive-SharedDrives-Study-04-Track-10786---Prototipagem-para-a-Web"),
-    ("/mnt/shared/GoogleDrive/SharedDrives/Organization/02-teams/decom/03-org.pt-design-system",
-     "-mnt-shared-GoogleDrive-SharedDrives-Organization-02-teams-decom-03-org-pt-design-system"),
+    ("/mnt/shared/GoogleDrive/SharedDrives/Study/03-Escuela-Musica-ALT-ORG/Nivel 1/Introducción a la Armonía - Área Rítmica",
+     "-mnt-shared-GoogleDrive-SharedDrives-Study-03-Escuela-Musica-ALT-ORG-Nivel-1-Introducci-n-a-la-Armon-a----rea-R-tmica"),
+    ("/mnt/shared/GoogleDrive/SharedDrives/Study/04-Track/10001 - Modelagem para a Web",
+     "-mnt-shared-GoogleDrive-SharedDrives-Study-04-Track-10001---Modelagem-para-a-Web"),
+    ("/mnt/shared/GoogleDrive/SharedDrives/Organization/02-teams/media/03-example.pt-design-system",
+     "-mnt-shared-GoogleDrive-SharedDrives-Organization-02-teams-media-03-example-pt-design-system"),
 ]
 
 
