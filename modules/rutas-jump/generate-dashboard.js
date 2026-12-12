@@ -175,19 +175,23 @@ function scanBase(root) {
   return { roots: rootNames, folders: out };
 }
 
-// Parsea  alias cd-XXX='cd "$VAR/PATH"'  resolviendo $VAR→base. Devuelve [{alias, rel, abs}].
+// Parsea  alias cd-XXX='cd "$VAR/PATH"'  (uno por línea) resolviendo $VAR→base. Devuelve [{alias, rel, abs}].
+// El cuerpo va entre comillas simples (una ' dentro se escribe '\'') y la ruta, entre dobles (con \ $ ` "
+// escapadas, como las escribe esc_dq en regenerate-rutas.sh). Se deshacen en ese orden, para volver a la
+// ruta REAL de la carpeta: si no, una carpeta con ', ", $, ` o \ se quedaba sin alias en el panel.
 function parseAliases(file, baseByVar) {
   let txt;
   try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return []; }
   // El subpath es OPCIONAL: así los atajos a la RAÍZ de una sección (cd "$DRIVE")
   // también se reconocen y pueden salir como favoritos, no solo los de subcarpeta.
-  const re = /alias\s+(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/([^"]+))?"'/g;
+  const re = /^\s*alias\s+(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/(.*))?"'\s*(?:#.*)?$/;
   const res = [];
-  let m;
-  while ((m = re.exec(txt)) !== null) {
+  for (const line of txt.split('\n')) {
+    const m = line.match(re);
+    if (!m) continue;
     const base = baseByVar[m[2]];
     if (!base) continue;
-    const sub = m[3] || '';
+    const sub = (m[3] || '').replace(/'\\''/g, "'").replace(/\\(["$`\\])/g, '$1');
     res.push({ alias: m[1], rel: sub, abs: sub ? path.join(base, sub) : base });
   }
   return res;

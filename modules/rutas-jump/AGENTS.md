@@ -94,7 +94,9 @@ separación deliberada **build-time vs scan-time** que preserva la portabilidad:
 Cada **raíz** (`RUTAS_ROOT_*`) se renderiza como un **nodo de primer nivel** del árbol con su alias de
 raíz (`cd-drive`/`cd-sd`/…). Ese alias sale de `aliasByPath[section.base]`; por eso el regex de
 `parseAliases` en `generate-dashboard.js` admite subpath **opcional** (reconoce los `cd-*` a la raíz).
-No lo rompas.
+Además lee una línea cada vez y deshace las comillas en orden inverso a como se escribieron (`'\''` y
+después `\"`, `\$`, `` \` ``, `\\`), para que una carpeta con `'`, `"`, `$`, `` ` `` o `\` quede con su
+alias y su ruta real (`tests/alias.sh`). No lo rompas.
 
 - **Abrir:** `rutas-jump` (regenera, sirve, abre). `rutas-jump-stop` detiene; `rutas-jump-build` solo
   regenera (node); `rutas-jump-rebuild` recompila el bundle (npm, solo dev).

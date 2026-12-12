@@ -82,4 +82,34 @@ esperar "una raíz con comillas, \$(...) y comillas invertidas en su ruta: el ex
 esperar "y su alias lleva a la subcarpeta" "$D/sub" "$(adonde cd-dos-sub)"
 esperar "al final, ni una orden intrusa ha corrido" "" "$(marcas)"
 
+echo "== el panel asocia cada alias a su carpeta real (comillas, \$, comillas invertidas y \\)"
+export AYUDA="$modulo/tests/comun.js"
+mkdir -p "$U/barra\\invertida"
+printf 'RUTAS_ROOT_1="Uno|%s||3|"\n' "$(dq "$U")" >"$R/rutas.config.sh"
+cat >"$R/custom-aliases.sh" <<'EOF'
+alias cd-fav-comillas='cd "$DRIVE/it'\''s/sub \"dos\""'
+alias cd-fav-barra='cd "$DRIVE/barra\\invertida"'
+EOF
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+node "$R/generate-dashboard.js" >/dev/null 2>&1
+esperar "genera bien" "0" "$?"
+salida=$(U="$U" HTML="$R/dashboard.html" node - <<'EOF'
+const d = require(process.env.AYUDA).datos(process.env.HTML);
+const U = process.env.U;
+const casos = [["it's", 'cd-its'], ['it\'s/sub "dos"', 'cd-its-sub-dos'], ['it\'s/sub "dos"', 'cd-fav-comillas'],
+  ['di "hola"', 'cd-di-hola'], ['con $(intrusa-dos) dentro', 'cd-con-intrusa-dos-dentro'],
+  ['con `intrusa-tres` dentro', 'cd-con-intrusa-tres-dentro'], ['barra\\invertida', 'cd-barrainvertida'],
+  ['barra\\invertida', 'cd-fav-barra']];
+for (const [rel, a] of casos) {
+  if (!(d.aliasByPath[U + '/' + rel] || []).includes(a)) console.log('falta ' + a + ' en ' + JSON.stringify(rel));
+}
+const favs = d.favorites.map((f) => f.alias).join(' ');
+if (favs !== 'cd-fav-barra cd-fav-comillas') console.log('favoritos: ' + favs);
+const raros = Object.keys(d.aliasByPath).filter((k) => /\\['"$`\\]|'\\''/.test(k));
+if (raros.length) console.log('rutas con escapes sin deshacer: ' + JSON.stringify(raros));
+console.log('fin');
+EOF
+)
+esperar "cada alias, en la ruta real de su carpeta; los favoritos, también" "fin" "$salida"
+
 resumen
