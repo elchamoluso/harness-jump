@@ -288,14 +288,21 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
 
 
 def aplicar_parche_en_dir(base_dir: str, propuesta: Propuesta) -> str:
-    """Apply a single-file proposal inside `base_dir`, enforcing path containment."""
+    """Apply a single-file proposal inside `base_dir`, enforcing path containment: as written and with symlinks
+    resolved, since the write follows them. A note, or a folder above it, that links outside is refused (C6)."""
     rel = surface.normalize_rel(propuesta.ruta_rel)
     if not rel:
         raise ValueError("ruta_rel vacía en propuesta")
     base_real = real(base_dir)
     destino = os.path.abspath(os.path.join(base_real, rel))
-    if not (destino == base_real or destino.startswith(base_real.rstrip(os.sep) + os.sep)):
+
+    def dentro(p: str) -> bool:
+        return p == base_real or p.startswith(base_real.rstrip(os.sep) + os.sep)
+
+    if not dentro(destino):
         raise ValueError(f"la ruta escapa de base_dir: {rel!r}")
+    if not dentro(real(destino)):
+        raise ValueError(f"la ruta sale de base_dir por un enlace: {rel!r} -> {real(destino)}")
     contenido = propuesta.contenido
     if propuesta.modo_edicion == "anexar" and os.path.isfile(destino):
         previo = leer_texto(destino) or ""

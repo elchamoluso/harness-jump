@@ -191,3 +191,42 @@ class SandboxSymlinks(unittest.TestCase):
                 shutil.rmtree(os.path.dirname(dest), ignore_errors=True)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class PromocionPorEnlaces(unittest.TestCase):
+    """C6 (revisión del 12-dic): la escritura sigue los enlaces, así que la contención se mira también resuelta."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="promocion-enlaces-"))
+        self.harness = os.path.join(self.tmp, "harness")
+        self.fuera = os.path.join(self.tmp, "fuera")
+        os.makedirs(os.path.join(self.harness, "docs"))
+        os.makedirs(self.fuera)
+        with open(os.path.join(self.fuera, "ajeno.txt"), "w", encoding="utf-8") as fh:
+            fh.write("de otro\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def propuesta(self, ruta_rel, modo="crear"):
+        return reflexionar.Propuesta(id="p1", tipo="nota_memoria", titulo="t", ruta_rel=ruta_rel, modo_edicion=modo,
+                                     contenido="nuevo\n", razon="r", evidencia="e", harness_fp="x")
+
+    def test_no_escribe_fuera_por_un_enlace(self):
+        os.symlink(os.path.join(self.fuera, "ajeno.txt"), os.path.join(self.harness, "nota.md"))
+        os.symlink(self.fuera, os.path.join(self.harness, "enlace"))
+        for rel, modo in (("nota.md", "crear"), ("nota.md", "anexar"), ("enlace/otra.md", "crear"),
+                          ("enlace/ajeno.txt", "anexar")):
+            with self.assertRaises(ValueError, msg=rel):
+                reflexionar.aplicar_parche_en_dir(self.harness, self.propuesta(rel, modo))
+        with open(os.path.join(self.fuera, "ajeno.txt"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "de otro\n")
+        self.assertFalse(os.path.exists(os.path.join(self.fuera, "otra.md")))
+
+    def test_un_enlace_que_se_queda_dentro_si_se_escribe(self):
+        os.symlink(os.path.join(self.harness, "docs", "guia.md"), os.path.join(self.harness, "guia.md"))
+        destino = reflexionar.aplicar_parche_en_dir(self.harness, self.propuesta("guia.md"))
+        with open(os.path.join(self.harness, "docs", "guia.md"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "nuevo\n")
+        self.assertEqual(destino, os.path.join(self.harness, "guia.md"))
+
