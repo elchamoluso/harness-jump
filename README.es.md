@@ -65,6 +65,36 @@ agentes doctor
 agentes sincronizar
 ```
 
+### Con un solo comando
+
+`bootstrap.sh` hace toda la instalación de una vez. Clona el repo en `~/dev/harness-jump`, o lo pone al día con un
+avance rápido (solo si está limpio y en `main`; si no, se para sin tocar nada). Crea `maquina.conf` con `agentes init`
+si no la hay, corre `install.sh` y los módulos que pidas, y escribe la ficha de la máquina
+(`Cerebro/maquinas/<id>.md`) si falta. Después enseña lo que cambiaría `agentes sincronizar`, lo aplica si dices que sí,
+y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el clon y deja tu configuración y la ficha
+como están.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
+```
+
+Mientras el repositorio sea privado, el script se baja con el CLI de GitHub, y `--gh` deja que git use las credenciales
+de gh:
+
+```bash
+gh api -H 'Accept: application/vnd.github.raw' repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh --brain-template
+```
+
+- `--brain-template` crea tu cerebro (`Cerebro/`) a partir de `templates/brain`. Quítalo si ya tienes uno: nunca pisa
+  un archivo, pero añade los de la plantilla que le falten.
+- `--ensayo` dice lo que haría y no cambia nada.
+- `--modulos gws-cuentas,graphify-global` añade módulos (`skillspector` va siempre antes que `security-audit`).
+- `--drive <carpeta>` usa una carpeta local en lugar de Google Drive (mira más abajo).
+- `--si` aplica las reglas de los agentes sin preguntar. Sin una terminal donde preguntarte, te las enseña y las deja
+  para ti.
+- `bash bootstrap.sh --ayuda` dice todas las opciones. Para leerlo antes de ejecutarlo, guárdalo primero con
+  `curl -o`.
+
 ### Como paquete
 
 `install.sh` enlaza el `bin/agentes` del clon en `~/.local/bin`. Si prefieres no guardar un clon, instala el paquete
@@ -122,7 +152,7 @@ Si tu `~/.claude/settings.json` está en Google Drive (un enlace, como en la Mac
 ## Tests
 
 ```bash
-# Suite principal (tests unitarios y de integración en carpetas temporales aisladas)
+# Suite principal (tests unitarios y de integración en carpetas temporales aisladas; también bootstrap.sh, en un HOME temporal)
 bash tests/ejecutar.sh
 
 # Demo offline (10 checks) + validador estático + evals starter
@@ -131,7 +161,7 @@ python3 -I bin/agentes validar templates/brain --surface all --strict
 python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
 
 # Suites de módulos opcionales
-bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh && bash modules/gws-cuentas/tests/alias.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
 bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está

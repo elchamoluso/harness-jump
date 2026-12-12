@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+# bootstrap.sh — instala harness-jump con un solo comando, o lo pone al día. Se puede repetir sin miedo.
+#
+#   Con el repo público:   curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash
+#   Con el repo privado:   gh api -H 'Accept: application/vnd.github.raw' \
+#                              repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh
+#   Desde un clon:         bash bootstrap.sh [opciones]
+#   Opciones por tubería:  … | bash -s -- --modulos gws-cuentas,graphify-global --si
+#
+# Opciones:
+#   --ensayo           dice lo que haría y no cambia nada
+#   --si               escribe las reglas globales de los agentes sin preguntar («agentes sincronizar»)
+#   --sin-sincronizar  no las escribe: solo enseña lo que cambiaría
+#   --modulos A,B      instala también esos módulos: gws-cuentas, graphify-global, rutas-jump, skillspector y
+#                      security-audit (este, solo desde tu terminal: el guardián no deja que lo instale un agente)
+#   --drive RUTA       la raíz de Google Drive, o una carpeta local cuyas subcarpetas son tus proyectos
+#   --maquina ID       el nombre de esta máquina (por defecto, el de gws-cuentas o el hostname)
+#   --brain-template   crea el Cerebro desde templates/brain, sin pisar nada de lo que ya tenga
+#   --dir RUTA         dónde va el clon (por defecto, ~/dev/harness-jump)
+#   --repo URL         de dónde se clona (por defecto, https://github.com/elchamoluso/harness-jump.git)
+#   --rama RAMA        qué rama (por defecto, main)
+#   --gh               git usa las credenciales de gh, para un repo privado (respeta GH_CONFIG_DIR)
+#   --ayuda            esta ayuda
+#
+# Qué hace, en orden:
+#   1. Mira que estén git y Python 3.9 o más.
+#   2. Clona el repo en --dir. Si ya está, lo pone al día con un avance rápido, y solo si está limpio y en la rama
+#      pedida: si no, se para sin tocar nada.
+#   3. Si no hay ~/.config/agentes/maquina.conf, «agentes init» la crea. Si ya la hay, no la cambia: con --drive o
+#      --brain-template, init solo le añade la Drive que le falte y rellena el Cerebro.
+#   4. install.sh: «agentes» en ~/.local/bin.
+#   5. Los módulos de --modulos, cada uno con su install.sh (skillspector, siempre antes que security-audit).
+#   6. Si falta la ficha de la máquina (Cerebro/maquinas/<id>.md), «agentes maquina --escribir». Si ya la hay, no la
+#      toca: las notas a mano y el bloque generado se quedan como están.
+#   7. «agentes sincronizar --ensayo» y, si dices que sí (o con --si), «agentes sincronizar».
+#   8. «agentes doctor»: lo que falte, con cómo arreglarlo.
+#
+# Todo va dentro de main(), que se llama en la última línea: con «curl … | bash», bash lee el script entero antes de
+# empezar, y nada de lo que lanza puede comerse el resto por la entrada estándar (además, todo va con </dev/null).
+set -euo pipefail
+
+REPO_DEFECTO=https://github.com/elchamoluso/harness-jump.git
+ORDEN_MODULOS="gws-cuentas graphify-global rutas-jump skillspector security-audit"   # security-audit usa skillspector
+
+paso() { printf '→ %s\n' "$*"; }
+nota() { printf '  %s\n' "$*"; }
+fallo() {
+    printf '✗ %s\n' "$*" >&2
+    exit 1
+}
+
+ayuda() {
+    if [ -f "${BASH_SOURCE[0]-}" ]; then
+        sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'
+    else   # llegó por una tubería: no hay archivo que leer
+        echo "Las opciones están al principio de bootstrap.sh: https://github.com/elchamoluso/harness-jump/blob/main/bootstrap.sh"
+    fi
+}
+
+sin_credenciales() { printf '%s' "$1" | sed -E 's#(://)[^/@]*@#\1#'; }   # una URL sin el «usuario:token@»
+
+git_() { # git con las credenciales de gh si se pidió --gh (lo mismo que hace «gh repo clone» por dentro)
+    if [ "$CON_GH" = si ]; then
+        git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
+    else
+        git "$@"
+    fi
+}
+
+agentes_() { python3 -I "$DIR/bin/agentes" "$@" </dev/null; }
+
+hay_terminal() { { : </dev/tty; } 2>/dev/null; }
+
+# Los módulos pedidos, sin repetir, en el orden de ORDEN_MODULOS; los que no conoce, detrás, en el orden dado.
+ordenar_modulos() {
+    local pedidos=" ${1//,/ } " m salida=""
+    for m in $ORDEN_MODULOS; do
+        case $pedidos in *" $m "*) salida="$salida $m" ;; esac
+    done
+    for m in ${1//,/ }; do
+        case " $salida " in *" $m "*) ;; *) salida="$salida $m" ;; esac
+    done
+    printf '%s' "${salida# }"
+}
+
+main() {
+    ENSAYO=no SINCRONIZAR=preguntar CON_GH=no BRAIN=no
+    MODULOS="" DRIVE="" MAQUINA="" RAMA=main REPO=$REPO_DEFECTO DIR=$HOME/dev/harness-jump
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --ensayo) ENSAYO=si ;;
+            --si) SINCRONIZAR=si ;;
+            --sin-sincronizar) SINCRONIZAR=no ;;
+            --gh) CON_GH=si ;;
+            --brain-template) BRAIN=si ;;
+            --modulos | --drive | --maquina | --dir | --repo | --rama)
+                [ $# -ge 2 ] && [ -n "$2" ] || fallo "$1 necesita un valor"
+                case $1 in
+                    --modulos) MODULOS=$2 ;;
+                    --drive) DRIVE=$2 ;;
+                    --maquina) MAQUINA=$2 ;;
+                    --dir) DIR=$2 ;;
+                    --repo) REPO=$2 ;;
+                    --rama) RAMA=$2 ;;
+                esac
+                shift ;;
+            --ayuda | --help | -h) ayuda; exit 0 ;;
+            *) fallo "no conozco «$1» (--ayuda dice las opciones)" ;;
+        esac
+        shift
+    done
+    case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
+    case $DRIVE in "" | /*) ;; *) DRIVE=$PWD/$DRIVE ;; esac
+    CONF=${AGENTES_MAQUINA_CONF:-$HOME/.config/agentes/maquina.conf}
+    MODULOS=$(ordenar_modulos "$MODULOS")
+    [ "$ENSAYO" = si ] && paso "ensayo: no cambio nada"
+
+    # 1. Lo que hace falta
+    command -v git >/dev/null || fallo "falta git"
+    command -v python3 >/dev/null || fallo "falta python3 (hace falta la 3.9 o más)"
+    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' </dev/null ||
+        fallo "hace falta Python 3.9 o más ($(python3 -V 2>&1))"
+    if [ "$CON_GH" = si ]; then command -v gh >/dev/null || fallo "--gh necesita el CLI gh"; fi
+
+    # 2. El clon
+    if [ -e "$DIR" ]; then
+        [ -d "$DIR" ] || fallo "$DIR existe y no es una carpeta"
+        local raiz
+        raiz=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null </dev/null) || fallo "$DIR existe y no es un clon de git"
+        [ "$(cd -P "$raiz" && pwd)" = "$(cd -P "$DIR" && pwd)" ] || fallo "$DIR está dentro de otro repo ($raiz)"
+        [ -f "$DIR/bin/agentes" ] && [ -f "$DIR/install.sh" ] || fallo "$DIR no es un clon de harness-jump"
+        local rama_actual antes despues
+        rama_actual=$(git -C "$DIR" symbolic-ref --short -q HEAD </dev/null || true)
+        [ "$rama_actual" = "$RAMA" ] ||
+            fallo "$DIR está en «${rama_actual:-un commit suelto}», no en «$RAMA»: no lo toco (cámbialo tú, o pasa --rama)"
+        # --no-optional-locks: status no reescribe el índice (el ensayo no cambia nada, ni dentro de .git)
+        [ -z "$(git --no-optional-locks -C "$DIR" status --porcelain --untracked-files=no </dev/null)" ] ||
+            fallo "$DIR tiene cambios sin guardar: no lo toco (guárdalos o descártalos, y repite)"
+        antes=$(git -C "$DIR" rev-parse HEAD </dev/null)
+        if [ "$ENSAYO" = si ]; then
+            despues=$(git_ -C "$DIR" ls-remote origin "refs/heads/$RAMA" </dev/null | cut -f1) ||
+                fallo "no puedo leer el origin de $DIR"
+            [ -n "$despues" ] || fallo "origin no tiene la rama «$RAMA»"
+            if [ "$despues" = "$antes" ]; then
+                paso "$DIR ya está al día (${antes:0:7})"
+            else
+                paso "pondría al día $DIR (${antes:0:7} → ${despues:0:7}), si es un avance rápido"
+            fi
+        else
+            git_ -C "$DIR" fetch --quiet origin "refs/heads/$RAMA" </dev/null || fallo "no puedo traer «$RAMA» de origin"
+            git -C "$DIR" merge --quiet --ff-only FETCH_HEAD </dev/null ||
+                fallo "no puedo avanzar $DIR hasta origin/$RAMA (¿se han separado, o estorba un archivo sin seguimiento?): arréglalo a mano y repite"
+            despues=$(git -C "$DIR" rev-parse HEAD </dev/null)
+            if [ "$despues" = "$antes" ]; then
+                paso "$DIR ya estaba al día (${antes:0:7})"
+            else
+                paso "$DIR, al día: ${antes:0:7} → ${despues:0:7}"
+            fi
+        fi
+    elif [ "$ENSAYO" = si ]; then
+        paso "clonaría $(sin_credenciales "$REPO") (rama $RAMA) en $DIR"
+    else
+        local pista=""
+        [ "$CON_GH" = si ] || pista=" (si el repo es privado, repite con --gh)"
+        git_ clone --quiet --branch "$RAMA" -- "$REPO" "$DIR" </dev/null ||
+            fallo "no puedo clonar $(sin_credenciales "$REPO")$pista"
+        paso "clonado $(sin_credenciales "$REPO") (rama $RAMA) en $DIR ($(git -C "$DIR" rev-parse --short HEAD </dev/null))"
+    fi
+
+    # Los módulos, comprobados contra el clon antes de instalar nada (sin clon, en el ensayo, se comprueban al clonar).
+    local m
+    if [ -n "$MODULOS" ] && [ -d "$DIR/modules" ]; then
+        for m in $MODULOS; do
+            [ -f "$DIR/modules/$m/install.sh" ] ||
+                fallo "no hay módulo «$m» (hay: $(cd "$DIR/modules" && ls -d */ | tr -d / | tr '\n' ' '))"
+        done
+    elif [ -n "$MODULOS" ]; then
+        nota "(los módulos se comprueban al clonar)"
+    fi
+
+    # 3. maquina.conf
+    local init_args=()
+    [ -n "$DRIVE" ] && init_args+=(--drive "$DRIVE")
+    [ "$BRAIN" = si ] && init_args+=(--brain-template)
+    if [ ! -f "$CONF" ]; then
+        [ -n "$MAQUINA" ] && init_args+=(--maquina "$MAQUINA")
+        if [ "$ENSAYO" = si ]; then
+            paso "crearía $CONF con «agentes init${init_args[*]+ ${init_args[*]}}»"
+        else
+            paso "agentes init${init_args[*]+ ${init_args[*]}}"
+            agentes_ init ${init_args[@]+"${init_args[@]}"} || fallo "agentes init falló"
+        fi
+    else
+        paso "ya hay $CONF: no la cambio"
+        [ -z "$MAQUINA" ] || nota "--maquina no se aplica: para cambiarla, «agentes init --force --maquina $MAQUINA»"
+        if [ ${#init_args[@]} -gt 0 ]; then
+            if [ "$ENSAYO" = si ]; then
+                paso "agentes init ${init_args[*]} (solo le añadiría la Drive si le falta, y rellenaría el Cerebro)"
+            else
+                paso "agentes init ${init_args[*]}"
+                agentes_ init "${init_args[@]}" || fallo "agentes init falló"
+            fi
+        fi
+    fi
+
+    # 4. install.sh
+    if [ "$ENSAYO" = si ]; then
+        paso "enlazaría «agentes» en ~/.local/bin (install.sh)"
+    else
+        bash "$DIR/install.sh" </dev/null
+    fi
+
+    # 5. Los módulos
+    for m in $MODULOS; do
+        local mod_args=()
+        if [ "$m" = rutas-jump ]; then
+            mod_args+=(--yes)
+            [ -n "$DRIVE" ] && mod_args+=(--base "$DRIVE")
+        fi
+        if [ "$ENSAYO" = si ]; then
+            paso "instalaría el módulo $m (modules/$m/install.sh${mod_args[*]+ ${mod_args[*]}})"
+        else
+            paso "módulo $m"
+            bash "$DIR/modules/$m/install.sh" ${mod_args[@]+"${mod_args[@]}"} </dev/null ||
+                fallo "el módulo $m no se pudo instalar (lo de antes ya está hecho; arréglalo y repite)"
+        fi
+    done
+
+    if [ ! -f "$DIR/bin/agentes" ] || [ ! -f "$CONF" ]; then
+        paso "después, «agentes sincronizar --ensayo» diría qué cambia en las reglas de los agentes, y «agentes doctor» revisaría la instalación"
+        return 0
+    fi
+
+    # 6. La ficha de esta máquina, solo si falta. Antes de sincronizar, que la lleva a las reglas de los agentes.
+    local ficha=""
+    ficha=$(agentes_ maquina --ruta 2>/dev/null) || ficha=""   # sin Cerebro (o con un clon viejo, sin --ruta), nada
+    if [ -n "$ficha" ] && [ ! -e "$ficha" ]; then
+        if [ "$ENSAYO" = si ]; then
+            paso "escribiría la ficha de esta máquina: $ficha"
+        else
+            paso "agentes maquina --escribir (falta la ficha de esta máquina)"
+            agentes_ maquina --escribir || nota "no pude escribir la ficha; «agentes doctor» dice cómo hacerlo"
+        fi
+    fi
+
+    # 7. Las reglas globales de los agentes
+    paso "agentes sincronizar --ensayo"
+    if ! agentes_ sincronizar --ensayo; then
+        nota "«agentes sincronizar» todavía no puede (arriba, el porqué), así que no escribo nada en tus agentes."
+        nota "Si aún no tienes Cerebro, repite con --brain-template (y con --drive <carpeta>, si no usas Google Drive)."
+        SINCRONIZAR=no_puede
+    fi
+    if [ "$ENSAYO" = si ] || [ "$SINCRONIZAR" = no_puede ]; then
+        :
+    elif [ "$SINCRONIZAR" = no ]; then
+        nota "no las escribo (--sin-sincronizar): cuando quieras, «agentes sincronizar»"
+    else
+        if [ "$SINCRONIZAR" = preguntar ]; then
+            if hay_terminal; then
+                local respuesta=""
+                printf '¿Aplico estos cambios (las reglas y los hooks de tus agentes)? [s/N] ' >/dev/tty
+                read -r respuesta </dev/tty || true
+                case $respuesta in s | S | si | sí | Si | Sí | y | Y | yes) SINCRONIZAR=si ;; esac
+            else
+                nota "no hay terminal para preguntarte: no los escribo (repite con --si, o «agentes sincronizar»)"
+            fi
+        fi
+        if [ "$SINCRONIZAR" = si ]; then
+            paso "agentes sincronizar"
+            agentes_ sincronizar || fallo "agentes sincronizar falló"
+        elif hay_terminal; then
+            nota "no los escribo: cuando quieras, «agentes sincronizar»"
+        fi
+    fi
+
+    # 8. La revisión
+    paso "agentes doctor"
+    if agentes_ doctor; then
+        paso "listo"
+    else
+        paso "instalado; arriba, lo que «agentes doctor» echa en falta y cómo arreglar cada cosa"
+    fi
+    case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *) [ "$ENSAYO" = si ] || nota "~/.local/bin no está en tu PATH: añádelo para llamar a «agentes» por su nombre" ;;
+    esac
+}
+
+main "$@"

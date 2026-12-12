@@ -1,9 +1,11 @@
 """Las reglas globales de cada agente, generadas desde el Cerebro, y la ficha de la máquina."""
 
+import contextlib
+import io
 import os
 
 from apoyo import Entorno, escribir
-from agentes import ficha, generar, maquina
+from agentes import cli, ficha, generar, maquina
 
 GRAPHIFY = ("<!-- graphify-global:inicio (lo gestiona ~/dev/graphify-global/install.sh) -->\n"
             "# Grafos\nbloque de graphify\n<!-- graphify-global:fin -->\n")
@@ -112,6 +114,19 @@ class Ficha(Entorno):
         r = ficha.fusionar(None, "x", f"{ficha.INICIO}\nb\n{ficha.FIN}")
         self.assertTrue(r.startswith("# Máquina «x»"))
         self.assertIn("## Notas (a mano)", r)
+
+    def test_ruta_dice_donde_va_sin_escribir_nada(self):
+        # bootstrap.sh la usa para escribir la ficha solo cuando falta.
+        os.makedirs(self.u("Cerebro"), exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()) as salida:
+            self.assertEqual(cli.main(["maquina", "--ruta"]), 0)
+        self.assertEqual(salida.getvalue(), self.u("Cerebro", "maquinas", "pruebas.md") + "\n")
+        self.assertFalse(os.path.exists(self.u("Cerebro", "maquinas")))
+
+    def test_ruta_sin_cerebro_sale_con_1(self):
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(cli.main(["maquina", "--ruta"]), 1)
+        self.assertIn("no encuentro la Unidad Cerebro", error.getvalue())
 
     def test_marca_suelta(self):
         with self.assertRaises(ValueError):

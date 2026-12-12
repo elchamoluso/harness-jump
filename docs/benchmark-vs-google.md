@@ -47,7 +47,7 @@ sin método reproducible. Ahora hay una tabla de funciones, con el archivo donde
 | MCP por carpeta | **sí**: un catálogo `mcp.json` con alcance por carpetas, adaptado a los tres CLIs (`nombre_agy` corta los nombres largos para agy) y encendido por carpeta en Codex (`mcp.py`, `bin/codex-shim`) | **no** |
 | Diagnóstico de la instalación | **sí**: `agentes doctor [--json]`, con el remedio de cada fallo y las versiones de los CLIs con las que se probó (`doctor.py`, `versiones.py`) | **parcial**: `harness2-check` revisa un benchmark instalado antes de ejecutarlo, y `harness2-setup` lo instala (`cli/check.py`, `cli/setup.py`) |
 | Demo sin credenciales | **sí**: `agentes demo`, con 10 comprobaciones de la instalación en un sandbox (`demo.py`) | **sí**: `harness2-demo` ejecuta los dos modos de recursión con editores deterministas y ejecuciones reales de Python, sin credenciales de modelos (`cli/demo.py`, `README.md:93-94`) |
-| Instalación | `./install.sh` desde un clon, o `pipx install`. Sin dependencias, Python 3.9 o más (`pyproject.toml`) | `pip`, con Python 3.12 o 3.13. Tiene extras opcionales (`pyproject.toml`) |
+| Instalación | `bootstrap.sh`, un solo comando que clona y lo instala todo; `./install.sh` desde un clon, o `pipx install`. Sin dependencias, Python 3.9 o más (`pyproject.toml`) | `pip`, con Python 3.12 o 3.13. Tiene extras opcionales (`pyproject.toml`) |
 | Versión de Codex | probado con codex-cli 0.163 (`versiones.py`) | fija la 0.144.6 (`config.py:159`) |
 
 ---
