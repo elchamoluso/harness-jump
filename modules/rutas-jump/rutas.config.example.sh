@@ -10,7 +10,7 @@
 # Una línea por raíz:  RUTAS_ROOT_N="etiqueta|path|prefijo|maxdepth|filtro"
 #   etiqueta : cabecera que se muestra en el dashboard (p.ej. "My Drive").
 #   path     : ruta ABSOLUTA de la base (admite ~ y $HOME).
-#   prefijo  : prefijo de los alias cd-* y nombre de la var base.
+#   prefijo  : prefijo de los alias cd-* y nombre de la var base (solo letras, números y _).
 #              vacío  → My Drive: alias sin prefijo (cd-<carpeta>) y var $DRIVE  (compat).
 #              "sd"   → alias cd-sd-* y var $DRIVE_SD.   "home" → cd-home-* y $DRIVE_HOME.
 #   maxdepth : profundidad de escaneo del dashboard (los alias cd-* siempre son nivel 1-2).

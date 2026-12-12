@@ -312,14 +312,14 @@ rutas.config.example.sh Plantilla de configuración
 custom-aliases.example.sh Plantilla de atajos personales
 AGENTS.md               Notas para agentes AI
 VERSION                 Versión del módulo
-tests/                  sintaxis.sh y generar.sh: bash, sin red y sin tocar tu $HOME (los corre la CI)
+tests/                  Una suite por área (bash, sin red y sin tocar tu $HOME); ejecutar.sh las corre todas, y la CI también
 ```
 
-Los tests, desde la raíz del harness:
+Los tests, desde la raíz del harness (todas las suites, o una sola):
 
 ```bash
-bash modules/rutas-jump/tests/sintaxis.sh
-bash modules/rutas-jump/tests/generar.sh
+bash modules/rutas-jump/tests/ejecutar.sh
+bash modules/rutas-jump/tests/alias.sh
 ```
 
 ---

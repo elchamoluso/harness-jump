@@ -115,7 +115,7 @@ python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templat
 # Suites de módulos opcionales
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
-bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # necesita node
+bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
 
 # El paquete: se construye, se instala en un entorno limpio y se usa como lo haría alguien nuevo (el build necesita red)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

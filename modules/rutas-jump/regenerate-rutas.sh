@@ -41,8 +41,22 @@ fi
 
 # Normaliza un nombre de carpeta a un alias-safe ASCII (minúsculas; espacios/_ → guión; resto fuera).
 # LC_ALL=C lo hace DETERMINISTA en ChromeOS, Linux y macOS (mismo resultado, sin depender del locale).
+# tr -cd y no sed: sed trabaja por líneas y conservaba los saltos de línea del nombre.
 normalize() {
-    printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' _' '--' | LC_ALL=C sed 's/^\.//; s/[^a-z0-9-]//g'
+    printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' _' '--' | LC_ALL=C tr -cd 'a-z0-9-'
+}
+
+# ¿Lleva el nombre un salto de línea u otro carácter de control? Cada línea de rutas.generated.sh es
+# una orden de shell: un salto de línea en un nombre (válido en POSIX y en Google Drive) partiría el
+# alias en varias y la del medio se ejecutaría en cada terminal nueva. Esos nombres se saltan.
+tiene_control() {
+    case "$1" in *$'\n'* | *$'\r'*) return 0 ;; esac
+    [[ "$1" == *[[:cntrl:]]* ]]
+}
+
+# El aviso va citado con %q, para que los caracteres de control del nombre no lleguen crudos a la terminal.
+avisar_control() {
+    printf 'AVISO: se salta %q: su nombre lleva un salto de línea u otro carácter de control.\n' "$1" >&2
 }
 
 # Carpetas que NO generan alias: ocultas, screencast con fecha, Icon\r de Mac, duplicados "(N)".
@@ -66,8 +80,12 @@ esc_dq() {
 }
 
 # Emite:  alias <name>='cd "$<VAR>/<path>"'   (<path> ya escapado para comillas dobles)
+# Defensa en profundidad: un nombre de alias que no sea cd-[A-Za-z0-9_-] o un camino con un carácter
+# de control no se escriben nunca.
 emit_alias() {
     local name="$1" var="$2" path_dq="$3"
+    [[ "$name" =~ ^cd-[A-Za-z0-9_-]+$ ]] || return 0
+    tiene_control "$path_dq" && return 0
     local body="cd \"\$${var}/${path_dq}\""
     body="${body//\'/\'\\\'\'}"
     printf "alias %s='%s'\n" "$name" "$body"
@@ -83,6 +101,22 @@ var_for_prefix() {
     if [ -z "$1" ]; then printf 'DRIVE'; else printf 'DRIVE_%s' "$(printf '%s' "$1" | LC_ALL=C tr '[:lower:]' '[:upper:]')"; fi
 }
 
+# Las raíces que valen: existen y su prefijo da un nombre de variable válido (DRIVE_<PREFIJO>) y un
+# alias limpio. El prefijo sale de rutas.config.sh, pero se escribe tal cual en rutas.generated.sh:
+# uno con «$(…)», «;» o un espacio sería una orden al cargarlo.
+r_labels=(); r_bases=(); r_prefixes=(); r_vars=(); r_filters=()
+for entry in "${roots[@]}"; do
+    IFS='|' read -r r_label r_base r_prefix r_maxd r_filter <<< "$entry"
+    case "$r_base" in "~"|"~/"*) r_base="$HOME${r_base#\~}" ;; esac
+    [ -d "$r_base" ] || continue
+    if ! [[ "$r_prefix" =~ ^[A-Za-z0-9_]*$ ]]; then
+        printf 'AVISO: se salta la raíz %q: su prefijo %q no vale (solo letras, números y _).\n' "$r_label" "$r_prefix" >&2
+        continue
+    fi
+    r_labels+=("$r_label"); r_bases+=("$r_base"); r_prefixes+=("$r_prefix")
+    r_vars+=("$(var_for_prefix "$r_prefix")"); r_filters+=("$r_filter")
+done
+
 # Escritura atómica: generar en temporal y mover al final.
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
@@ -93,21 +127,15 @@ trap 'rm -f "$TMP"' EXIT
     echo "# Atajos personales en custom-aliases.sh · Regenerar: rutas-refresh"
     echo ""
 
-    # --- exports de las variables base (una por raíz) ---
-    for entry in "${roots[@]}"; do
-        IFS='|' read -r r_label r_base r_prefix r_maxd r_filter <<< "$entry"
-        case "$r_base" in "~"|"~/"*) r_base="$HOME${r_base#\~}" ;; esac
-        [ -d "$r_base" ] || continue
-        var="$(var_for_prefix "$r_prefix")"
-        printf 'export %s="%s"\n' "$var" "$r_base"
+    # --- exports de las variables base (una por raíz), con la ruta escapada para comillas dobles ---
+    for n in "${!r_bases[@]}"; do
+        printf 'export %s="%s"\n' "${r_vars[$n]}" "$(esc_dq "${r_bases[$n]}")"
     done
 
     # --- aliases por raíz (nivel 1 y 2) ---
-    for entry in "${roots[@]}"; do
-        IFS='|' read -r r_label r_base r_prefix r_maxd r_filter <<< "$entry"
-        case "$r_base" in "~"|"~/"*) r_base="$HOME${r_base#\~}" ;; esac
-        [ -d "$r_base" ] || continue
-        var="$(var_for_prefix "$r_prefix")"
+    for n in "${!r_bases[@]}"; do
+        r_label="${r_labels[$n]}"; r_base="${r_bases[$n]}"; r_prefix="${r_prefixes[$n]}"
+        var="${r_vars[$n]}"; r_filter="${r_filters[$n]}"
         if [ -z "$r_prefix" ]; then aprefix=""; else aprefix="${r_prefix}-"; fi
         wl=""; bl=""
         case "$r_filter" in
@@ -116,18 +144,20 @@ trap 'rm -f "$TMP"' EXIT
         esac
 
         echo ""
-        echo "# === ${r_label} ==="
+        echo "# === ${r_label//[[:cntrl:]]/ } ==="
         if [ -z "$r_prefix" ]; then
             echo "alias cd-drive='cd \"\$${var}\"'"
         else
             echo "alias cd-${r_prefix}='cd \"\$${var}\"'"
         fi
 
-        # Raíces (nivel 1) + subcarpetas (nivel 2)
+        # Raíces (nivel 1) + subcarpetas (nivel 2). El nombre sale de quitar la barra final y lo que va
+        # hasta la última barra, sin basename: $(basename …) se come los saltos de línea del final.
         for root in "$r_base"/*/; do
             [ -d "$root" ] || continue
-            root_name=$(basename "$root")
+            root_name="${root%/}"; root_name="${root_name##*/}"
             should_skip "$root_name" && continue
+            if tiene_control "$root_name"; then avisar_control "${root%/}"; continue; fi
             [ -n "$wl" ] && { in_csv "$root_name" "$wl" || continue; }
             [ -n "$bl" ] && { in_csv "$root_name" "$bl" && continue; }
             alias_root=$(normalize "$root_name")
@@ -135,8 +165,9 @@ trap 'rm -f "$TMP"' EXIT
             emit_alias "cd-${aprefix}${alias_root}" "$var" "$(esc_dq "$root_name")"
             for sub in "$root"*/; do
                 [ -d "$sub" ] || continue
-                sub_name=$(basename "$sub")
+                sub_name="${sub%/}"; sub_name="${sub_name##*/}"
                 should_skip "$sub_name" && continue
+                if tiene_control "$sub_name"; then avisar_control "${sub%/}"; continue; fi
                 alias_sub=$(normalize "$sub_name")
                 [ -z "$alias_sub" ] && continue
                 emit_alias "cd-${aprefix}${alias_root}-${alias_sub}" "$var" "$(esc_dq "$root_name")/$(esc_dq "$sub_name")"

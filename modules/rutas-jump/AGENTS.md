@@ -65,7 +65,14 @@ carpeta del repo (la exporta `loader.sh`).
 | Espacios / `_` | guión | `Mi Carpeta` → `mi-carpeta` |
 | Punto inicial | omitir la carpeta | `.git`, `.cache` → SKIP |
 | `screencast-YYYY-MM-DD…`, `Icon`, duplicados `(N)` | omitir | — |
+| Salto de línea u otro carácter de control | omitir **con un aviso** | `a⏎b` → SKIP |
 | Otros caracteres | eliminar | salvo `a-z 0-9 -` |
+
+Cada línea de `rutas.generated.sh` es una orden de shell que corre en cada terminal nueva: un salto
+de línea en un nombre partiría el alias y metería la línea del medio como orden. Por eso esos nombres
+se saltan, las rutas (también la del `export`) se escriben escapadas para comillas dobles y solo se
+emiten alias `cd-[A-Za-z0-9_-]+`. Un prefijo de raíz que no sea `[A-Za-z0-9_]` salta la raíz entera.
+`tests/alias.sh` lo comprueba con nombres hostiles; no lo rompas.
 
 Patrón de alias: My Drive (prefijo vacío) → `cd-<root>`, `cd-<root>-<sub>` (y `cd-drive`). Raíces con
 prefijo → `cd-<prefijo>-<root>[-<sub>]` (p.ej. `cd-sd-cliente`, `cd-home-dev`). Var base por raíz:
