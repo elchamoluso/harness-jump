@@ -59,8 +59,6 @@ no se reconoce ningún encargo: allí G-3 no deja usar agy.
 
 from __future__ import annotations
 
-import fnmatch
-import glob
 import json
 import os
 import re
@@ -69,7 +67,7 @@ import time
 import urllib.parse
 from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
-from . import KIT, PAQUETE, ledger, maquina, shell
+from . import KIT, PAQUETE, caminos, ledger, maquina, shell
 from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
@@ -77,6 +75,8 @@ DECISION = {"forbidden": "deny", "prompt": "force_ask"}
 FUERZA = {"deny": 2, "force_ask": 1}
 POR_QUE_SECRETS = ("~/secrets no se lee nunca (reglas del Cerebro): la herramienta que necesita un secreto lo lee "
                    "sola. Si hace falta, avisa al usuario.")
+POR_QUE_SECRETS_DUDA = ("No se puede comprobar que esta orden no llegue a ~/secrets ({que}), y ante la duda no se deja. "
+                        "Hazla con rutas más concretas (menos llaves, comodines o cd encadenados), o avisa al usuario.")
 REGISTRO = "~/.cache/agentes/cortafuegos.log"
 
 
@@ -163,16 +163,12 @@ def _casa_regla(patron: List[Any], tokens: List[str]) -> bool:
 
 
 # --- ~/secrets ---------------------------------------------------------------------------------------------------
-# Se mira adónde lleva cada ruta, como la abriría el sistema, y no cómo está escrita: «~/./secrets», «~//secrets»,
-# «~/x/../secrets», un enlace que lleva allí o «file://…» son ~/secrets. Es una barrera contra los despistes, no un
-# sandbox: lo que sale de una variable, de $(…) o del código de un intérprete (python -c…) no se ve.
+# Se mira adónde lleva cada ruta, como la abriría el sistema, y no cómo está escrita. En las órdenes lo mira caminos.py
+# (llaves, comodines, enlaces, cd, -C…; ante la duda, se niega). En los demás argumentos (las rutas de view_file y
+# compañía, que no pasan por la shell), la ruta tal cual: «~/./secrets», «~//secrets», «~/x/../secrets», un enlace
+# que lleva allí o «file://…» (con cualquier host) son ~/secrets. Es una barrera contra los despistes, no un sandbox:
+# lo que sale de una variable, de $(…) o del código de un intérprete (python -c…) no se ve.
 CASA_DELANTE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
-OPCION_PEGADA = re.compile(r"^-[A-Za-z0-9]+(?=[/~$])")              # tar -xf/ruta, gcc -I~/ruta
-CAMBIA_CARPETA = re.compile(r"^(-C|-D|--chdir|--directory)$")        # env -C, sudo -D, tar -C, git -C, make -C
-CAMBIA_CARPETA_PEGADA = re.compile(r"^(--chdir|--directory)=(.+)$")
-LLAVES = re.compile(r"\{[^{}]*\}")
-MAX_BASES = 32
-MAX_LLAVES = 256                     # palabras que salen de unas llaves; con más, se miran todas a la vez
 
 
 def _real(ruta: str) -> Optional[str]:
@@ -192,8 +188,8 @@ def _carpetas_secrets() -> List[str]:
 
 
 def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
-    """Las rutas absolutas que puede ser «valor»: con la casa puesta (~, $HOME, ${HOME}), una URL file: abierta y,
-    si es relativa, desde cada carpeta de «bases»."""
+    """Las rutas absolutas que puede ser «valor»: con la casa puesta (~, $HOME, ${HOME}), una URL file: abierta (sea
+    cual sea su host: curl lee file://otro/ruta como /ruta) y, si es relativa, desde cada carpeta de «bases»."""
     r = valor
     if r[:5].lower() == "file:":
         try:
@@ -201,8 +197,6 @@ def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
         except ValueError:                   # file://[ y otras URL rotas: se miran como una ruta más (C19)
             u = None
         if u is not None:
-            if u.netloc not in ("", "localhost"):
-                return []
             r = urllib.parse.unquote(u.path)
     r = CASA_DELANTE.sub(lambda _m: os.path.expanduser("~"), r)
     if r.startswith("~"):
@@ -216,89 +210,34 @@ def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
     return [os.path.join(b, r) for b in bases if b]
 
 
-def _en_secrets(ruta: str, comodines: bool, llaves: bool = False) -> bool:
-    """¿Está «ruta» (absoluta) en ~/secrets? Sin «.», «..» ni barras repetidas, y con los enlaces resueltos. Con
-    «comodines» (una palabra de la shell), también si sus comodines pueden llevar allí; con «llaves», también sus
-    llaves, todas a la vez como comodines (para las que no se pudieron desplegar: salían demasiadas)."""
+def _en_secrets(ruta: str) -> bool:
+    """¿Está «ruta» (absoluta) en ~/secrets? Sin «.», «..» ni barras repetidas, y con los enlaces resueltos."""
     secretos = _carpetas_secrets()
-    lexica = "/" + os.path.normpath(ruta).lstrip("/")
-    candidatas = [lexica, _real(ruta)]
-    if any(c and shell.bajo(c, s) for c in candidatas for s in secretos):
-        return True
-    con_llaves = comodines and llaves and shell.llaves(lexica)
-    if not comodines or not (shell.COMODIN.search(lexica) or con_llaves):
-        return False
-    patron = [p for p in (LLAVES.sub("*", lexica) if con_llaves else lexica).split("/") if p]
-    for s in secretos:
-        partes = [p for p in s.split("/") if p]
-        if len(patron) >= len(partes) and all(fnmatch.fnmatchcase(a, p) for a, p in zip(partes, patron)):
-            return True
-    if con_llaves:
-        return False
-    # ~/enl*/key, con ~/enlace -> ~/secrets: el comodín, hasta su última parte; lo de detrás no cambia adónde lleva.
-    partes = lexica.split("/")
-    ultima = max(i for i, p in enumerate(partes) if shell.COMODIN.search(p))
-    for i, hallada in enumerate(glob.iglob("/".join(partes[:ultima + 1]))):
-        if i >= shell.LIMITE:
-            break
-        real = _real(hallada)
-        if real and any(shell.bajo(real, s) for s in secretos):
-            return True
-    return False
+    candidatas = ["/" + os.path.normpath(ruta).lstrip("/"), _real(ruta)]
+    return any(c and shell.bajo(c, s) for c in candidatas for s in secretos)
 
 
-def _es_secrets(valor: str, bases: Sequence[str] = (), orden: bool = False) -> bool:
-    """¿Lleva «valor» a ~/secrets o a algo de dentro? Las rutas relativas, desde cada carpeta de «bases». En una
-    palabra de la shell («orden»), también lo que va tras el primer «=» (dd if=…, --file=…) o pegado a una opción
-    corta (-f/…), cada palabra que sale de sus llaves, desplegadas antes que la casa, como en bash ({a,b}, {1..3},
-    {~/x,y}; C21), y adónde llevan sus comodines. Si mirarlo falla, cuenta como que sí: una palabra rara no puede
-    abrir la puerta (C19)."""
+def _es_secrets(valor: str, bases: Sequence[str] = ()) -> bool:
+    """¿Lleva «valor» (un argumento que no pasa por la shell) a ~/secrets o a algo de dentro? Las rutas relativas,
+    desde cada carpeta de «bases». Si mirarlo falla, cuenta como que sí: una palabra rara no puede abrir la puerta
+    (C19)."""
     try:
-        trozos = [valor]
-        if orden:
-            if "=" in valor:
-                trozos.append(valor.split("=", 1)[1])
-            m = OPCION_PEGADA.match(valor)
-            if m:
-                trozos.append(valor[m.end():])
-        palabras: List[Tuple[str, bool]] = []          # (palabra, ¿con llaves sin desplegar?)
-        for t in trozos:
-            desplegadas = shell.desplegar_llaves(t, MAX_LLAVES) if orden and shell.llaves(t) else [t]
-            palabras += [(t, True)] if desplegadas is None else [(d, False) for d in desplegadas]
-        return any(_en_secrets(r, orden, llaves) for t, llaves in palabras for r in _absolutas(t, bases))
+        return any(_en_secrets(r) for r in _absolutas(valor, bases))
     except (ValueError, UnicodeError, OSError):
         return True
 
 
-def _bases(linea: str, palabras: List[str], base: str) -> List[str]:
-    """Las carpetas en que pueden correr las órdenes de una línea: la suya, adónde llevan sus cd y pushd, y lo que
-    dan las opciones que cambian de carpeta (env -C, sudo -D, tar -C, git -C…), en cualquier orden. Sobran, pero así
-    no se escapa ninguna."""
-    bases = [base] if base else []
-    destinos = [w for a, w in zip(palabras, palabras[1:]) if CAMBIA_CARPETA.match(a)]
-    destinos += [m.group(2) for m in map(CAMBIA_CARPETA_PEGADA.match, palabras) if m]
-    cds = [t for t in shell.ordenes(linea) if t and t[0] in ("cd", "pushd")]
-    for _ in range(4):                       # cd a && cd b: la segunda, desde la primera
-        nuevas: List[str] = []
-        for b in bases or [""]:
-            nuevas += [shell.otra_carpeta(t, b) for t in cds]
-            nuevas += [shell.expandir(d, b) or "" for d in destinos]
-        nuevas = list(dict.fromkeys(n for n in nuevas if n and n not in bases))
-        if not nuevas:
-            break
-        bases += nuevas[:max(0, MAX_BASES - len(bases))]
-        if len(bases) >= MAX_BASES:
-            break
-    return bases
-
-
-def _secrets_en_la_linea(linea: str, base: str) -> bool:
-    """¿Llega a ~/secrets alguna palabra de una línea de shell que corre en «base» («» si no se sabe)? Cuentan todas:
-    las de las órdenes, las de las redirecciones (cat < ~/secrets/x) y las asignaciones, también dentro de $(…),
-    bash -c, eval, xargs y find -exec."""
-    palabras = list(shell.palabras(linea))
-    bases = _bases(linea, palabras, base)
-    return any(_es_secrets(p, bases, orden=True) for p in palabras)
+def _secrets_en_la_linea(linea: str, base: str) -> Optional[str]:
+    """None si ninguna palabra de una línea de shell que corre en «base» («» si no se sabe) llega a ~/secrets; si
+    llega, o si no se puede saber, el porqué. Cuentan todas: las de las órdenes, las de las redirecciones
+    (cat < ~/secrets/x) y las asignaciones, también dentro de $(…), bash -c, eval, xargs, find -exec y env -S."""
+    try:
+        r = caminos.razon(linea, base)
+    except Exception as e:  # noqa: BLE001 — si mirarla falla, se niega
+        r = f"el cortafuegos falló al mirarla: {type(e).__name__}"
+    if r is None:
+        return None
+    return POR_QUE_SECRETS if r == "secrets" else POR_QUE_SECRETS_DUDA.format(que=r)
 
 
 # --- Los agy de arriba ---------------------------------------------------------------------------------------
@@ -655,13 +594,15 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
     textos = list(_textos(args))
     base = _carpeta_de_la_orden(args, enc or {})
     # Una ruta a ~/secrets, en cualquier argumento; las relativas, solo en los que son rutas, desde la carpeta.
-    if (base and _en_secrets(base, False)) or any(_es_secrets(v.strip(), (base,) if CLAVE_RUTA.search(k) else ())
-                                                  for k, v in textos):
+    if (base and _en_secrets(base)) or any(_es_secrets(v.strip(), (base,) if CLAVE_RUTA.search(k) else ())
+                                           for k, v in textos):
         return ("deny", POR_QUE_SECRETS)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
-    if any(_secrets_en_la_linea(linea, base) for linea in lineas):
-        return ("deny", POR_QUE_SECRETS)
+    for linea in lineas:
+        por_que = _secrets_en_la_linea(linea, base)
+        if por_que:
+            return ("deny", por_que)
     mejor = _por_reglas(lineas)
     if enc is not None:
         if mejor and mejor[0] == "force_ask":

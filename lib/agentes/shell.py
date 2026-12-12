@@ -145,14 +145,18 @@ def _serie(cuerpo: str, limite: int) -> Optional[List[str]]:
 class Palabra(str):
     """Una palabra de la shell, sin comillas. «subs»: las líneas de sus sustituciones ($(…), `…`, <(…), ${…} y las de
     un heredoc sin comillas), que también se ejecutan; «citada»: si llevaba comillas o barras (entonces no es una
-    palabra reservada)."""
+    palabra reservada); «marca»: letra a letra, «u» si iba sin comillas (bash la expande: *, {a,b}, ~), «q» si iba
+    entre comillas o tras una barra, y «x» si sale de una expansión ($x, $(…), `…`), o None si no se sabe."""
     subs: List[str]
     citada: bool
+    marca: Optional[str]
 
-    def __new__(cls, texto: str, subs: Sequence[str] = (), citada: bool = False) -> "Palabra":
+    def __new__(cls, texto: str, subs: Sequence[str] = (), citada: bool = False,
+                marca: Optional[str] = None) -> "Palabra":
         p = super().__new__(cls, texto)
         p.subs = list(subs)
         p.citada = citada
+        p.marca = marca if marca is not None and len(marca) == len(texto) else None
         return p
 
 
@@ -223,10 +227,10 @@ def _tokens(s: str) -> List[str]:
             i += len(op)
             delimitador = op if op in ("<<", "<<-") else ""
             continue
-        texto, subs, citada, i = _palabra(s, i)
+        texto, subs, citada, i, marca = _palabra(s, i)
         if not citada and i < n and s[i] in "<>" and (texto.isdigit() or re.fullmatch(r"\{[A-Za-z_]\w*\}", texto)):
             continue                         # 2>x, {fd}>x: el número del descriptor, no una palabra
-        p = Palabra(texto, subs, citada)
+        p = Palabra(texto, subs, citada, marca)
         if delimitador:
             heredocs.append((texto, citada, delimitador == "<<-", p))
             delimitador = ""
@@ -271,17 +275,23 @@ def _subs_de(texto: str) -> List[str]:
     return subs
 
 
-def _palabra(s: str, i: int) -> Tuple[str, List[str], bool, int]:
-    """(texto, sustituciones, citada, fin) de la palabra que empieza en i. Las expansiones se quedan en el texto tal
-    cual ($x, $(…)), para que se vea que no se sabe qué valen."""
+def _palabra(s: str, i: int) -> Tuple[str, List[str], bool, int, str]:
+    """(texto, sustituciones, citada, fin, marca) de la palabra que empieza en i. Las expansiones se quedan en el texto
+    tal cual ($x, $(…)), para que se vea que no se sabe qué valen; «marca» dice, letra a letra, cómo iba (Palabra)."""
     n = len(s)
     buf: List[str] = []
+    marcas: List[str] = []
     subs: List[str] = []
     citada = False
+
+    def poner(texto: str, marca: str) -> None:
+        buf.append(texto)
+        marcas.append(marca * len(texto))
+
     if s[i] in "<>":                         # <(…) o >(…): una orden, y su /dev/fd/N como palabra
         fin = _cierre(s, i + 2)
         subs.append(s[i + 2:fin])
-        buf.append("/dev/fd/63")
+        poner("/dev/fd/63", "q")
         i = fin + 1
     while i < n:
         c = s[i]
@@ -291,7 +301,7 @@ def _palabra(s: str, i: int) -> Tuple[str, List[str], bool, int]:
             if s.startswith("\\\n", i):
                 i += 2
             elif i + 1 < n:
-                buf.append(s[i + 1])
+                poner(s[i + 1], "q")
                 citada = True
                 i += 2
             else:
@@ -301,76 +311,84 @@ def _palabra(s: str, i: int) -> Tuple[str, List[str], bool, int]:
             fin = s.find("'", i + 1)
             if fin < 0:
                 raise ErrorShell("una comilla simple sin cerrar")
-            buf.append(s[i + 1:fin])
+            poner(s[i + 1:fin], "q")
             citada = True
             i = fin + 1
             continue
         if c == '"':
-            texto, sb, i = _dobles(s, i + 1)
+            texto, sb, i, marca = _dobles(s, i + 1)
             buf.append(texto)
+            marcas.append(marca)
             subs += sb
             citada = True
             continue
         if c == "$":
             if s.startswith("$'", i):        # $'…': se queda tal cual (lleva $: no se sabe qué vale)
                 fin = _fin_ansi(s, i + 2)
-                buf.append(s[i:fin])
+                poner(s[i:fin], "x")
                 citada = True
                 i = fin
                 continue
             if s.startswith('$"', i):
-                texto, sb, i = _dobles(s, i + 2)
-                buf.append("$" + texto)
+                texto, sb, i, _ = _dobles(s, i + 2)
+                poner("$" + texto, "x")
                 subs += sb
                 citada = True
                 continue
             fin, sb = _expansion(s, i)
-            buf.append(s[i:fin])
+            poner(s[i:fin], "x")
             subs += sb
             i = fin
             continue
         if c == "`":
             fin, dentro = _invertidas(s, i)
-            buf.append(s[i:fin])
+            poner(s[i:fin], "x")
             subs.append(dentro)
             i = fin
             continue
-        buf.append(c)
+        poner(c, "u")
         i += 1
-    return "".join(buf), subs, citada, i
+    return "".join(buf), subs, citada, i, "".join(marcas)
 
 
-def _dobles(s: str, i: int) -> Tuple[str, List[str], int]:
-    """Lo de dentro de unas comillas dobles que empiezan antes de i: (texto, sustituciones, fin tras la comilla)."""
+def _dobles(s: str, i: int) -> Tuple[str, List[str], int, str]:
+    """Lo de dentro de unas comillas dobles que empiezan antes de i: (texto, sustituciones, fin tras la comilla,
+    marca: «q» cada letra, «x» lo que sale de una expansión)."""
     n = len(s)
     buf: List[str] = []
+    marcas: List[str] = []
     subs: List[str] = []
     while i < n:
         c = s[i]
         if c == '"':
-            return "".join(buf), subs, i + 1
+            return "".join(buf), subs, i + 1, "".join(marcas)
         if c == "\\":
             if i + 1 < n and s[i + 1] in '$`"\\\n':
                 if s[i + 1] != "\n":
                     buf.append(s[i + 1])
+                    marcas.append("q")
                 i += 2
             else:
                 buf.append(c)
+                marcas.append("q")
                 i += 1
             continue
         if c == "$":
             fin, sb = _expansion(s, i)
             buf.append(s[i:fin])
+            marcas.append("x" * (fin - i))
             subs += sb
             i = fin
             continue
         if c == "`":
             fin, dentro = _invertidas(s, i)
             buf.append(s[i:fin])
+            marcas.append("x" * (fin - i))
             subs.append(dentro)
             i = fin
             continue
         buf.append(c)
+        marcas.append("q")
         i += 1
     raise ErrorShell("unas comillas dobles sin cerrar")
 
@@ -639,6 +657,7 @@ class Envuelta(NamedTuple):
     escritos: List[str]                      # lo que escriben los envoltorios (time -o, nohup.out)
     privilegio: bool                         # sudo, doas, su…
     rara: bool = False                       # una opción larga de un envoltorio que no se sabe cuál es
+    partidas: Tuple[str, ...] = ()           # las palabras que salen de partir un env -S, todas (también -C x…)
 
 
 def _partir(texto: str) -> List[str]:
@@ -656,6 +675,7 @@ def sin_envoltorios(palabras: Sequence[str]) -> Envuelta:
     escritos: List[str] = []
     privilegio = False
     rara = False
+    partidas: List[str] = []
     while t:
         m = ASIGNACION.match(t[0])
         if m:
@@ -701,7 +721,9 @@ def sin_envoltorios(palabras: Sequence[str]) -> Envuelta:
                 elif (primero, nombre) in CAMBIAN_CARPETA:
                     carpeta = valor if carpeta is None else os.path.join(carpeta, valor)
                 elif primero == "env" and nombre in ("-S", "--split-string"):
-                    t = _partir(valor) + t
+                    nuevas = _partir(valor)
+                    partidas += nuevas
+                    t = nuevas + t
                 elif (primero, nombre) in ESCRIBEN:
                     escritos.append(valor)
         if primero == "env" and t and t[0] == "-":
@@ -713,7 +735,7 @@ def sin_envoltorios(palabras: Sequence[str]) -> Envuelta:
             escritos.append("nohup.out")
     if t:
         t[0] = os.path.basename(t[0])
-    return Envuelta(t, carpeta, asignaciones, escritos, privilegio, rara)
+    return Envuelta(t, carpeta, asignaciones, escritos, privilegio, rara, tuple(partidas))
 
 
 def subshell(t: List[str]) -> Optional[str]:
