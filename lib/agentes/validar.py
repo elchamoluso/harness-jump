@@ -16,7 +16,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import secretos, surface
+from . import runmark, secretos, surface
 from .surface import SurfaceSpec
 from .util import leer_texto, listar, real
 
@@ -507,6 +507,114 @@ def check_secretos(raiz: str, extra: Iterable[str] = ()) -> List[Problema]:
     return problemas
 
 
+_TOPE_CARPETAS_CASCADA = 5000
+
+
+def _agents_del_arbol(raiz: str) -> List[Tuple[str, int]]:
+    """(carpeta relativa, bytes de su AGENTS.md) de cada AGENTS.md del árbol, de arriba abajo. Solo stat: en una Drive
+    montada, listar es barato y leer no."""
+    salida: List[Tuple[str, int]] = []
+    vistas = 0
+    for dirpath, dirnames, filenames in os.walk(raiz, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith((".", "_")))
+        vistas += 1
+        if "AGENTS.md" in filenames:
+            try:
+                salida.append((os.path.relpath(dirpath, raiz), os.path.getsize(os.path.join(dirpath, "AGENTS.md"))))
+            except OSError:
+                pass
+        if vistas >= _TOPE_CARPETAS_CASCADA:
+            break
+    return salida
+
+
+def check_always_on(raiz: str, specs: List[SurfaceSpec]) -> List[Problema]:
+    """Que ningún CLI corte en silencio las reglas que carga siempre, y que no haya un AGENTS.md vacío."""
+    problemas: List[Problema] = []
+    agents = _agents_del_arbol(raiz)
+    tamanos = dict(agents)
+    for rel, n in agents:
+        ruta = os.path.join(raiz, rel, "AGENTS.md") if rel != "." else os.path.join(raiz, "AGENTS.md")
+        if n < 512 and not (leer_texto(ruta) or "").strip():
+            nivel = "error" if rel == "." else "aviso"
+            problemas.append(Problema(nivel, "agents_vacio", ruta,
+                                      "AGENTS.md vacío: los agentes no reciben ninguna regla de aquí"))
+        for spec in specs:
+            if not spec.always_on_max or "AGENTS.md" not in spec.always_on:
+                continue
+            if spec.always_on_cascade:
+                partes = [] if rel == "." else rel.split(os.sep)
+                total = sum(tamanos.get(os.path.join(*partes[:i]) if i else ".", 0) for i in range(len(partes) + 1))
+                que = f"los AGENTS.md de la raíz hasta aquí suman {total:,} bytes"
+            else:
+                total = n
+                que = f"este AGENTS.md tiene {total:,} bytes"
+            if total > spec.always_on_max:
+                problemas.append(Problema("error", "tope_superado", ruta,
+                                          f"{que}: {spec.name} corta a partir de {spec.always_on_max:,} "
+                                          f"({spec.always_on_cap_reason})", spec.name))
+            elif spec.always_on_default_max and total > spec.always_on_default_max:
+                problemas.append(Problema("aviso", "tope_por_defecto", ruta,
+                                          f"{que}: {spec.name} corta a partir de {spec.always_on_default_max:,} si no se "
+                                          f"sube su tope («agentes sincronizar» lo sube a {spec.always_on_max:,})",
+                                          spec.name))
+    return problemas
+
+
+INICIO_SKILLS = "<!-- agentes:skills -->"
+FIN_SKILLS = "<!-- /agentes:skills -->"
+
+
+def _skills_sin_trigger(raiz: str, specs: List[SurfaceSpec]) -> List[Tuple[str, str, str]]:
+    """(nombre, ruta relativa del SKILL.md, descripción) de cada skill que validar marca con skill_sin_trigger."""
+    res = validar_arbol(raiz, surfaces=[s.name for s in specs])
+    salida: List[Tuple[str, str, str]] = []
+    vistos: Set[str] = set()
+    for p in res.problemas:
+        if p.codigo != "skill_sin_trigger" or p.ruta in vistos:
+            continue
+        vistos.add(p.ruta)
+        fm, _ = parse_frontmatter(leer_texto(p.ruta) or "")
+        nombre = os.path.basename(os.path.dirname(p.ruta))
+        salida.append((nombre, os.path.relpath(p.ruta, raiz), ((fm or {}).get("description") or "").strip()))
+    return salida
+
+
+def arreglar_triggers(raiz: str, surfaces: Optional[Iterable[str]] = None) -> Tuple[Optional[str], str]:
+    """El AGENTS.md de la raíz con una línea para cada skill sin disparador claro, en un bloque propio
+    (<!-- agentes:skills -->). Devuelve (texto nuevo, diff); texto None si no hay nada que hacer o si no cabe.
+    No escribe: lo hace quien lo llama, después de enseñar el diff."""
+    import difflib
+    specs = _specs_para(surfaces)
+    faltan = _skills_sin_trigger(raiz, specs)
+    if not faltan:
+        return None, ""
+    ruta = os.path.join(raiz, "AGENTS.md")
+    actual = leer_texto(ruta) or ""
+    lineas_nuevas = [f"- `{n}` ({r}): {d or 'sin descripción; di en su SKILL.md cuándo usarla'}" for n, r, d in faltan]
+    if INICIO_SKILLS in actual and FIN_SKILLS in actual:
+        antes, resto = actual.split(INICIO_SKILLS, 1)
+        dentro, despues = resto.split(FIN_SKILLS, 1)
+        dentro = dentro.rstrip("\n") + "\n" + "\n".join(lineas_nuevas) + "\n"
+        nuevo = antes + INICIO_SKILLS + dentro + FIN_SKILLS + despues
+    else:
+        bloque = (f"{INICIO_SKILLS}\n## Skills de este árbol\n\nÁbrelas cuando la tarea encaje con lo que dicen:\n\n"
+                  + "\n".join(lineas_nuevas) + f"\n{FIN_SKILLS}\n")
+        nuevo = (actual.rstrip("\n") + "\n\n" if actual.strip() else "") + bloque
+    topes = [s.always_on_max for s in specs if s.always_on_max and not s.always_on_cascade and "AGENTS.md" in s.always_on]
+    diff = "".join(difflib.unified_diff(actual.splitlines(True), nuevo.splitlines(True), "AGENTS.md", "AGENTS.md"))
+    if topes and len(nuevo.encode("utf-8")) > min(topes):
+        return None, (f"no cabe: AGENTS.md pasaría a {len(nuevo.encode('utf-8')):,} bytes y el tope más bajo es "
+                      f"{min(topes):,}. Acorta las reglas o mejora la descripción de esas skills\n" + diff)
+    return nuevo, diff
+
+
+def escribir_triggers(raiz: str, nuevo: str) -> str:
+    ruta = os.path.join(raiz, "AGENTS.md")
+    runmark.atomic_write_text(ruta, nuevo)
+    return ruta
+
+
 def _specs_para(surfaces: Optional[Iterable[str]]) -> List[SurfaceSpec]:
     if not surfaces:
         return [surface.get_surface(n) for n in surface.ACTIVE_CLI_SURFACES]
@@ -579,6 +687,7 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
                 res.hooks += 1
                 agregar(check_hooks(hk, spec))
 
+    agregar(check_always_on(raiz, specs))
     agregar(check_secretos(raiz, [hk for hk, _ in sorted(hooks_vistos)]))
     return res
 

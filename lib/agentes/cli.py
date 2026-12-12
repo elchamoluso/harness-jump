@@ -131,6 +131,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, all)")
         ap.add_argument("--strict", action="store_true", help="falla también con avisos")
         ap.add_argument("--json", action="store_true")
+        ap.add_argument("--arreglar", action="store_true",
+                        help="añade al AGENTS.md de la raíz una línea por cada skill sin disparador claro (enseña el diff)")
     elif orden == "ledger":
         ap.add_argument("--last", type=int, default=20)
         ap.add_argument("--kind", default=None)
@@ -184,6 +186,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"agentes validar: «{objetivo}» no es una carpeta", file=sys.stderr)
             return 2
         supr = [s.strip() for s in a.surface.split(",") if s.strip()] if a.surface else None
+        if a.arreglar:
+            try:
+                nuevo, diff = validar.arreglar_triggers(os.path.expanduser(objetivo), surfaces=supr)
+            except KeyError as err:
+                print(f"agentes validar: {err}", file=sys.stderr)
+                return 2
+            if nuevo is None and diff:
+                print(f"agentes validar --arreglar: {diff}", file=sys.stderr)
+                return 1
+            if nuevo is not None:
+                print(diff, end="" if diff.endswith("\n") else "\n")
+                print(f"→ escrito {bonita(validar.escribir_triggers(os.path.expanduser(objetivo), nuevo))}\n")
+            else:
+                print("agentes validar --arreglar: no hay skills sin disparador; nada que cambiar\n")
         try:
             res = validar.validar_arbol(objetivo, surfaces=supr)
         except KeyError as err:

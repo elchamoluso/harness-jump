@@ -38,6 +38,8 @@ class SurfaceSpec:
     subagent_dir: str = "sub_agents"
     subagent_requires_mode: bool = False
     global_rules_file: str = ""
+    always_on_default_max: Optional[int] = None   # el tope si nadie lo sube (Codex: 32 KiB sin project_doc_max_bytes)
+    always_on_cascade: bool = False               # True: el tope es de la suma de los AGENTS.md hasta la carpeta
 
 
 CLAUDE_SURFACE = SurfaceSpec(
@@ -83,6 +85,8 @@ CODEX_SURFACE = SurfaceSpec(
     subagent_dir="sub_agents",
     subagent_requires_mode=False,
     global_rules_file="~/.codex/AGENTS.md",
+    always_on_default_max=32 * 1024,
+    always_on_cascade=True,
 )
 
 AGY_SURFACE = SurfaceSpec(
