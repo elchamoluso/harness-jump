@@ -172,7 +172,7 @@ rules, which `agentes skill reglas` prints.
 bash tests/ejecutar.sh
 
 # Optional module suites
-bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh && bash modules/gws-cuentas/tests/alias.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
 bash modules/skillspector/tests/ejecutar.sh # the guardian's scanner: install.sh with a fake uv, the real one if installed
