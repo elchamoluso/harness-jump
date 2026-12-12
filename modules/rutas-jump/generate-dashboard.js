@@ -213,7 +213,9 @@ function scanBase(root) {
   return { roots: rootNames, folders: out };
 }
 
-// Parsea  alias cd-XXX='cd "$VAR/PATH"'  (uno por línea) resolviendo $VAR→base. Devuelve [{alias, rel, abs}].
+// Parsea  alias cd-XXX='cd "$VAR/PATH"'  (uno por línea) resolviendo $VAR→base, y también detecta
+// redefiniciones no reconocidas (ruta absoluta, otra variable…) y `unalias`, para seguir la regla
+// de bash: vale la última definición y cualquier redefinición/unalias posterior anula lo anterior.
 // El cuerpo va entre comillas simples (una ' dentro se escribe '\'') y la ruta, entre dobles (con \ $ ` "
 // escapadas, como las escribe esc_dq en regenerate-rutas.sh). Se deshacen en ese orden, para volver a la
 // ruta REAL de la carpeta: si no, una carpeta con ', ", $, ` o \ se quedaba sin alias en el panel.
@@ -222,17 +224,47 @@ function parseAliases(file, baseByVar) {
   try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return []; }
   // El subpath es OPCIONAL: así los atajos a la RAÍZ de una sección (cd "$DRIVE")
   // también se reconocen y pueden salir como favoritos, no solo los de subcarpeta.
-  const re = /^\s*alias\s+(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/(.*))?"'\s*(?:#.*)?$/;
+  const re = /^\s*alias\s+(?:--\s+)?(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/(.*))?"'\s*(?:#.*)?$/;
+  const anyAliasRe = /^\s*alias\s+(?:--\s+)?(cd-[\w-]+)=/;
+  const unaliasRe = /^\s*unalias\s+(.+)$/;
   const res = [];
-  for (const line of txt.split('\n')) {
+  for (const raw of txt.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (/^\s*(?:#|$)/.test(line)) continue;
     const m = line.match(re);
-    if (!m) continue;
-    const base = baseByVar[m[2]];
-    if (!base) continue;
-    const sub = (m[3] || '').replace(/'\\''/g, "'").replace(/\\(["$`\\])/g, '$1');
-    res.push({ alias: m[1], rel: sub, abs: sub ? path.join(base, sub) : base });
+    if (m) {
+      const base = baseByVar[m[2]];
+      if (!base) { res.push({ alias: m[1], unset: true }); continue; }
+      const sub = (m[3] || '').replace(/'\\''/g, "'").replace(/\\(["$`\\])/g, '$1');
+      res.push({ alias: m[1], rel: sub, abs: sub ? path.join(base, sub) : base });
+      continue;
+    }
+    const ma = line.match(anyAliasRe);
+    if (ma) { res.push({ alias: ma[1], unset: true }); continue; }
+    const mu = line.match(unaliasRe);
+    if (mu) {
+      const body = mu[1].split(/(?:#|;|&&|\|\||\|)/)[0].trim();
+      let opts = true;
+      for (const tok of body ? body.split(/\s+/) : []) {
+        if (opts && tok === '--') { opts = false; continue; }
+        if (opts && tok === '-a') { res.push({ clear: true }); continue; }
+        if (opts && tok.startsWith('-')) continue;
+        if (/^cd-[\w-]+$/.test(tok)) res.push({ alias: tok, unset: true });
+      }
+    }
   }
   return res;
+}
+
+// Aplica los eventos de alias en orden (última definición gana; unset/clear anulan las anteriores).
+function resolveAliases(events) {
+  const byAlias = new Map();
+  for (const ev of events) {
+    if (ev.clear) byAlias.clear();
+    else if (ev.unset) byAlias.delete(ev.alias);
+    else byAlias.set(ev.alias, ev);
+  }
+  return byAlias;
 }
 
 // ---------------- escaneo ----------------
@@ -254,18 +286,20 @@ for (const r of ROOTS) {
 }
 
 // ---------------- aliases (indexados por ruta ABSOLUTA → sin colisión entre secciones) ----------------
+// En bash vale la última definición: custom-aliases.sh sobrescribe rutas.generated.sh y dentro de
+// cada archivo gana la última línea (incluidas redefiniciones no reconocidas y `unalias`).
+const generatedEvents = parseAliases(GENERATED_SH, baseByVar);
+const customEvents = parseAliases(CUSTOM_SH, baseByVar);
+
 const aliasByPath = {};
-for (const a of parseAliases(GENERATED_SH, baseByVar).concat(parseAliases(CUSTOM_SH, baseByVar))) {
+for (const a of resolveAliases(generatedEvents.concat(customEvents)).values()) {
   if (!aliasByPath[a.abs]) aliasByPath[a.abs] = [];
   if (!aliasByPath[a.abs].includes(a.alias)) aliasByPath[a.abs].push(a.alias);
 }
 
-// Favoritos = aliases custom de custom-aliases.sh que apuntan a carpetas existentes
-const favSeen = new Set();
+// Favoritos = aliases custom de custom-aliases.sh (última definición de cada uno) que apuntan a carpetas existentes
 const favorites = [];
-for (const a of parseAliases(CUSTOM_SH, baseByVar)) {
-  if (favSeen.has(a.alias)) continue;
-  favSeen.add(a.alias);
+for (const a of resolveAliases(customEvents).values()) {
   let exists = false;
   try { exists = fs.statSync(a.abs).isDirectory(); } catch (e) {}
   if (exists) favorites.push({ alias: a.alias, rel: a.rel || '(raíz)', abs: a.abs });

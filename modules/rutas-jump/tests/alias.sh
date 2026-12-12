@@ -122,4 +122,47 @@ contiene "y lo dice" "ninguna raíz" "$(cat "$T/avisos")"
 esperar "sin vaciar rutas.generated.sh (las terminales siguen con sus alias)" "igual" \
     "$(cmp -s "$T/antes.sh" "$R/rutas.generated.sh" && echo igual || echo distinto)"
 
+echo "== un alias vale lo que diga su última definición (overrides, unalias y favoritos)"
+O="$T/override"
+mkdir -p "$O/Proyecto" "$O/Otro" "$O/Tercero" "$O/Anulado" "$O/Borrado" "$O/FavUno" "$O/FavDos"
+printf 'RUTAS_ROOT_1="Override|%s||3|"\n' "$O" >"$R/rutas.config.sh"
+cat >"$R/custom-aliases.sh" <<'EOF'
+alias cd-proyecto='cd "$DRIVE/Otro"'
+alias cd-anulado='cd /una/ruta/absoluta'
+alias cd-tercero='cd "$DRIVE_OTRA/Tercero"'
+unalias cd-borrado
+alias cd-fav='cd "$DRIVE/FavUno"'
+alias cd-fav='cd "$DRIVE/FavDos"'
+alias cd-fav-roto='cd "$DRIVE/FavUno"'
+alias cd-fav-roto='cd /ruta/absoluta'
+alias cd-fav-quitado='cd "$DRIVE/FavUno"'
+unalias cd-fav-quitado
+EOF
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+node "$R/generate-dashboard.js" >/dev/null 2>&1
+esperar "genera bien con overrides" "0" "$?"
+salida=$(O="$O" HTML="$R/dashboard.html" node - <<'EOF'
+const d = require(process.env.AYUDA).datos(process.env.HTML);
+const O = process.env.O;
+const en = (rel) => d.aliasByPath[O + '/' + rel] || [];
+const err = [];
+if (en('Proyecto').includes('cd-proyecto')) err.push('Proyecto sigue llevando cd-proyecto');
+if (!en('Otro').includes('cd-proyecto')) err.push('Otro no lleva cd-proyecto');
+if (en('Anulado').includes('cd-anulado')) err.push('Anulado sigue llevando cd-anulado (override absoluto)');
+if (en('Tercero').includes('cd-tercero')) err.push('Tercero sigue llevando cd-tercero (variable desconocida)');
+if (en('Borrado').includes('cd-borrado')) err.push('Borrado sigue llevando cd-borrado (unalias)');
+if (en('FavUno').includes('cd-fav')) err.push('FavUno sigue llevando cd-fav');
+if (!en('FavDos').includes('cd-fav')) err.push('FavDos no lleva cd-fav');
+if (en('FavUno').includes('cd-fav-roto')) err.push('FavUno sigue llevando cd-fav-roto');
+if (en('FavUno').includes('cd-fav-quitado')) err.push('FavUno sigue llevando cd-fav-quitado');
+const favMap = Object.fromEntries(d.favorites.map((f) => [f.alias, f.rel]));
+if (favMap['cd-fav'] !== 'FavDos') err.push('favorito cd-fav apunta a ' + favMap['cd-fav']);
+if (favMap['cd-proyecto'] !== 'Otro') err.push('favorito cd-proyecto apunta a ' + favMap['cd-proyecto']);
+if ('cd-fav-roto' in favMap) err.push('cd-fav-roto salió en favoritos');
+if ('cd-fav-quitado' in favMap) err.push('cd-fav-quitado salió en favoritos');
+console.log(err.length ? err.join('\n') : 'fin');
+EOF
+)
+esperar "gana la última definición en aliasByPath y en favorites; lo irreconocible y unalias anulan" "fin" "$salida"
+
 resumen
