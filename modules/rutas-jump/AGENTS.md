@@ -103,6 +103,8 @@ No lo rompas.
   dashboard, ~2 s), y recarga. La petición lleva la cabecera `X-Rutas: 1`: sin ella el servidor responde
   403, y así ninguna web ajena la dispara (CSRF).
 - **Lo que el servidor no hace por otra web** (`tests/servidor.sh`; no quites nada):
+  - Escucha siempre en 127.0.0.1. `RUTAS_HOST` se ignora con un aviso: sin autenticación, abrirlo a la
+    red solo serviría a quien falsee el `Host`. No lo documentes ni amplíes `HOSTS_OK`.
   - Con un `Host` que no sea `localhost:<puerto>` o `127.0.0.1:<puerto>` responde 403 a **todo**, sin el
     HTML: con DNS rebinding, otra web quedaría en nuestro origen y leería `window.DATA` entero.
   - La carga solo regenera si la pide la ventana del panel o el usuario (`Sec-Fetch-Site` `none` o

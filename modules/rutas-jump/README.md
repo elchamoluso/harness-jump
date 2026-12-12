@@ -195,8 +195,8 @@ ficheros del manifiesto, nunca su contenido.
 | `rutas-jump-build` | Solo regenera el HTML (sin servir) — **solo node** |
 | `rutas-jump-rebuild` | Recompila el bundle React Spectrum desde `src/` — **solo para desarrollar la UI (requiere npm)** |
 
-Se sirve por `http://localhost:7777`, **solo en loopback** (`RUTAS_HOST=0.0.0.0` si de verdad
-necesitas alcanzarlo desde otra máquina). Por HTTP y no `file://` porque el navegador del host de
+Se sirve por `http://localhost:7777`, **solo en loopback** (127.0.0.1), y no hay forma de abrirlo a
+la red: no tiene autenticación ni TLS. Por HTTP y no `file://` porque el navegador del host de
 ChromeOS no puede abrir ficheros del contenedor Linux; en macOS/Linux funciona igual. `localhost`
 además es *secure context*, que es lo que necesita el portapapeles. Requiere `node`.
 

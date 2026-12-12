@@ -100,4 +100,22 @@ esperar "y /api/llave le responde" "200" "$(pedir /api/llave -H 'Sec-Fetch-Site:
 kill "$srv" 2>/dev/null
 wait "$srv" 2>/dev/null
 
+echo "== solo loopback, aunque RUTAS_HOST diga otra cosa"
+# El panel no tiene autenticación y el filtro de Host no es una contraseña: desde la red, cualquiera manda
+# «Host: 127.0.0.1:<puerto>». Por eso nada lo abre a la red, ni la documentación lo ofrece.
+no_contiene "el README no ofrece RUTAS_HOST=0.0.0.0" "RUTAS_HOST=0.0.0.0" "$(cat "$R/README.md")"
+no_contiene "serve-dashboard.js tampoco" "RUTAS_HOST=0.0.0.0" "$(cat "$R/serve-dashboard.js")"
+puerto2=$(puerto_libre)
+RUTAS_HOST=0.0.0.0 RUTAS_PORT=$puerto2 node "$R/serve-dashboard.js" >"$T/serve2.log" 2>&1 &
+srv2=$!
+trap 'kill "$srv2" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 100); do curl -fs "http://127.0.0.1:$puerto2/health" >/dev/null 2>&1 && break; sleep 0.1; done
+esperar "con RUTAS_HOST=0.0.0.0 responde en 127.0.0.1" "ok" "$(curl -fs "http://127.0.0.1:$puerto2/health")"
+if command -v ss >/dev/null 2>&1; then
+    esperar "y solo escucha ahí" "127.0.0.1:$puerto2" "$(ss -Hltn "sport = :$puerto2" | awk '{print $4}')"
+fi
+contiene "avisa de que lo ignora" "RUTAS_HOST" "$(cat "$T/serve2.log")"
+kill "$srv2" 2>/dev/null
+wait "$srv2" 2>/dev/null
+
 resumen

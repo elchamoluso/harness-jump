@@ -7,7 +7,8 @@
  *
  * Cero dependencias. Escucha SOLO en loopback (127.0.0.1), que es lo que abre
  * `rutas-jump` y además es "secure context" (requisito de navigator.clipboard).
- * Si alguna vez hiciera falta alcanzarlo desde otra máquina: RUTAS_HOST=0.0.0.0.
+ * No hay forma de abrirlo a la red: no tiene autenticación ni TLS, y el filtro de Host no es una
+ * contraseña (desde la red cualquiera manda «Host: 127.0.0.1»).
  *
  * Uso:    node serve-dashboard.js        (puerto de rutas.config.sh, o RUTAS_PORT, o 7777)
  * Normal: lo arranca `rutas-jump` vía systemd (Linux) o launchd (macOS). Detener: `rutas-jump-stop`.
@@ -52,7 +53,12 @@ function configPort() {
   return 7777;
 }
 const PORT = configPort();
-const HOST = process.env.RUTAS_HOST || '127.0.0.1';
+// Siempre loopback. RUTAS_HOST abría antes el panel a la red; ahora se ignora (con un aviso), porque
+// desde fuera solo serviría a quien falsee el Host.
+const HOST = '127.0.0.1';
+if (process.env.RUTAS_HOST && process.env.RUTAS_HOST !== HOST) {
+  console.error('AVISO: se ignora RUTAS_HOST=' + process.env.RUTAS_HOST + ': el panel solo escucha en ' + HOST + '.');
+}
 
 // Nada responde si el Host no es el nuestro. Con el bind en loopback esto deja fuera el DNS rebinding:
 // una web que hace que su dominio apunte a 127.0.0.1 queda en el MISMO origen que el panel y, si se le
