@@ -23,7 +23,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
-| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave` (Node, runtime sin npm) | Estable |
+| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave`; nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
 | `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/` | Raramente |
 | `src/` | **UI React + Adobe React Spectrum** (App, Sidebar, RutasView, ComandosView, FlagsBar, VaultBanner…) | **Editar para cambiar la UI** |
 | `src/launcher.js` | Contexto de la CLI activa (modo/toggles, persistencia) + sonda de la bóveda | **Editar para cambiar la UI** |
@@ -101,7 +101,18 @@ No lo rompas.
 - **Al día:** cada carga de la página regenera el dashboard (carpetas, ~0,3 s). El botón «Actualizar»
   de la barra lateral llama a `POST /api/regenerate`, que corre `regenerate-rutas.sh` (alias `cd-*` +
   dashboard, ~2 s), y recarga. La petición lleva la cabecera `X-Rutas: 1`: sin ella el servidor responde
-  403, y así ninguna web ajena la dispara (CSRF). La carga solo regenera si el Host es el nuestro.
+  403, y así ninguna web ajena la dispara (CSRF).
+- **Lo que el servidor no hace por otra web** (`tests/servidor.sh`; no quites nada):
+  - Con un `Host` que no sea `localhost:<puerto>` o `127.0.0.1:<puerto>` responde 403 a **todo**, sin el
+    HTML: con DNS rebinding, otra web quedaría en nuestro origen y leería `window.DATA` entero.
+  - La carga solo regenera si la pide la ventana del panel o el usuario (`Sec-Fetch-Site` `none` o
+    `same-origin`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`; sin esas cabeceras, como
+    antes). Un `<img>` o un `<iframe>` de otra web también piden 127.0.0.1: reciben la última versión,
+    sin escanear la Drive.
+  - La API rechaza un `Origin` ajeno o una petición cross-site/same-site, y nunca manda cabeceras CORS.
+  - Solo `/` e `/index.html` sirven el panel (`GET`/`HEAD`); lo demás, 404.
+  - Todas las respuestas llevan `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`,
+    `Referrer-Policy: no-referrer` y `Cross-Origin-Resource-Policy: same-origin`.
   Las terminales abiertas cogen los alias nuevos con `rutas-refresh`, que antes quita los `cd-*` que
   definían sus ficheros (los de otro sitio no los toca) para que no sigan vivos los de carpetas
   renombradas; las terminales nuevas los cargan solas.
