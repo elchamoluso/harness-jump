@@ -4,7 +4,8 @@
 . "$(dirname "$(readlink -f "$0")")/comun.sh"
 g=$kit/bin/gcuenta
 
-# Un gcloud falso que contesta lo que pregunta «estado»; disable_file_logging sale de $DFL.
+# Un gcloud falso que contesta lo que pregunta «estado»; disable_file_logging sale de $DFL, la configuración de la
+# cuenta, salvo que lo fije el entorno, que manda (como en el gcloud de verdad).
 F=$T/falsos
 mkdir -p "$F"
 cat >"$F/gcloud" <<'FAKE'
@@ -12,7 +13,7 @@ cat >"$F/gcloud" <<'FAKE'
 case "$*" in
     "auth list"*) echo "Admin@Asociacion.example" ;;
     "config get-value project") echo "proy-asoc" ;;
-    "config get-value core/disable_file_logging") printf '%s\n' "${DFL-}" ;;
+    "config get-value core/disable_file_logging") printf '%s\n' "${CLOUDSDK_CORE_DISABLE_FILE_LOGGING-${DFL-}}" ;;
     "auth print-access-token") echo "ya29.falso" ;;
 esac
 FAKE

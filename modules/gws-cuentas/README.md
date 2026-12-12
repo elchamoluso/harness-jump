@@ -35,7 +35,8 @@ de dos cuentas a N, añade gcloud y clasp, y hace que la elección sea automáti
 
 1. **Un espacio por cuenta y herramienta** (permisos 700/600):
    - `~/.config/gws-<id>/`, con `client_secret.json`, `credentials.enc` y `.encryption_key`.
-   - `~/.config/gcloud-<id>/`, vía `CLOUDSDK_CONFIG`.
+   - `~/.config/gcloud-<id>/`, vía `CLOUDSDK_CONFIG`, sin registros en disco
+     (`CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true`).
    - `~/.config/clasp-<id>/.clasprc.json`, vía `clasp_config_auth`.
 2. **Un shim** (`bin/cuenta-shim`) instalado en `~/.local/bin` como `gws`, `gcloud`, `gsutil`,
    `bq` y `clasp`. En cada llamada:
@@ -180,13 +181,15 @@ gcuenta login <id> gcloud
 Es el `gcloud init` de esa cuenta, dentro de su espacio. `gcloud auth login <email>` rechaza
 cualquier otra cuenta antes de guardar nada.
 
-gcloud guarda en `<espacio>/logs` cada orden con su salida, y ahí pueden quedar tokens. Para que no lo haga:
+gcloud guarda en `<espacio>/logs` cada orden con su salida, y ahí pueden quedar tokens. El shim lo apaga siempre
+(`CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true` en gcloud, gsutil y bq, y también en lo que imprime `gcuenta env`). Para
+que tampoco lo haga un gcloud que no pase por el shim, apágalo en la cuenta:
 
 ```bash
 GCUENTA=<id> gcloud config set core/disable_file_logging true
 ```
 
-`gcuenta estado` avisa mientras siga guardándolos.
+`gcuenta estado` avisa mientras la cuenta los tenga encendidos.
 
 ### 3. Proyecto y credencial OAuth en la consola
 

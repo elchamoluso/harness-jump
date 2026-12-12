@@ -15,7 +15,7 @@ printf 'dir=%s|keyring=%s|token=%s:%s|cuenta=%s|creds=%s|adc=%s|proy=%s|n=%d|a1=
   "${GOOGLE_WORKSPACE_PROJECT_ID-}" "$#" "${1-}" "${5-}"
 FAKE
 for h in gcloud gsutil bq; do
-    printf '#!/usr/bin/env bash\nprintf "%s cfg=%%s|activa=%%s|cuenta=%%s|n=%%d\\n" "${CLOUDSDK_CONFIG-}" "${CLOUDSDK_ACTIVE_CONFIG_NAME-}" "${GCUENTA-}" "$#"\n' "$h" >"$F/$h"
+    printf '#!/usr/bin/env bash\nprintf "%s cfg=%%s|activa=%%s|cuenta=%%s|n=%%d|registros=%%s\\n" "${CLOUDSDK_CONFIG-}" "${CLOUDSDK_ACTIVE_CONFIG_NAME-}" "${GCUENTA-}" "$#" "${CLOUDSDK_CORE_DISABLE_FILE_LOGGING-}"\n' "$h" >"$F/$h"
 done
 printf '#!/usr/bin/env bash\nprintf "clasp auth=%%s|cuenta=%%s\\n" "${clasp_config_auth-}" "${GCUENTA-}"\n' >"$F/clasp"
 chmod 755 "$F"/*
@@ -93,7 +93,12 @@ rm -f "$FORM/.env"
 echo "gcloud / gsutil / bq:"
 salida=$(cd "$ASOC/02 comites" && CLOUDSDK_ACTIVE_CONFIG_NAME=otra "$B/gcloud" config list 2>/dev/null)
 esperar "gcloud en la asociación usa su espacio y no hereda configuración activa" \
-    "gcloud cfg=$HOME/.config/gcloud-asociacion|activa=|cuenta=asociacion|n=2" "$salida"
+    "gcloud cfg=$HOME/.config/gcloud-asociacion|activa=|cuenta=asociacion|n=2|registros=true" "$salida"
+# gcloud guarda en <espacio>/logs cada orden con su salida, y ahí pueden quedar tokens: el shim lo apaga siempre.
+for h in gcloud gsutil bq; do
+    contiene "$h no guarda registros en disco, aunque se le pida" "|registros=true" \
+        "$(cd "$ASOC" && CLOUDSDK_CORE_DISABLE_FILE_LOGGING=false "$B/$h" x 2>/dev/null)"
+done
 esperar "el espacio de gcloud se crea con 700" 700 "$(stat -c %a "$HOME/.config/gcloud-asociacion")"
 contiene "gsutil comparte el espacio" "cfg=$HOME/.config/gcloud-asociacion|" "$(cd "$ASOC" && "$B/gsutil" ls 2>/dev/null)"
 contiene "bq comparte el espacio" "cfg=$HOME/.config/gcloud-empresa|" "$(cd "$T/fuera" && "$B/bq" ls 2>/dev/null)"

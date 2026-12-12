@@ -111,6 +111,7 @@ cmd_env() {
     printf 'export GOOGLE_WORKSPACE_CLI_CONFIG_DIR=%q\n' "$GC_GWS_DIR"
     printf 'export GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file\n'
     printf 'export CLOUDSDK_CONFIG=%q\n' "$GC_GCLOUD_DIR"
+    printf 'export CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true\n'
     printf 'export clasp_config_auth=%q\n' "$GC_CLASP_AUTH"
 }
 
@@ -144,9 +145,11 @@ estado_cuenta() { # estado_cuenta <id> → imprime el resumen y escribe la cach�
     local gc_ok=false gc_det="sin login" gc_cuenta="" gc_proy="" gc_reg="" gc_registros="" gc_archivos=0
     if [ -d "$GC_GCLOUD_DIR" ] && [ -x "$GC_GCLOUD_BIN_DIR/gcloud" ]; then
         # Sin core/disable_file_logging, gcloud guarda en <espacio>/logs cada orden con su salida, y ahí pueden
-        # quedar tokens (pasó en una de las máquinas): se avisa, y apagarlo lo decide el usuario.
-        gc_reg=$(cd "$HOME" && (cuentas_entorno_gcloud; timeout 40 "$GC_GCLOUD_BIN_DIR/gcloud" config get-value \
-            core/disable_file_logging 2>/dev/null)) || true
+        # quedar tokens (pasó en una de las máquinas): se avisa, y apagarlo lo decide el usuario. El shim lo apaga
+        # siempre con la variable, que aquí se quita: lo que se mira es la configuración de la cuenta, la que vale
+        # para un gcloud que no pase por el shim.
+        gc_reg=$(cd "$HOME" && (cuentas_entorno_gcloud; unset CLOUDSDK_CORE_DISABLE_FILE_LOGGING
+            timeout 40 "$GC_GCLOUD_BIN_DIR/gcloud" config get-value core/disable_file_logging 2>/dev/null)) || true
         case $(minusculas "$gc_reg") in
             true | 1 | yes | on) gc_registros=apagados ;;
             *)
