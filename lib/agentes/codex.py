@@ -1,7 +1,9 @@
-"""Codex en esta máquina (fase 5): su config.toml, su hook, sus reglas, sus skills y su shim.
+"""Codex en esta máquina: su config.toml, su hook, sus reglas, sus skills y su shim.
 
-Codex vive en ~/.local/opt/codex (npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex) y
-~/.local/bin/codex es el shim del kit (bin/codex-shim). Comprobado en el código de Codex 0.163:
+El kit busca el Codex de verdad en AGENTES_CODEX_PREFIJO, si se da; si no, en ~/.local/opt/codex
+(npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex) y después en el PATH (npm -g, Homebrew…),
+sin contar su propio shim. ~/.local/bin/codex es el shim del kit (bin/codex-shim). Comprobado en el código
+de Codex 0.163:
 
 - AGENTS.md: carga los de la carpeta y los de arriba hasta su raíz de proyecto, que es la carpeta más
   cercana con alguna marca de `project_root_markers`. Con «memoria/MEMORY.md» (y `.claude/memory/MEMORY.md`) como
@@ -67,19 +69,50 @@ def prefijo() -> str:
     return os.environ.get("AGENTES_CODEX_PREFIJO") or os.path.expanduser("~/.local/opt/codex")
 
 
+def es_un_shim(ruta: str) -> bool:
+    """¿Es «ruta» el shim de un kit (este u otro) y no Codex? Así el shim nunca se lanza a sí mismo."""
+    return os.path.basename(os.path.realpath(ruta)) == "codex-shim"
+
+
+def _en_el_path() -> Optional[str]:
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        b = os.path.join(d, "codex") if d else ""
+        if b and os.path.isfile(b) and os.access(b, os.X_OK) and not es_un_shim(b):
+            return b
+    return None
+
+
 def real() -> Optional[str]:
-    """El Codex de verdad (el lanzador de npm), o None si no está instalado en esta máquina."""
+    """El Codex de verdad, o None si no está en esta máquina: en AGENTES_CODEX_PREFIJO si se da; si no, en
+    ~/.local/opt/codex y luego en el PATH, sin contar ningún shim (bin/codex-shim busca en el mismo orden)."""
     b = os.path.join(prefijo(), "bin", "codex")
-    return b if os.path.exists(b) else None
+    if os.path.exists(b):
+        return b
+    if os.environ.get("AGENTES_CODEX_PREFIJO"):
+        return None
+    return _en_el_path()
 
 
 def version() -> Optional[str]:
-    try:
-        with open(os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json"),
-                  encoding="utf-8") as fh:
-            return json.load(fh).get("version")
-    except (OSError, ValueError):
+    """La versión del Codex de verdad: la de su package.json de npm o, si no lo hay, la de «codex --version»."""
+    b = real()
+    if not b:
         return None
+    candidatos = [os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json")]
+    partes = os.path.realpath(b).split(os.sep)            # …/node_modules/@openai/codex/bin/codex.js
+    for i in range(len(partes) - 2):
+        if partes[i:i + 3] == ["node_modules", "@openai", "codex"]:
+            candidatos.append(os.sep.join(partes[:i + 3] + ["package.json"]))
+    for c in candidatos:
+        try:
+            with open(c, encoding="utf-8") as fh:
+                v = json.load(fh).get("version")
+            if v:
+                return v
+        except (OSError, ValueError, AttributeError):
+            continue
+    from . import versiones
+    return versiones.preguntar(b)
 
 
 DIR_SKILLS_ANTES = "~/.agents/skills"     # donde las enlazaba el kit hasta el 2026-10-20

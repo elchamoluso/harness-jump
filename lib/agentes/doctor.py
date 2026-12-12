@@ -1,7 +1,7 @@
 """«agentes doctor»: ¿está bien montado harness-jump en esta máquina?
 
-Cada fase del plan añade sus comprobaciones. Lo que todavía no toca sale como «pendiente (fase N)»
-y no cuenta como fallo.
+Cada línea es ✓ (bien), ✗ (fallo), ⚠ (aviso) o · (información). Cada ✗ y cada ⚠ dicen qué ejecutar o qué hacer
+para arreglarlo («→ …»). Solo los ✗ cuentan como fallo. Con --json sale lo mismo para un script o una CI.
 """
 
 from __future__ import annotations
@@ -9,113 +9,173 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from typing import List, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from . import KIT, claude, codex, generar, instalar, mcp, surface, validar, version
+from . import KIT, claude, codex, generar, instalar, mcp, surface, toml_simple, validar, version, versiones
 from .ficha import ruta_ficha
 from .maquina import Maquina, ruta_conf
 from .util import bonita
 
-Linea = Tuple[str, str]   # (✓ | ✗ | ⚠ | ·, texto)
+
+class Linea(NamedTuple):
+    simbolo: str                    # ✓ | ✗ | ⚠ | ·
+    texto: str
+    remedio: Optional[str] = None   # la orden o el paso que lo arregla
 
 
-def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
-    secciones: List[Tuple[str, List[Linea]]] = []
+ESTADOS = {"✓": "ok", "✗": "fallo", "⚠": "aviso", "·": "info"}
+SINCRONIZAR = "agentes sincronizar"
 
-    inst: List[Linea] = []
-    inst.append(("✓", f"harness-jump {version()} en {bonita(KIT)}"))
+
+def bien(texto: str) -> Linea:
+    return Linea("✓", texto)
+
+
+def fallo(texto: str, remedio: str) -> Linea:
+    return Linea("✗", texto, remedio)
+
+
+def aviso(texto: str, remedio: Optional[str]) -> Linea:
+    return Linea("⚠", texto, remedio)
+
+
+def info(texto: str, remedio: Optional[str] = None) -> Linea:
+    return Linea("·", texto, remedio)
+
+
+def _version_probada(agente: str, v: Optional[str], texto_ok: str) -> Linea:
+    """✓ con la versión, o ⚠ si no es de las probadas (no es un fallo: es lo primero que mirar si algo no va)."""
+    nota = versiones.aviso(agente, v)
+    if nota:
+        return aviso(nota, "puede ir bien; si algo falla, mira esto primero y dilo en un issue con «agentes doctor --json»")
+    return bien(texto_ok)
+
+
+def _instalacion(maquina: Maquina) -> List[Linea]:
+    s: List[Linea] = [bien(f"harness-jump {version()} en {bonita(KIT)}")]
     if sys.version_info >= (3, 9):
-        inst.append(("✓", f"Python {sys.version.split()[0]}"))
+        s.append(bien(f"Python {sys.version.split()[0]}"))
     else:
-        inst.append(("✗", f"Python {sys.version.split()[0]}: hace falta 3.9 o más"))
+        s.append(fallo(f"Python {sys.version.split()[0]}: hace falta 3.9 o más", "instala Python 3.9 o más"))
     enlace = os.path.expanduser("~/.local/bin/agentes")
     destino = os.path.join(KIT, "bin", "agentes")
+    en_path = shutil.which("agentes")
     if os.path.islink(enlace) and os.path.realpath(enlace) == os.path.realpath(destino):
-        inst.append(("✓", f"«agentes» → {bonita(destino)}"))
+        s.append(bien(f"«agentes» → {bonita(destino)}"))
+    elif en_path:
+        s.append(bien(f"«agentes» en el PATH ({bonita(en_path)})"))
     else:
-        inst.append(("✗", "falta el enlace ~/.local/bin/agentes (ejecuta install.sh)"))
+        s.append(fallo("«agentes» no está en el PATH",
+                       f"./install.sh desde {bonita(KIT)}, o «pipx install {bonita(KIT)}»"))
     if maquina.conf:
-        inst.append(("✓", f"máquina «{maquina.id}» ({bonita(maquina.conf)})"))
+        s.append(bien(f"máquina «{maquina.id}» ({bonita(maquina.conf)})"))
     else:
-        inst.append(("⚠", f"sin {bonita(ruta_conf())}: uso los valores por defecto (máquina «{maquina.id}»)"))
+        s.append(aviso(f"sin {bonita(ruta_conf())}: uso los valores por defecto (máquina «{maquina.id}»)",
+                       "agentes init --drive <carpeta> (Google Drive o una carpeta local)"))
     for e in maquina.errores:
-        inst.append(("✗", e))
-    secciones.append(("Instalación", inst))
+        s.append(fallo(e, f"corrige esa línea de {bonita(maquina.conf or ruta_conf())}"))
+    return s
 
-    drive: List[Linea] = []
-    aviso = maquina.aviso_drive()
-    if aviso:
-        drive.append(("✗", aviso))
+
+def _drive(maquina: Maquina) -> List[Linea]:
+    s: List[Linea] = []
+    caida = maquina.aviso_drive()
+    if caida:
+        s.append(fallo(caida, "cierra esos procesos o vuelve a montar la Drive; después, «agentes doctor»"))
     elif maquina.drive_montada():
-        unidades = maquina.unidades()
-        drive.append(("✓", f"Drive montada en {maquina.drive or maquina.compartidas} ({len(unidades)} Unidades)"))
+        s.append(bien(f"Drive montada en {maquina.drive or maquina.compartidas} ({len(maquina.unidades())} Unidades)"))
     else:
-        drive.append(("✗", "la Drive no está montada (o la ruta de maquina.conf no es la buena)"))
-    if maquina.cerebro and os.path.isdir(maquina.cerebro):
-        drive.append(("✓", f"Unidad Cerebro en {maquina.cerebro}"))
+        s.append(fallo(f"no encuentro la carpeta de las Unidades ({bonita(maquina.compartidas or '?')})",
+                       "monta Google Drive, o pon su ruta (o la de una carpeta local) en maquina.conf: drive|<ruta>"))
+    cerebro_ok = bool(maquina.cerebro and os.path.isdir(maquina.cerebro))
+    if cerebro_ok:
+        s.append(bien(f"Unidad Cerebro en {maquina.cerebro}"))
     else:
-        drive.append(("·", "Unidad Cerebro: pendiente (fase 2)"))
+        s.append(aviso(f"no encuentro la Unidad Cerebro ({bonita(maquina.cerebro or '?')}): sin ella no hay reglas "
+                       "comunes ni catálogo de MCP", "agentes init --brain-template la crea a partir de la plantilla"))
     rf = ruta_ficha(maquina)
     if rf and os.path.isfile(rf):
-        drive.append(("✓", f"ficha de esta máquina: Cerebro/maquinas/{maquina.id}.md"))
-    elif maquina.cerebro and os.path.isdir(maquina.cerebro):
-        drive.append(("✗", f"falta la ficha Cerebro/maquinas/{maquina.id}.md (agentes maquina --escribir)"))
-    secciones.append(("Drive", drive))
+        s.append(bien(f"ficha de esta máquina: Cerebro/maquinas/{maquina.id}.md"))
+    elif cerebro_ok:
+        s.append(fallo(f"falta la ficha Cerebro/maquinas/{maquina.id}.md", "agentes maquina --escribir"))
+    return s
 
-    reglas: List[Linea] = []
-    if maquina.cerebro and os.path.isfile(os.path.join(maquina.cerebro, "AGENTS.md")):
-        for agente, ok in generar.al_dia(maquina).items():
-            ruta = bonita(generar.destino(agente, maquina))
-            if ok:
-                reglas.append(("✓", f"{agente}: {ruta} generado y al día"))
-            elif ok is None:
-                reglas.append(("✗", f"{agente}: {ruta} no está generado (agentes sincronizar)"))
-            else:
-                reglas.append(("✗", f"{agente}: {ruta} desfasado respecto al Cerebro (agentes sincronizar)"))
-    else:
-        reglas.append(("·", "reglas comunes (Cerebro/AGENTS.md): pendiente (fase 2)"))
-    secciones.append(("Reglas globales", reglas))
 
-    agentes: List[Linea] = []
-    if shutil.which("claude"):
-        destino_claude = os.path.realpath(shutil.which("claude"))
-        v = os.path.basename(destino_claude) if "/versions/" in destino_claude else "?"
-        agentes.append(("✓", f"Claude Code {v}"))
-    else:
-        agentes.append(("✗", "Claude Code no está en el PATH"))
-    if not maquina.permite("agy"):
-        agentes.append(("·", "agy no se permite en esta máquina"))
-    else:
-        agentes.append(("✓", "agy en el PATH") if shutil.which("agy") else ("⚠", "agy no está en el PATH"))
-    for herramienta, para in (("gcuenta", "la cuenta de cada carpeta"), ("grafo", "los grafos")):
-        if shutil.which(herramienta):
-            agentes.append(("✓", f"«{herramienta}» para {para}"))
+def _reglas(maquina: Maquina) -> List[Linea]:
+    if not (maquina.cerebro and os.path.isfile(os.path.join(maquina.cerebro, "AGENTS.md"))):
+        return [aviso("sin Cerebro/AGENTS.md: no hay reglas comunes que generar",
+                      "agentes init --brain-template, o escribe tu Cerebro/AGENTS.md")]
+    s: List[Linea] = []
+    for agente, ok in generar.al_dia(maquina).items():
+        ruta = bonita(generar.destino(agente, maquina))
+        if ok:
+            s.append(bien(f"{agente}: {ruta} generado y al día"))
+        elif ok is None:
+            s.append(fallo(f"{agente}: {ruta} no está generado", SINCRONIZAR))
         else:
-            agentes.append(("⚠", f"sin «{herramienta}»: el contexto no dirá {para}"))
-    secciones.append(("Agentes y kits", agentes))
+            s.append(fallo(f"{agente}: {ruta} desfasado respecto al Cerebro", SINCRONIZAR))
+    return s
 
-    hooks: List[Linea] = []
+
+def _version_claude() -> Optional[str]:
+    b = shutil.which("claude")
+    if not b:
+        return None
+    destino = os.path.realpath(b)
+    if "/versions/" in destino:                  # el instalador nativo: …/versions/<versión>
+        return os.path.basename(destino)
+    return versiones.preguntar(b)
+
+
+def _agentes(maquina: Maquina) -> List[Linea]:
+    s: List[Linea] = []
+    if shutil.which("claude"):
+        v = _version_claude()
+        s.append(_version_probada("claude", v, f"Claude Code {v or '?'}"))
+    else:
+        s.append(fallo("Claude Code no está en el PATH", "instálalo: npm install -g @anthropic-ai/claude-code"))
+    if not maquina.permite("agy"):
+        s.append(info("agy no se permite en esta máquina"))
+    elif shutil.which("agy"):
+        v = versiones.preguntar(shutil.which("agy") or "agy")    # solo si se permite: si no, ni se ejecuta
+        s.append(_version_probada("agy", v, f"agy {v or '?'} en el PATH"))
+    else:
+        s.append(aviso("agy no está en el PATH",
+                       f"instala agy, o quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
+    for herramienta, para, modulo in (("gcuenta", "la cuenta de cada carpeta", "gws-cuentas"),
+                                      ("grafo", "los grafos", "graphify-global")):
+        if shutil.which(herramienta):
+            s.append(bien(f"«{herramienta}» para {para}"))
+        else:
+            s.append(aviso(f"sin «{herramienta}»: el contexto no dirá {para}",
+                           f"opcional: bash {bonita(os.path.join(KIT, 'modules', modulo, 'install.sh'))}"))
+    return s
+
+
+def _hooks(maquina: Maquina) -> List[Linea]:
+    s: List[Linea] = []
     h = claude.hooks()
     e = instalar.estado()
-    hooks.append(("✓", "Claude: hook SessionStart «agentes hook claude»") if e["hook_claude"]
-                 else ("✗", "Claude: falta el hook SessionStart de agentes (agentes sincronizar)"))
-    hooks.append(("✓", "Claude: lee todos los AGENTS.md (claude-md-and-agents-md)") if e["modo_claude"]
-                 else ("✗", "Claude: un CLAUDE.md de arriba le apaga los AGENTS.md (agentes sincronizar)"))
-    hooks.append(("✓", "temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
-                 else ("⚠", "falta el temporizador agentes-mantener (agentes sincronizar)"))
+    s.append(bien("Claude: hook SessionStart «agentes hook claude»") if e["hook_claude"]
+             else fallo("Claude: falta el hook SessionStart de agentes", SINCRONIZAR))
+    s.append(bien("Claude: lee todos los AGENTS.md (claude-md-and-agents-md)") if e["modo_claude"]
+             else fallo("Claude: un CLAUDE.md de arriba le apaga los AGENTS.md", SINCRONIZAR))
+    s.append(bien("temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
+             else aviso("falta el temporizador agentes-mantener", SINCRONIZAR))
     if maquina.permite("agy"):
-        hooks.append(("✓", "agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")
-                     if e["hook_agy"] else ("✗", "agy: le faltan sus hooks (agentes sincronizar)"))
-        hooks.append(("✓", f"agy: skills globales en su carpeta curada ({instalar.DIR_SKILLS_AGY})") if e["skills_agy"]
-                     else ("✗", "agy: su carpeta curada de skills o skills.json, desfasados (agentes sincronizar)"))
-        hooks.append(("✓", "agy: «figma-puente» para Figma, a través de Codex o de Claude") if e["puente_figma"]
-                     else ("✗", "agy: falta ~/.local/bin/figma-puente (agentes sincronizar)"))
+        s.append(bien("agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")
+                 if e["hook_agy"] else fallo("agy: le faltan sus hooks", SINCRONIZAR))
+        s.append(bien(f"agy: skills globales en su carpeta curada ({instalar.DIR_SKILLS_AGY})") if e["skills_agy"]
+                 else fallo("agy: su carpeta curada de skills o skills.json, desfasados", SINCRONIZAR))
+        s.append(bien("agy: «figma-puente» para Figma, a través de Codex o de Claude") if e["puente_figma"]
+                 else fallo("agy: falta ~/.local/bin/figma-puente", SINCRONIZAR))
     else:
-        hooks.append(("·", f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
+        s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
     if any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
-        hooks.append(("⚠", "Claude: siguen los avisos PreToolUse de graphify (~/dev/graphify-global/install.sh los quita)"))
+        s.append(aviso("Claude: siguen los avisos PreToolUse de graphify",
+                       f"bash {bonita(os.path.join(KIT, 'modules', 'graphify-global', 'install.sh'))} los quita"))
     else:
-        hooks.append(("✓", "Claude: sin avisos de graphify antes de cada herramienta (a propósito)"))
+        s.append(bien("Claude: sin avisos de graphify antes de cada herramienta (a propósito)"))
     for ruta_hk, sup_nombre in (
         (os.path.join(claude.dir_claude(), "settings.json"), "claude"),
         (os.path.join(instalar.dir_gemini(), "config", "hooks.json"), "agy") if maquina.permite("agy") else (None, ""),
@@ -123,45 +183,49 @@ def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
         if ruta_hk and os.path.isfile(ruta_hk):
             for prob in validar.check_hooks(ruta_hk, surface.get_surface(sup_nombre)):
                 if prob.nivel == "error":
-                    hooks.append(("✗", f"hooks inválidos en {bonita(ruta_hk)}: {prob.mensaje}"))
-    secciones.append(("Hooks", hooks))
-    secciones.append(("Codex", _codex(maquina)))
-    secciones.append(("MCP", _mcp(maquina)))
-    return secciones
+                    s.append(fallo(f"hooks inválidos en {bonita(ruta_hk)}: {prob.mensaje}",
+                                   f"corrige ese archivo; los hooks del kit los rehace «{SINCRONIZAR}»"))
+    return s
 
 
 def _mcp(maquina: Maquina) -> List[Linea]:
     cat = mcp.catalogo(maquina)
     if cat is None and (mcp.ruta_catalogo(maquina) or maquina.fallo_drive()):     # está, pero no se deja leer
-        return [("✗", "no puedo leer el catálogo de MCP (Cerebro/mcp.json): mientras, los MCP de agy y de Codex "
-                      "se quedan como están")]
+        return [fallo("no puedo leer el catálogo de MCP (Cerebro/mcp.json): mientras, los MCP de agy y de Codex "
+                      "se quedan como están", "comprueba que la Drive responde y que Cerebro/mcp.json es JSON válido")]
     servidores = mcp.servidores_de(cat or {})
     if not servidores:
-        return [("·", "sin catálogo de MCP (Cerebro/mcp.json)")]
+        return [info("sin catálogo de MCP (Cerebro/mcp.json)")]
     faltan = [x.nombre for x in servidores if not x.disponible]
-    s: List[Linea] = [("✓", f"catálogo Cerebro/mcp.json: {len(servidores)} servidores"
-                            + (f" ({len(faltan)} sin instalar aquí: {', '.join(faltan)})" if faltan else ""))]
+    s: List[Linea] = [bien(f"catálogo Cerebro/mcp.json: {len(servidores)} servidores"
+                           + (f" ({len(faltan)} sin instalar aquí: {', '.join(faltan)})" if faltan else ""))]
     huecos = mcp.huecos_claude(maquina)
     if huecos:
         n = sum(len(c) for _, c in huecos)
-        s.append(("⚠", f"Claude: faltan {n} registro(s) de {len(huecos)} servidor(es) (agentes mcp claude)"))
+        s.append(aviso(f"Claude: faltan {n} registro(s) de {len(huecos)} servidor(es)", "agentes mcp claude --aplicar"))
     else:
-        s.append(("✓", "Claude: registrados en las carpetas de su alcance que conoce"))
-    if maquina.permite("agy") and os.path.isdir(instalar.dir_gemini()):   # con G-3, lo de agy no se mira
-        s.append(("✓", "agy: los del catálogo en ~/.gemini/config/mcp_config.json") if mcp.planear_agy(maquina) is None
-                 else ("✗", "agy: mcp_config.json desfasado (agentes sincronizar)"))
+        s.append(bien("Claude: registrados en las carpetas de su alcance que conoce"))
+    if maquina.permite("agy") and os.path.isdir(instalar.dir_gemini()):   # si agy no se permite, ni se mira
+        s.append(bien("agy: los del catálogo en ~/.gemini/config/mcp_config.json") if mcp.planear_agy(maquina) is None
+                 else fallo("agy: mcp_config.json desfasado", SINCRONIZAR))
     return s
 
 
 def _codex(maquina: Maquina) -> List[Linea]:
     if not maquina.permite("codex"):
-        return [("·", f"Codex no se permite en esta máquina (agentes|{','.join(maquina.agentes)})")]
-    if not codex.real():
-        return [("·", f"Codex no está instalado en esta máquina ({bonita(codex.prefijo())})")]
-    s: List[Linea] = [("✓", f"Codex {codex.version() or '?'} en {bonita(codex.prefijo())}")]
+        return [info(f"Codex no se permite en esta máquina (agentes|{','.join(maquina.agentes)})")]
+    b = codex.real()
+    if not b:
+        return [info(f"Codex no está instalado (ni en {bonita(codex.prefijo())} ni en el PATH)",
+                     "si lo quieres: npm i -g @openai/codex --prefix ~/.local/opt/codex, y «agentes sincronizar»")]
+    v = codex.version()
+    s: List[Linea] = [_version_probada("codex", v, f"Codex {v or '?'} ({bonita(b)})")]
+    if not toml_simple.disponible():
+        s.append(aviso(f"Python {sys.version.split()[0]} no trae tomllib: el kit no gestiona el config.toml de Codex",
+                       "usa Python 3.11 o más para «agentes sincronizar»"))
     e = codex.estado(maquina)
     sandbox = "sin sandbox (sandbox_codex|apagar)" if maquina.apaga_sandbox_codex else "su sandbox, sin tocar"
-    for clave, bien, mal in (
+    for clave, texto_bien, texto_mal in (
         ("shim", "«codex» → el shim del kit", "«codex» no es el shim del kit"),
         ("config", f"config.toml con las claves de agentes (cascada, sin memorias propias, MCP; {sandbox})",
          "config.toml desfasado"),
@@ -170,32 +234,67 @@ def _codex(maquina: Maquina) -> List[Linea]:
         ("reglas", "reglas en ~/.codex/rules/agentes.rules", "reglas desfasadas"),
         ("skills", "skills globales en ~/.codex/skills", "skills desfasadas"),
     ):
-        s.append(("✓", bien) if e[clave] else ("✗", f"{mal} (agentes sincronizar)"))
+        if clave == "config" and not toml_simple.disponible():
+            continue                       # ya lo dice el aviso de tomllib: no se puede saber
+        s.append(bien(texto_bien) if e[clave] else fallo(texto_mal, SINCRONIZAR))
     ruta_hk_codex = os.path.join(codex.home_codex(), "hooks.json")
     if os.path.isfile(ruta_hk_codex):
         for prob in validar.check_hooks(ruta_hk_codex, surface.get_surface("codex")):
             if prob.nivel == "error":
-                s.append(("✗", f"hooks inválidos en {bonita(ruta_hk_codex)}: {prob.mensaje}"))
+                s.append(fallo(f"hooks inválidos en {bonita(ruta_hk_codex)}: {prob.mensaje}",
+                               f"corrige ese archivo; el hook del kit lo rehace «{SINCRONIZAR}»"))
     confiado = codex.hook_confiado()
     if confiado:
-        s.append(("✓", "el hook está confiado (si cambia, Codex pide confiarlo otra vez)"))
+        s.append(bien("el hook está confiado (si cambia, Codex pide confiarlo otra vez)"))
     elif confiado is False:
-        s.append(("⚠", "el hook aún no está confiado: abre «codex» y confía en él con /hooks (una vez)"))
+        s.append(aviso("el hook aún no está confiado", "abre «codex» y confía en él con /hooks (una vez)"))
     if os.path.isfile(os.path.join(codex.home_codex(), "auth.json")):
-        s.append(("✓", "con sesión iniciada"))
+        s.append(bien("con sesión iniciada"))
     else:
-        s.append(("⚠", "sin sesión: «codex login --device-auth» en la Terminal (paso del usuario)"))
+        s.append(aviso("sin sesión", "codex login --device-auth, en la Terminal (es un paso tuyo)"))
     return s
+
+
+def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
+    return [
+        ("Instalación", _instalacion(maquina)),
+        ("Drive", _drive(maquina)),
+        ("Reglas globales", _reglas(maquina)),
+        ("Agentes y kits", _agentes(maquina)),
+        ("Hooks", _hooks(maquina)),
+        ("Codex", _codex(maquina)),
+        ("MCP", _mcp(maquina)),
+    ]
+
+
+def _cuenta(secciones: List[Tuple[str, List[Linea]]], simbolo: str) -> int:
+    return sum(1 for _, lineas in secciones for linea in lineas if linea.simbolo == simbolo)
 
 
 def texto(secciones: List[Tuple[str, List[Linea]]]) -> Tuple[str, int]:
     s: List[str] = []
-    fallos = 0
     for titulo, lineas in secciones:
         s.append(f"{titulo}:")
-        for simbolo, t in lineas:
-            s.append(f"  {simbolo} {t}")
-            fallos += simbolo == "✗"
+        for linea in lineas:
+            s.append(f"  {linea.simbolo} {linea.texto}")
+            if linea.remedio and linea.simbolo != "✓":
+                s.append(f"      → {linea.remedio}")
         s.append("")
-    s.append("Sin fallos." if fallos == 0 else f"{fallos} fallo(s).")
+    fallos, avisos = _cuenta(secciones, "✗"), _cuenta(secciones, "⚠")
+    resumen = "Sin fallos." if fallos == 0 else f"{fallos} fallo(s)."
+    s.append(resumen + (f" {avisos} aviso(s)." if avisos else ""))
     return "\n".join(s), fallos
+
+
+def a_json(secciones: List[Tuple[str, List[Linea]]]) -> Dict[str, Any]:
+    return {
+        "version": version(),
+        "fallos": _cuenta(secciones, "✗"),
+        "avisos": _cuenta(secciones, "⚠"),
+        "secciones": [
+            {"titulo": titulo,
+             "lineas": [{"estado": ESTADOS[linea.simbolo], "texto": linea.texto, "remedio": linea.remedio}
+                        for linea in lineas]}
+            for titulo, lineas in secciones
+        ],
+    }

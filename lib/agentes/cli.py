@@ -48,7 +48,7 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes mcp [ruta]                   qué MCP valen en esa carpeta y si los tiene cada agente
   agentes mcp claude [--aplicar]       dónde le falta a Claude registrar un MCP de su alcance (y lo registra)
   agentes hook claude|agy|codex        el contexto de inicio de sesión (lo lanzan los hooks de cada agente)
-  agentes doctor                       revisa la instalación en esta máquina
+  agentes doctor [--json]              revisa la instalación en esta máquina y dice cómo arreglar cada fallo
   agentes version
 """
 
@@ -124,6 +124,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--keep", action="store_true", help="conserva la carpeta temporal al terminar")
     elif orden == "surfaces":
         ap.add_argument("--json", action="store_true")
+    elif orden == "doctor":
+        ap.add_argument("--json", action="store_true", help="la misma comprobación, en JSON (con el remedio de cada fallo)")
     elif orden == "validar":
         ap.add_argument("ruta", nargs="?", default=None)
         ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, all)")
@@ -290,8 +292,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     maquina = cargar()
     if orden == "doctor":
-        salida, fallos = doctor.texto(doctor.comprobar(maquina))
-        print(salida)
+        secciones = doctor.comprobar(maquina)
+        salida, fallos = doctor.texto(secciones)
+        if a.json:
+            print(json.dumps(doctor.a_json(secciones), ensure_ascii=False, indent=2))
+        else:
+            print(salida)
         return 1 if fallos else 0
     if orden == "maquina":
         return _maquina(maquina, a.escribir)

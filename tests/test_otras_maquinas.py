@@ -69,9 +69,9 @@ class OtrasMaquinas(Entorno):
                  json.dumps({"servidores": {"figma": {"url": "https://mcp.figma.com/mcp", "alcance": ["*"]}}}))
         m = self.conf_mas("agentes|claude")
         lineas = [linea for _, ls in doctor.comprobar(m) for linea in ls]
-        self.assertFalse([t for _, t in lineas if "mcp_config.json" in t])
-        self.assertIn(("·", "Codex no se permite en esta máquina (agentes|claude)"), lineas)
-        self.assertFalse([t for s, t in lineas if s == "✗" and ("agy" in t or "Codex" in t)])
+        self.assertFalse([x.texto for x in lineas if "mcp_config.json" in x.texto])
+        self.assertIn(("·", "Codex no se permite en esta máquina (agentes|claude)"), [x[:2] for x in lineas])
+        self.assertFalse([x.texto for x in lineas if x.simbolo == "✗" and ("agy" in x.texto or "Codex" in x.texto)])
 
     def test_la_ficha_no_ejecuta_los_agentes_que_no_se_permiten(self):
         # Un «agy» y un «codex» que dejan huella si alguien los ejecuta.

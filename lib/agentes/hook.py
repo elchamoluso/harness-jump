@@ -195,7 +195,7 @@ def construir(agente: str, datos: dict) -> Tuple[str, List[Tuple[str, str]], Lis
     else:
         s.append(f"[agentes] Máquina «{maquina.id}» · esta carpeta ({bonita(u.ruta)}) no es de ningún proyecto.")
     if not maquina.permite(agente):
-        s.append(f"- ⛔ **En esta máquina no se permite {agente}** (G-3: «agentes|{','.join(maquina.agentes)}» en su "
+        s.append(f"- ⛔ **En esta máquina no se permite {agente}** («agentes|{','.join(maquina.agentes)}» en su "
                  "maquina.conf). No trabajes aquí: avisa al usuario y para.")
     if maquina.drive and not maquina.drive_montada():
         s.append("- ⚠️ La Drive no está montada: no hay reglas comunes, ni memoria del proyecto, ni AGENTS.md de "

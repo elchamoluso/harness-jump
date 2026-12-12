@@ -69,6 +69,7 @@ agentes sincronizar
 |---|---|
 | `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
 | `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/` |
+| `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
 | `agentes validar [path] [--surface S] [--strict]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md` |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |

@@ -1,0 +1,116 @@
+"""«agentes doctor»: cada fallo dice cómo se arregla, avisa de versiones no probadas, y Codex sale también del PATH."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+from unittest import mock
+
+from apoyo import KIT, Entorno, escribir
+from agentes import codex, doctor, toml_simple, versiones
+from agentes.maquina import cargar
+
+
+def lineas(maquina):
+    return [linea for _, ls in doctor.comprobar(maquina) for linea in ls]
+
+
+class Remedios(Entorno):
+    def test_cada_fallo_y_cada_aviso_dice_como_se_arregla(self):
+        malas = [x for x in lineas(cargar()) if x.simbolo in ("✗", "⚠")]
+        self.assertTrue(malas)                                  # en una máquina recién creada, algo falta
+        self.assertEqual([x.texto for x in malas if not x.remedio], [])
+
+    def test_sin_jerga_interna(self):
+        salida, _ = doctor.texto(doctor.comprobar(cargar()))
+        for jerga in ("fase 2", "(fase", "G-3"):
+            self.assertNotIn(jerga, salida)
+        self.assertIn("      → agentes sincronizar", salida)
+
+    def test_json(self):
+        r = subprocess.run([sys.executable, "-I", os.path.join(KIT, "bin", "agentes"), "doctor", "--json"],
+                           capture_output=True, text=True, timeout=60, env=os.environ.copy())
+        datos = json.loads(r.stdout)
+        self.assertEqual(r.returncode, 1 if datos["fallos"] else 0)
+        self.assertEqual([s["titulo"] for s in datos["secciones"]],
+                         ["Instalación", "Drive", "Reglas globales", "Agentes y kits", "Hooks", "Codex", "MCP"])
+        for s in datos["secciones"]:
+            for x in s["lineas"]:
+                self.assertIn(x["estado"], ("ok", "fallo", "aviso", "info"))
+                if x["estado"] in ("fallo", "aviso"):
+                    self.assertTrue(x["remedio"], x["texto"])
+
+
+class Versiones(unittest.TestCase):
+    def test_se_compara_el_major_minor(self):
+        self.assertTrue(versiones.probada("codex", "0.163.0"))
+        self.assertFalse(versiones.probada("codex", "0.170.2"))
+        self.assertIsNone(versiones.probada("codex", None))
+        self.assertIsNone(versiones.probada("otra", "1.0"))
+        self.assertEqual(versiones.de_texto("codex-cli 0.163.0\n"), "0.163.0")
+        self.assertEqual(versiones.de_texto("2.1.346 (Claude Code)"), "2.1.346")
+        self.assertIn("0.163.x", versiones.aviso("codex", "0.170.2"))
+        self.assertIsNone(versiones.aviso("codex", "0.163.9"))
+
+
+def codex_de_mentira(ruta, version="0.163.0"):
+    escribir(ruta, f'#!/bin/sh\necho "codex-cli {version}"\n')
+    os.chmod(ruta, 0o755)
+
+
+class CodexEnElPath(Entorno):
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.tmp, "bin")
+        self.real = os.path.join(self.bin, "codex")
+        codex_de_mentira(self.real)
+        # El shim del kit, como «codex», va antes en el PATH: nunca cuenta como el Codex de verdad.
+        self.shim = os.path.join(self.home, ".local", "bin", "codex")
+        os.makedirs(os.path.dirname(self.shim))
+        os.symlink(os.path.join(KIT, "bin", "codex-shim"), self.shim)
+        os.environ["PATH"] = f"{os.path.dirname(self.shim)}:{self.bin}:/usr/bin:/bin"
+
+    def test_sin_el_prefijo_vale_el_del_path_y_no_el_shim(self):
+        self.assertEqual(codex.real(), self.real)
+        self.assertEqual(codex.version(), "0.163.0")              # sin package.json: «codex --version»
+        r = subprocess.run([self.shim, "--version"], capture_output=True, text=True, timeout=30,
+                           env=os.environ.copy())
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "codex-cli 0.163.0"))   # el shim lanza ese
+
+    def test_el_prefijo_manda(self):
+        en_opt = os.path.join(self.home, ".local", "opt", "codex", "bin", "codex")
+        codex_de_mentira(en_opt, "0.164.0")
+        self.assertEqual(codex.real(), en_opt)
+        os.environ["AGENTES_CODEX_PREFIJO"] = os.path.join(self.tmp, "no-hay-nada")
+        self.assertIsNone(codex.real())                           # un prefijo dado no se cambia por el PATH
+        r = subprocess.run([self.shim, "--version"], capture_output=True, text=True, timeout=30,
+                           env=os.environ.copy())
+        self.assertEqual(r.returncode, 127)
+
+    def test_sin_ninguno_el_shim_lo_dice(self):
+        os.remove(self.real)
+        self.assertIsNone(codex.real())
+        r = subprocess.run([self.shim], capture_output=True, text=True, timeout=30, env=os.environ.copy())
+        self.assertEqual(r.returncode, 127)
+        self.assertIn("ni en el PATH", r.stderr)
+
+    def test_el_doctor_dice_donde_esta_y_si_la_version_es_de_las_probadas(self):
+        primera = dict(doctor.comprobar(cargar()))["Codex"][0]
+        self.assertEqual(primera.simbolo, "✓")
+        self.assertIn(self.real.replace(self.home, "~"), primera.texto)
+        codex_de_mentira(self.real, "0.999.1")
+        primera = dict(doctor.comprobar(cargar()))["Codex"][0]
+        self.assertEqual(primera.simbolo, "⚠")
+        self.assertIn("0.999.1", primera.texto)
+        self.assertTrue(primera.remedio)
+
+    def test_sin_tomllib_lo_avisa_en_vez_de_dar_el_config_por_bueno(self):
+        with mock.patch.object(toml_simple, "disponible", return_value=False):
+            seccion = dict(doctor.comprobar(cargar()))["Codex"]
+        self.assertTrue(any(x.simbolo == "⚠" and "tomllib" in x.texto for x in seccion))
+        self.assertFalse([x for x in seccion if "config.toml con las claves" in x.texto])
+
+
+if __name__ == "__main__":
+    unittest.main()
