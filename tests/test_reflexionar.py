@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 import apoyo  # noqa: F401
-from agentes import ledger, memoria, reflexionar
+from agentes import evaluar, ledger, memoria, reflexionar
 
 
 class ReflexionarTest(unittest.TestCase):
@@ -368,3 +368,111 @@ class MedidaHonesta(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         data = json.loads(r.stdout)
         self.assertEqual((data["propuestas"], data["modo"], data["leccion"]), ([], "isolated", reflexionar.NO_ENTRY))
+
+
+class Composicion(unittest.TestCase):
+    """P1-5 (revisión 4): en «isolated», dos propuestas que ganan por separado se aplicaban juntas sin medir la
+    mezcla, y el índice de la memoria se arreglaba fuera del sandbox. Lo que se adopta tiene que dar, en el harness de
+    verdad, la medida que se tomó."""
+
+    NO_AMBAS = '! { test -f "$HARNESS_DIR/memoria/leccion-a.md" && test -f "$HARNESS_DIR/memoria/leccion-b.md"; }'
+    INDICE_LIMPIO = '! grep -q "Sin clasificar" "$HARNESS_DIR/memoria/MEMORY.md"'
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="composicion-"))
+        self.env_antes = dict(os.environ)
+        os.environ["AGENTES_LEDGER_PATH"] = os.path.join(self.tmp, "ledger.jsonl")
+        os.environ.pop("AGENTES_RULES_JSON", None)
+        self.harness = os.path.join(self.tmp, "brain")
+        shutil.copytree(os.path.join(apoyo.KIT, "templates", "brain"), self.harness)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.env_antes)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def suite(self, *tareas):
+        """Una suite de órdenes sobre el harness que se mide; cada tarea pasa si su orden sale con 0."""
+        ruta = os.path.join(self.tmp, "suite.json")
+        with open(ruta, "w", encoding="utf-8") as fh:
+            json.dump({"name": "composicion", "tasks": [{"id": i, "type": "command", "cmd": ["sh", "-c", c]}
+                                                        for i, c in tareas]}, fh)
+        return ruta
+
+    @staticmethod
+    def existe(rel):
+        return f'test -f "$HARNESS_DIR/{rel}"'
+
+    def nota(self, letra):
+        return reflexionar.Propuesta(
+            id=letra, tipo="nota_memoria", titulo=letra, ruta_rel=f"memoria/leccion-{letra}.md", modo_edicion="crear",
+            contenido=f"---\nname: leccion-{letra}\ndescription: \"La nota {letra}.\"\n---\nCuerpo.\n", razon=letra,
+            evidencia="e", harness_fp="x", fuente="ledger", codigo=f"cod-{letra}")
+
+    def archivo(self, rel):
+        return reflexionar.Propuesta(id=rel, tipo="ajuste", titulo=rel, ruta_rel=rel, modo_edicion="crear",
+                                     contenido="hecho\n", razon=rel, evidencia="e", harness_fp="x")
+
+    def vuelta(self, propuestas, suite, modo):
+        with mock.patch.object(reflexionar, "proponer", return_value=propuestas):
+            return reflexionar.reflexionar(harness_dir=self.harness, eval_suite=suite, modo=modo, aplicar=True,
+                                           registrar_ledger=False)
+
+    def medida_real(self, suite):
+        return evaluar.ejecutar_suite(suite, harness_dir=self.harness, registrar_ledger=False).score_medio
+
+    def test_dos_ganadoras_que_juntas_empeoran_solo_se_adopta_la_mejor(self):
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")), ("b", self.existe("memoria/leccion-b.md")),
+                           ("no-ambas-1", self.NO_AMBAS), ("no-ambas-2", self.NO_AMBAS))
+        inf = self.vuelta([self.nota("a"), self.nota("b")], suite, "isolated")
+        self.assertEqual(inf.aplicadas, ["memoria/leccion-a.md"])
+        self.assertEqual(self.medida_real(suite), 0.75)                 # la medida que se tomó, no la de la mezcla
+        v = {pr.propuesta_id: (pr.veredicto, pr.promovible, pr.score_despues) for pr in inf.probes}
+        self.assertEqual(v, {"a": (reflexionar.MEJORA, True, 0.75), "b": (reflexionar.MEJORA, False, 0.75)})
+        self.assertFalse(inf.composicion.adoptada)
+        self.assertEqual((inf.composicion.propuestas, inf.composicion.score_despues), (["a", "b"], 0.5))
+        self.assertEqual(inf.leccion["ruta"], "memoria/leccion-a.md")
+        self.assertIn("- Juntas (a, b): no mejoran a la mejor sola (0.500 frente a 0.750)", inf.experience_md)
+        [b] = [pr for pr in inf.probes if pr.propuesta_id == "b"]
+        self.assertIn("no se adopta: juntas no mejoran a la mejor sola (0.500 frente a 0.750), así que se queda solo "
+                      "«a»", b.razon)
+        self.assertEqual(inf.a_json()["composicion"]["adoptada"], False)
+
+    def test_dos_ganadoras_que_juntas_mejoran_se_adoptan_juntas(self):
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")), ("b", self.existe("memoria/leccion-b.md")))
+        inf = self.vuelta([self.nota("a"), self.nota("b")], suite, "isolated")
+        self.assertEqual(inf.aplicadas, ["memoria/leccion-a.md", "memoria/leccion-b.md"])
+        self.assertEqual(self.medida_real(suite), 1.0)
+        self.assertTrue(inf.composicion.adoptada)
+        self.assertEqual((inf.composicion.score_mejor_sola, inf.composicion.score_despues), (0.5, 1.0))
+
+    def test_en_sequential_la_mezcla_ya_se_mide(self):
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")), ("b", self.existe("memoria/leccion-b.md")),
+                           ("no-ambas-1", self.NO_AMBAS), ("no-ambas-2", self.NO_AMBAS))
+        inf = self.vuelta([self.nota("a"), self.nota("b")], suite, "sequential")
+        self.assertEqual(inf.aplicadas, ["memoria/leccion-a.md"])
+        self.assertEqual(self.medida_real(suite), 0.75)
+        self.assertIsNone(inf.composicion)
+
+    def test_el_indice_de_la_memoria_se_mide_con_la_nota(self):
+        """Adoptar una nota pone al día MEMORY.md: eso también tiene que pasar por el sandbox y por la suite."""
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")), ("indice-limpio", self.INDICE_LIMPIO))
+        for modo in ("isolated", "sequential"):
+            with self.subTest(modo=modo):
+                shutil.rmtree(self.harness)
+                shutil.copytree(os.path.join(apoyo.KIT, "templates", "brain"), self.harness)
+                inf = self.vuelta([self.nota("a")], suite, modo)
+                self.assertEqual(inf.aplicadas, [])
+                self.assertEqual(self.medida_real(suite), 0.5)
+                [pr] = inf.probes
+                self.assertEqual(pr.archivos_tocados, ["memoria/MEMORY.md", "memoria/leccion-a.md"])
+                self.assertEqual((pr.veredicto, pr.score_antes, pr.score_despues), (reflexionar.SIN_EFECTO, 0.5, 0.5))
+
+    def test_sequential_deshace_tambien_el_indice(self):
+        """Una nota que empeora se deshace con su línea del índice: la siguiente se mide sobre la base limpia."""
+        suite = self.suite(("b", self.existe("b.txt")), ("indice-limpio", self.INDICE_LIMPIO))
+        inf = self.vuelta([self.nota("a"), self.archivo("b.txt")], suite, "sequential")
+        self.assertEqual(inf.aplicadas, ["b.txt"])
+        self.assertEqual(self.medida_real(suite), 1.0)
+        v = {pr.propuesta_id: (pr.veredicto, pr.score_despues) for pr in inf.probes}
+        self.assertEqual(v, {"a": (reflexionar.EMPEORA, 0.0), "b.txt": (reflexionar.MEJORA, 1.0)})
