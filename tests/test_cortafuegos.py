@@ -1079,6 +1079,66 @@ class Encargos(Entorno):
         self.si("zip -P secreto out.zip a", "zip -P -qt out.zip a", "zip --password -qt out.zip a", "zip -e out.zip a",
                 "zip -- out.zip -TT")
 
+    def test_agy12_lo_que_escriben_zip_wget_gawk_git_zstd_y_xz(self):
+        """Revisiones 1 y 2 de agy (12-dic): órdenes que escribían fuera del alcance (o dentro, en solo lectura) sin
+        que el cortafuegos lo viera. Comprobado con las herramientas de verdad: wget --use-askpass se come la palabra
+        siguiente; git format-patch --output=… escribe; git branch --merged --list falla sin escribir nada."""
+        f = self.fuera
+        self.no(f"zip -P -- -x pat ok.zip -r {f}/pwn.zip src", f"zip -x pat @ {f}/pwn.zip src",
+                f"zip -x a b @ {f}/out.zip src", f"wget --use-askpass --output-document={f}/pwn http://example.com/",
+                f"wget --use-askpass -O {f}/x http://example.com/", "wget --use-askpass=/bin/sh http://example.com/",
+                "sort --check --compress-program=sh a", f"git clone -b -- --upload-p={f}/p {f}/repo copia",
+                f"git clone -o -- --conf=core.fsmonitor={f}/p {f}/repo copia",
+                "zstd -d --output-dir-flat=. sub/HEAD.zst", f"zstd -T --output-dir-flat={f} a", "xz --files0=lista")
+        self.si("git grep -e --c", f"zstd --output-dir-flat=salida {f}/datos.txt", "zstd -d --output-dir-flat=. a.zst",
+                "zstd -T4 -o a.zst a", "xz -k a")
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "solo-lectura"})
+        self.no(f"wget --spider --use-askpass --output-file={f}/pwn http://example.com/",
+                f"wget --use-askpass -o {f}/log --spider http://example.com/",
+                f"wget --hsts-file {f}/hsts -O /dev/null https://example.com/",
+                f"gawk --dump={f}/vars '{{print}}' a", "gawk --dump '{print}' a", "gawk --persist '{print}' a",
+                f"git format-patch --stdout --output={f}/pwn HEAD~1", f"git stash show --out={f}/pwn",
+                f"git reflog show --out={f}/pwn", f"git reflog --out={f}/pwn", f"git diff -S -- --outp={f}/x",
+                f"git log -S -- --outp={f}/x", "git grep -e -- --open-files", f"git ls-remote -o -- --upload-p={f}/p o",
+                f"zstd -c -o {f}/pwn a", f"zstd -T {f}/a", f"zstd -T --trace={f}/log -c a",
+                "zstd -T --filelist=/tmp/lista", "xz --files=lista")
+        self.si("git branch --merged --list 'feat/*'", "git tag --contains -l 'v*'", "git log --oneline",
+                "git grep -e --c", "zstd -c a", "xz -l a.xz")
+
+    def test_agy4_bajo_pipx_se_protege_lo_que_python_carga_antes(self):
+        """Revisión 4 de agy (P1-4): instalado con pipx, Python carga antes que el cortafuegos el pipx/shared de
+        pipx_shared.pth, el Python de base (pyenv, uv, Homebrew: un sitecustomize.py) y el script que se lanzó, que
+        puede no estar en ~/.local/bin (PIPX_BIN_DIR, pip --user en macOS). Nada de eso se escribe en un encargo."""
+        t = self.tmp
+        venv = os.path.join(t, "pipx", "venvs", "harness-jump")
+        compartida = os.path.join(t, "pipx", "shared", "lib", "python3.12", "site-packages")
+        base = os.path.join(t, "pyenv", "versions", "3.12.1")
+        carpeta_bin = os.path.join(t, "bin-pipx")
+        for x in (os.path.join(venv, "bin"), compartida, os.path.join(base, "bin"), carpeta_bin):
+            os.makedirs(x)
+        escribir(os.path.join(base, "bin", "python3.12"), "")
+        os.symlink(os.path.join(base, "bin", "python3.12"), os.path.join(venv, "bin", "python"))
+        script = os.path.join(venv, "bin", "agentes")
+        escribir(script, "")
+        enlace = os.path.join(carpeta_bin, "agentes")
+        os.symlink(script, enlace)
+        with mock.patch.object(sys, "prefix", venv), mock.patch.object(sys, "base_prefix", base), \
+                mock.patch.object(sys, "executable", os.path.join(venv, "bin", "python")), \
+                mock.patch.object(sys, "path", ["", compartida]), mock.patch.object(sys, "argv", [enlace]):
+            protegidas = cortafuegos._protegidas(self.repo, 20, self.proc)
+        for r in (venv, compartida, base, enlace, script):
+            self.assertIn(r, protegidas)
+        self.assertNotIn(os.path.realpath(os.getcwd()), protegidas)
+        self.alcance({"trabajo": "t1", "raices": [t], "tmp": False})
+        enc = {**self.enc(), "protegidas": protegidas}
+        for ruta in (os.path.join(compartida, "x.pth"), os.path.join(base, "lib", "sitecustomize.py"), enlace):
+            r = cortafuegos.decidir("write_file", {"Path": ruta, "Content": "x"}, enc=enc)
+            self.assertEqual(r and r[0], "deny", ruta)
+        r = cortafuegos.decidir("run_command", {"CommandLine": f"rm -rf {carpeta_bin}"}, enc=enc)
+        self.assertEqual(r and r[0], "deny")
+        self.assertIsNone(cortafuegos.decidir("write_file", {"Path": os.path.join(t, "otra", "x.md"), "Content": "x"},
+                                              enc=enc))
+
     def test_zstd_escribe_en_su_carpeta_de_salida(self):
         """El hueco de zstd que dejó apuntado la revisión del 12-dic: --output-dir-flat y --output-dir-mirror dejan
         cada archivo en otra carpeta (con «=», la carpeta no se veía), --trace escribe un registro, también con -c, y

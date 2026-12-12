@@ -335,8 +335,7 @@ def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
     # El código del cortafuegos: lib/ y bin/ en un clon; con pip o pipx, su entorno entero (el intérprete y el script).
     rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.dirname(PAQUETE), os.path.join(KIT, "bin"),
              os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin")]
-    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
-        rutas.append(sys.prefix)
+    rutas += _python_de_antes()
     try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
         with open(os.path.join(proc, str(_padre(apid, proc)), "cmdline"), "rb") as fh:
             for a in (x.decode("utf-8", "replace") for x in fh.read().split(b"\0") if x):
@@ -344,7 +343,32 @@ def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
                     rutas.append(os.path.dirname(os.path.dirname(a)))
     except (OSError, ValueError, IndexError):
         pass
-    return [os.path.realpath(x) for x in rutas]
+    return list(dict.fromkeys([os.path.realpath(x) for x in rutas] + _script_lanzado()))
+
+
+def _python_de_antes() -> List[str]:
+    """Lo que Python carga antes que el cortafuegos (revisión 4 de agy, P1-4): el entorno de pip o pipx; el Python de
+    base si no es el del sistema (pyenv, uv, mise, Homebrew: un sitecustomize.py allí corre antes) y la carpeta de su
+    ejecutable; y cada site-packages de sys.path (el pipx/shared que mete pipx_shared.pth, el del usuario, los de los
+    .pth). Nunca «» ni la carpeta actual."""
+    base = getattr(sys, "base_prefix", sys.prefix)
+    rutas = [sys.prefix] if sys.prefix != base else []
+    ejecutable = os.path.dirname(os.path.realpath(sys.executable)) if sys.executable else ""
+    rutas += [r for r in (base, ejecutable) if r and os.path.realpath(r) not in ("/", "/usr")]
+    rutas += [r for r in sys.path if isinstance(r, str) and os.path.isabs(r)
+              and os.path.basename(r.rstrip("/")) in ("site-packages", "dist-packages")]
+    return rutas
+
+
+def _script_lanzado() -> List[str]:
+    """El script con que se lanzó el cortafuegos (sys.argv[0]), que puede no estar en ~/.local/bin (PIPX_BIN_DIR,
+    pip --user en macOS): el enlace mismo, con su carpeta resuelta (para que no se cambie ni se borre), y adonde
+    lleva."""
+    a0 = sys.argv[0] if sys.argv and isinstance(sys.argv[0], str) else ""
+    if not a0 or a0.startswith("-") or not os.path.isfile(a0):
+        return []
+    a0 = os.path.abspath(a0)
+    return [os.path.join(os.path.realpath(os.path.dirname(a0)), os.path.basename(a0)), os.path.realpath(a0)]
 
 
 def encargo(pid: Optional[int] = None, proc: str = "/proc") -> Optional[dict]:

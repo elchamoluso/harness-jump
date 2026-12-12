@@ -1152,24 +1152,7 @@ def _escritos(t: List[str], base: str) -> List[Optional[str]]:
     if o == "unzip":
         return _unzip(t, base)
     if o in COMPRIMEN:
-        es_zstd = o in ZSTD
-        ops, pos = opciones(t, "SoTMb" + ("D" if es_zstd else ""),
-                            ("--suffix", "--output", "--threads", "--memlimit") + (ZSTD_LARGAS if es_zstd else ()))
-        nombres = {n for n, _ in ops}
-        if "--filelist" in nombres:
-            return [None]                    # los archivos, de una lista: no se sabe cuáles
-        registro: List[Optional[str]] = [v for n, v in ops if n == "--trace"]
-        if nombres & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
-            return registro
-        salida: List[Optional[str]] = list(pos) + [v for n, v in ops if n in ("-o", "--output")] + registro
-        for n, v in ops:
-            if n not in ("--output-dir-flat", "--output-dir-mirror"):
-                continue
-            if not v or (n == "--output-dir-mirror" and any(".." in p.split("/") for p in pos)):
-                return [None]
-            salida += [os.path.join(v, os.path.basename(p) if n == "--output-dir-flat" else p.lstrip("/"))
-                       for p in pos] or [os.path.join(v, "zstd")]
-        return salida
+        return _comprime(o, t)
     if o == "find":
         inicios, sigue, expr = _find_partes(t)
         archivos: List[Optional[str]] = [expr[k + 1] for k, a in enumerate(expr[:-1])
@@ -1204,6 +1187,41 @@ def _escritos(t: List[str], base: str) -> List[Optional[str]]:
     if o == "sponge":
         return list(opciones(t)[1])
     return []
+
+
+def _comprime(o: str, t: List[str]) -> List[Optional[str]]:
+    """gzip, xz, bzip2, zstd y compañía: el archivo que dejan junto a cada uno (o en la carpeta de --output-dir-*), lo
+    de -o y el registro de --trace. zstd lee sus números pegados (-T4, -M…): -T no se come la palabra siguiente; y -c
+    no le quita su -o. Descomprimiendo, el nombre pierde la .zst."""
+    es_zstd = o in ZSTD
+    if es_zstd:
+        ops, pos = opciones(t, "oD", ZSTD_LARGAS)
+    else:
+        ops, pos = opciones(t, "SoTMb", ("--suffix", "--output", "--threads", "--memlimit"))
+    nombres = {n for n, _ in ops}
+    if nombres & {"--filelist", "--files", "--files0"}:
+        return [None]                        # los archivos, de una lista: no se sabe cuáles
+    registro: List[Optional[str]] = [v for n, v in ops if n == "--trace"]
+    salidas: List[Optional[str]] = [v for n, v in ops if n in ("-o", "--output")]
+    if nombres & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
+        return salidas + registro
+    carpetas = [(n, v) for n, v in ops if n in ("--output-dir-flat", "--output-dir-mirror")]
+    if not carpetas:
+        return list(pos) + salidas + registro
+    descomprime = o == "unzstd" or bool(nombres & {"-d", "--decompress", "--uncompress"})
+    salida: List[Optional[str]] = salidas + registro
+    if nombres & {"--rm"}:
+        salida += list(pos)
+    for n, v in carpetas:
+        if not v or (n == "--output-dir-mirror" and any(".." in p.split("/") for p in pos)):
+            return [None]
+        for p in pos or ["zstd"]:
+            nombre = os.path.basename(p)
+            nombres_salida = ([re.sub(r"\.(zst|zstd|tzst)$", "", nombre), nombre] if descomprime
+                              else [nombre + ".zst"])
+            sitio = v if n == "--output-dir-flat" else os.path.join(v, os.path.dirname(p.lstrip("/")))
+            salida += [os.path.join(sitio, x) for x in dict.fromkeys(nombres_salida)]
+    return salida
 
 
 def _copia(o: str, ops: List[Tuple[str, Optional[str]]], pos: List[str], base: str) -> List[Optional[str]]:
@@ -1534,7 +1552,7 @@ WGET_LARGAS = ("--output-document", "--output-file", "--append-output", "--direc
                "--execute", "--input-file", "--base", "--tries", "--timeout", "--user-agent", "--wait", "--quota",
                "--level", "--domains", "--accept", "--reject", "--include-directories", "--exclude-directories",
                "--load-cookies", "--header", "--post-data", "--post-file", "--user", "--password", "--warc-file",
-               "--warc-tempdir", "--config", "--rejected-log", "--default-page")
+               "--warc-tempdir", "--config", "--rejected-log", "--default-page", "--hsts-file", "--use-askpass")
 
 
 def _wget(t: List[str]) -> List[Optional[str]]:
@@ -1542,11 +1560,12 @@ def _wget(t: List[str]) -> List[Optional[str]]:
     nombres = {n for n, _ in ops}
     if nombres & {"--config", "-e", "--execute", "-r", "--recursive", "-m", "--mirror", "-p", "--page-requisites",
                   "--content-disposition", "--trust-server-names", "-i", "--input-file", "-x", "--force-directories",
-                  "--protocol-directories"}:
-        return [None]                        # el archivo de opciones, o nombres y carpetas que pone el servidor
+                  "--protocol-directories", "--use-askpass"}:
+        return [None]                        # el archivo de opciones, un programa que lanza (--use-askpass=ORDEN, que
+                                             # se come la palabra siguiente), o nombres y carpetas que pone el servidor
     archivos: List[Optional[str]] = [v for n, v in ops if v != "-" and n in (
         "-O", "--output-document", "-o", "--output-file", "-a", "--append-output", "--save-cookies",
-        "--rejected-log")]
+        "--rejected-log", "--hsts-file")]
     archivos += [v + "*" if v else None for n, v in ops if n == "--warc-file"]
     archivos += [os.path.join(v, "warcXXXXXX") if v else None for n, v in ops if n == "--warc-tempdir"]
     if not nombres & {"-O", "--output-document", "--spider"}:
@@ -1706,8 +1725,8 @@ def _awk(t: List[str]) -> List[Optional[str]]:
                                          "--source"))
     nombres = {n for n, _ in ops}
     if nombres & {"-f", "--file", "-E", "--exec", "-i", "--include", "-l", "--load", "-W", "-o", "--pretty-print",
-                  "-p", "--profile", "-d", "--dump-variables", "-D", "--debug"}:
-        return [None]
+                  "-p", "--profile", "-d", "--dump-variables", "--dump", "--persist", "-D", "--debug"}:
+        return [None]                        # gawk lee --dump como --dump-variables[=archivo]; --persist, su memoria
     programas = [v or "" for n, v in ops if n in ("-e", "--source")] or pos[:1]
     if any(re.search(r"[>|]|system", p) for p in programas):
         return [None]
@@ -1783,8 +1802,11 @@ def _sin_igual(valor: str) -> str:
 
 
 def _zip_listas(t: List[str]) -> List[str]:
-    """La orden de zip leída como lee zip -x e -i: su lista sigue hasta la siguiente palabra que empieza por «-»
-    (zip -x a b.zip -r fuera.zip: b.zip se excluye, y el archivo es fuera.zip). Se quitan los valores de más."""
+    """La orden de zip leída como lee zip -x e -i: su lista sigue hasta la siguiente palabra que empieza por «-» o que
+    es «@» (zip -x a b.zip -r fuera.zip: b.zip se excluye, y el archivo es fuera.zip). Se quitan los valores de más.
+    El valor de una opción (-P --) no acaba las opciones: se lo lleva su opción (C27)."""
+    datos = LARGAS_DE.get("zip")
+    con_valor = set(ZIP_LARGAS_VALOR) | (datos[1] if datos else set())
     salida, i = t[:1], 1
     while i < len(t):
         a = t[i]
@@ -1798,8 +1820,12 @@ def _zip_listas(t: List[str]) -> List[str]:
                 if i < len(t):
                     salida.append(t[i])
                     i += 1
-            while i < len(t) and not t[i].startswith("-"):
+            while i < len(t) and not t[i].startswith("-") and t[i] != "@":
                 i += 1
+        elif i < len(t) and ((larga and "=" not in a and larga in con_valor)
+                             or (not larga and len(a) == 2 and a[0] == "-" and a[1] in ZIP_VALOR)):
+            salida.append(t[i])              # -P --, --password --: el valor, no el final de las opciones
+            i += 1
     return salida
 
 
@@ -1819,6 +1845,9 @@ def _zip_escribe(t: List[str]) -> List[Optional[str]]:
     ops, pos = opciones(t, ZIP_VALOR, ZIP_LARGAS_VALOR)
     nombres = {n for n, _ in ops}
     registro: List[Optional[str]] = [v for n, v in ops if n == "--logfile-path"]     # -lf y --logfile-path (C22)
+    if pos and pos[0] == "@":                # «@»: los nombres, de la entrada; el archivo es el siguiente (o «@.zip»)
+        registro.append("@.zip")
+        pos = pos[1:]
     if not pos:
         return registro
     archivo = pos[0] if os.path.splitext(pos[0])[1] else pos[0] + ".zip"
@@ -1847,6 +1876,15 @@ GIT_EJECUTAN = {"filter-branch", "difftool", "mergetool", "send-email", "imap-se
 GIT_OPCIONES_EJECUTAN = {"--upload-pack", "--receive-pack", "--exec", "--unsafe-paths", "--template",
                          "--open-files-in-pager", "--extcmd", "--config"}
 GIT_ABREVIABLES = GIT_OPCIONES_EJECUTAN | {"--output"}
+# Las opciones cortas que llevan su valor en la palabra siguiente, por suborden («git grep -e --c»: «--c» es el patrón;
+# «git clone -b --»: «--» es la rama). Solo las seguras: una de más escondería la opción que va detrás.
+GIT_CORTAS_VALOR = {
+    "grep": "efABCm", "diff": "SGO", "diff-tree": "SGO", "diff-files": "SGO", "diff-index": "SGO",
+    "log": "SGOnL", "show": "SGOn", "whatchanged": "SGOn", "reflog": "SGOn", "stash": "SGOm", "range-diff": "SGO",
+    "format-patch": "SGOov", "clone": "bocuj", "fetch": "oj", "pull": "oj", "push": "o", "ls-remote": "o",
+    "commit": "mFcCt", "tag": "mFu", "merge": "mFsX", "checkout": "bB", "switch": "cC", "worktree": "bB",
+    "config": "f", "archive": "o", "notes": "mFcC",
+}
 
 
 def git_partes(t: List[str]) -> Tuple[List[str], bool, str, List[str]]:
@@ -1879,24 +1917,40 @@ def git_normal(t: List[str]) -> List[str]:
 
 
 def _git_enteras(sub: str, resto: List[str]) -> List[str]:
-    """Las opciones de la suborden como las lee git: cada --larga entera aunque venga abreviada, con su «=valor»,
-    hasta «--». Sin la lista de opciones de la suborden, una abreviatura de una opción que lanza programas, o de
-    --output, cuenta como ella: git la aceptaría si no hay otra que empiece igual. Las guardas miran esto (C26)."""
+    """Las opciones de la suborden como las lee git: cada --larga entera aunque venga abreviada, con su «=valor». Una
+    que no está en la lista de opciones de la suborden (o sin lista) y abrevia una opción que lanza programas, o
+    --output, cuenta como ella: git la acepta entre las de diff, que no salen en esa lista. --output tal cual se queda
+    así (git format-patch también tiene --output-directory). Los valores de las opciones (-e --c, -b --, --branch --)
+    se saltan: no son opciones; detrás de «--» se sigue mirando, por si «--» era el valor de una opción que no se
+    sabe. Las guardas miran esto (C26)."""
     orden = "git " + sub
+    datos = LARGAS_DE.get(orden)
+    cortas = GIT_CORTAS_VALOR.get(sub, "")
     salida: List[str] = []
-    for k, a in enumerate(resto):
+    saltar = fin = False
+    for a in resto:
+        if saltar:
+            salida.append(a)
+            saltar = False
+            continue
         if a == "--":
-            return salida + resto[k:]
+            fin = True
+            salida.append(a)
+            continue
         if a.startswith("--") and len(a) > 2:
             nombre, igual, valor = a.partition("=")
-            entero = entera(nombre, orden)
-            if orden not in LARGAS_DE and entero == nombre and nombre not in GIT_ABREVIABLES:
+            entero = nombre if nombre in GIT_ABREVIABLES else entera(nombre, orden)
+            if entero == nombre and nombre not in GIT_ABREVIABLES and (datos is None or nombre not in datos[0]):
                 encajan = sorted(o for o in GIT_ABREVIABLES if o.startswith(nombre))
                 if encajan:
                     entero = next((o for o in encajan if o in GIT_OPCIONES_EJECUTAN), encajan[0])
             salida.append(entero + igual + valor)
-        else:
-            salida.append(a)
+            saltar = not igual and not fin and datos is not None and entero in datos[1]
+            continue
+        if not fin and re.match(r"^-[A-Za-z]", a):
+            letra = next((j for j, c in enumerate(a[1:], 1) if c in cortas), None)
+            saltar = letra == len(a) - 1     # -b sola, -qb: su valor es la palabra siguiente
+        salida.append(a)
     return salida
 
 
@@ -1959,6 +2013,8 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         ops, pos = opciones(["branch"] + resto, "", ("--contains", "--no-contains", "--merged", "--no-merged",
                                                      "--points-at", "--sort", "--format"), orden="git branch")
         nombres = {n for n, _ in ops}
+        if _git_falla_el_commit(ops):
+            return True, []
         listar = {"-l", "--list"}
         return (nombres <= {"-a", "--all", "-r", "--remotes", "-v", "--verbose", "-q", "--quiet", "--show-current",
                             "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort",
@@ -1969,6 +2025,8 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         ops, pos = opciones(["tag"] + resto, "", ("--sort", "--contains", "--no-contains", "--merged", "--no-merged",
                                                   "--points-at", "--format"), orden="git tag")
         nombres = {n for n, _ in ops if not re.fullmatch(r"-\d", n)}
+        if _git_falla_el_commit(ops):
+            return True, []
         listar = {"-l", "--list", "-v", "--verify"}
         return (nombres <= {"-n", "--sort", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at",
                             "--format", "--color", "--column", "--no-column", "-i", "--ignore-case", "--omit-empty"}
@@ -2038,6 +2096,13 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
             return True, [os.path.join(repo, pos[1]) if len(pos) > 1 else None]
         return primero != "unbundle", []
     return False, []
+
+
+def _git_falla_el_commit(ops: List[Tuple[str, Optional[str]]]) -> bool:
+    """git branch/tag --merged --list: --merged se come «--list» como su commit, y git falla («malformed object name»)
+    sin escribir nada (comprobado con git 2.47)."""
+    return any(n in ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at") and v is not None
+               and v.startswith("-") for n, v in ops)
 
 
 def _git_humano(url: str) -> Optional[str]:
