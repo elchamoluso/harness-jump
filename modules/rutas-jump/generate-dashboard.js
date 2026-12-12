@@ -127,10 +127,18 @@ const CUSTOM_SH = path.join(SCRIPT_DIR, 'custom-aliases.sh');
 const BUNDLE = path.join(SCRIPT_DIR, 'ui', 'dashboard.bundle.js');
 
 // ---------------- helpers ----------------
-function shouldSkip(name) {
+// Saltos de línea y otros caracteres de control (los C0, DEL, los C1 y U+2028/U+2029: los mismos que
+// [[:cntrl:]] en bash con UTF-8, así que el panel salta lo mismo que regenerate-rutas.sh). Un nombre así
+// no cabe en un comando de una línea: se salta, con un aviso que lo cita con JSON (nada crudo en la terminal).
+const CONTROL_RE = new RegExp('[\\x00-\\x1f\\x7f-\\x9f' + String.fromCharCode(0x2028, 0x2029) + ']');
+function shouldSkip(name, dir) {
   if (name.startsWith('.')) return true;
   if (EXCLUDE_NAMES.has(name)) return true;
   if (SCREENCAST_RE.test(name)) return true;
+  if (CONTROL_RE.test(name)) {
+    console.warn('AVISO: se salta ' + JSON.stringify(path.join(dir, name)) + ': su nombre lleva un salto de línea u otro carácter de control.');
+    return true;
+  }
   return false;
 }
 
@@ -142,7 +150,7 @@ function scanBase(root) {
   try { level1 = fs.readdirSync(root.base, { withFileTypes: true }); }
   catch (e) { return { roots: [], folders: [] }; }
   const rootNames = level1
-    .filter(d => d.isDirectory() && !shouldSkip(d.name))
+    .filter(d => d.isDirectory() && !shouldSkip(d.name, root.base))
     .filter(d => !root.whitelist || root.whitelist.includes(d.name))
     .filter(d => !root.blacklist || !root.blacklist.includes(d.name))
     .map(d => d.name)
@@ -157,7 +165,7 @@ function scanBase(root) {
       for (const ent of entries) {
         if (!ent.isDirectory()) continue;          // ignora archivos y symlinks (evita bucles)
         const name = ent.name;
-        if (shouldSkip(name)) continue;
+        if (shouldSkip(name, dirAbs)) continue;
         const abs = path.join(dirAbs, name);
         out.push({ name, abs, rel: path.relative(root.base, abs), depth, root: rn });
         walk(abs, depth + 1);

@@ -160,9 +160,11 @@ Reglas que **no** se rompen:
   «continuar»; continuar es el subcomando `resume --last`. `agy` usa el paquete `flag` de Go y
   aborta ante un flag desconocido. Verifica contra `--help` antes de tocar `launchers.json`.
 - **El modo va inmediatamente tras el binario** (puede ser un subcomando), los toggles después.
-- **Comillas simples** en el `cd` (`shellQuote` en `src/data.js`): en dobles, una ruta con `!`
-  se expande en silencio. Y el comando es **una línea sin salto final**, o el terminal lo
-  ejecutaría al pegarlo.
+- **Comillas simples** en todo `cd` que se copia, el del botón «cd» y el de cada CLI (`cdCommand` y
+  `shellQuote` en `src/data.js`): en dobles, una ruta con `!` se expande en silencio, y una con
+  `$(…)` o `` `…` `` ejecuta lo que lleva. Y el comando es **una línea sin salto final**, o el terminal
+  lo ejecutaría al pegarlo: si la ruta lleva un carácter de control, `shellQuote` la escribe en
+  `$'…'` con `\xHH`. Además, el panel no lista carpetas con caracteres de control (`tests/ui.sh`).
 - **La app nunca ejecuta nada ni emite `llave unlock --force`**, y jamás menciona, define o
   exporta `LLAVE_PIN`. El PIN se teclea en la terminal del usuario.
 - La sonda de `GET /api/llave` mira las rutas del manifiesto (`~/.llave/manifiestos/*.txt`),

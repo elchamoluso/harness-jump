@@ -9,6 +9,7 @@
 // donde lo coloquemos — aquí, en la línea justo debajo del nombre.
 import { Flex, ActionButton, Text, TooltipTrigger, Tooltip } from '@adobe/react-spectrum';
 import { copyText } from '../clipboard';
+import { cdCommand } from '../data';
 import { useLauncher } from '../launcher';
 import Logo from './Logo';
 
@@ -21,6 +22,9 @@ export default function RouteActions({ abs, aliases = [] }) {
   // await o un fetch, la activación transitoria del usuario ya habría caducado.
   const { cli, comando } = useLauncher();
   const cmd = cli ? comando(abs) : '';
+  // Citado con shellQuote, como el de la CLI: entre comillas dobles, una carpeta con $(…), `…`, «"» o
+  // «!» ejecutaría lo que lleva dentro al pegarlo en la terminal.
+  const cd = cdCommand(abs);
 
   return (
     <Flex direction="row" gap="size-100" wrap alignItems="center" UNSAFE_style={{ rowGap: 8 }}>
@@ -41,10 +45,10 @@ export default function RouteActions({ abs, aliases = [] }) {
       </TooltipTrigger>
 
       <TooltipTrigger delay={400}>
-        <ActionButton isQuiet UNSAFE_className="rutas-copybtn" onPress={() => copyText('cd "' + abs + '"')} aria-label={'Copiar comando cd a: ' + abs} UNSAFE_style={BTN}>
+        <ActionButton isQuiet UNSAFE_className="rutas-copybtn" onPress={() => copyText(cd)} aria-label={'Copiar comando cd a: ' + abs} UNSAFE_style={BTN}>
           <Text UNSAFE_style={{ fontSize: '12px' }}>cd</Text>
         </ActionButton>
-        <Tooltip>cd "{abs}"</Tooltip>
+        <Tooltip>{cd}</Tooltip>
       </TooltipTrigger>
 
       {cli && cmd ? (
