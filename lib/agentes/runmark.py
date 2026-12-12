@@ -24,27 +24,70 @@ _IGNORED_DIRS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules",
     "secrets", ".ssh", ".gnupg", ".aws", ".config", ".cache", ".local",
 })
+# What is never read, wherever a path or a symlink leads: these folders of the home.
+_SENSITIVE_HOME = ("secrets", ".ssh", ".gnupg", ".aws")
 
 
-def _ignored(p: Path) -> bool:
+def _ignored(rel: Path) -> bool:
+    """Is `rel` (a path inside the fingerprinted tree, relative to its root) noise or sensitive? Only the parts inside
+    the tree count: a tree that lives under ~/.cache or ~/.local is fingerprinted like any other (C8)."""
     return (
-        any(part in _IGNORED_DIRS for part in p.parts)
-        or p.suffix in (".pyc", ".pyo")
-        or p.name == ".DS_Store"
-        or p.name.endswith(".tmp")
+        any(part in _IGNORED_DIRS for part in rel.parts)
+        or rel.suffix in (".pyc", ".pyo")
+        or rel.name == ".DS_Store"
+        or rel.name.endswith(".tmp")
     )
 
 
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _sensitive(real_path: str) -> bool:
+    """Is `real_path` (resolved) ~/secrets, ~/.ssh, ~/.gnupg, ~/.aws or inside one of them?"""
+    home = os.path.expanduser("~")
+    return any(_under(real_path, os.path.realpath(os.path.join(home, d))) for d in _SENSITIVE_HOME)
+
+
 def _walk_sorted_files(base: Path):
-    """Yield sorted files under `base`, pruning sensitive or noisy directories before descending."""
+    """Yield sorted files under `base`, pruning sensitive or noisy directories before descending. Symlinks to files are
+    yielded too, without following them: _content decides what of them is hashed."""
+    if _sensitive(os.path.realpath(base)):
+        return
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if d not in _IGNORED_DIRS)
         for fn in sorted(filenames):
             p = Path(dirpath) / fn
-            if p.name == MARK or _ignored(p):
+            if p.name == MARK or _ignored(p.relative_to(base)):
                 continue
-            if p.is_file():
+            if p.is_symlink() or p.is_file():
                 yield p
+
+
+def _content(p: Path, root: str) -> bytes:
+    """What a fingerprint hashes for a file: its bytes. A symlink that leaves the tree, or leads into ~/secrets and
+    company, is hashed by where it points: its target is never read (C16)."""
+    if p.is_symlink():
+        target = os.path.realpath(p)
+        rel = os.path.relpath(target, root)
+        if not _under(target, root) or _sensitive(target) or _ignored(Path(rel)):
+            try:
+                return b"<symlink>" + os.fsencode(os.readlink(p))
+            except OSError:
+                return b"<unreadable>"
+    try:
+        return p.read_bytes()
+    except OSError:
+        return b"<unreadable>"
+
+
+def _hash_tree(h: Any, base: Path) -> None:
+    root = os.path.realpath(base)
+    for p in _walk_sorted_files(base):
+        h.update(str(p.relative_to(base)).encode("utf-8"))
+        h.update(b"\0")
+        h.update(_content(p, root))
+        h.update(b"\0")
 
 
 def _en_drive(target: str) -> bool:
@@ -121,14 +164,7 @@ def tree_fingerprint(root: Optional[str]) -> str:
     if not base.is_dir():
         return "absent"
     h = hashlib.sha256()
-    for p in _walk_sorted_files(base):
-        h.update(str(p.relative_to(base)).encode("utf-8"))
-        h.update(b"\0")
-        try:
-            h.update(p.read_bytes())
-        except OSError:
-            h.update(b"<unreadable>")
-        h.update(b"\0")
+    _hash_tree(h, base)
     return h.hexdigest()[:16]
 
 
@@ -140,14 +176,7 @@ def inputs_fingerprint(prompt_text: str, files_dir: Optional[str] = None) -> str
     h.update(b"\0")
     root = Path(os.path.expanduser(str(files_dir))) if files_dir is not None else None
     if root is not None and root.is_dir():
-        for p in _walk_sorted_files(root):
-            h.update(str(p.relative_to(root)).encode("utf-8"))
-            h.update(b"\0")
-            try:
-                h.update(p.read_bytes())
-            except OSError:
-                h.update(b"<unreadable>")
-            h.update(b"\0")
+        _hash_tree(h, root)
     return h.hexdigest()[:16]
 
 
