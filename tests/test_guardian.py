@@ -600,8 +600,11 @@ class Barreras(Guardian):
         for r in ("Bash(npx skills:*)", "Bash(claude mcp add:*)", "Bash(claude plugin install:*)",
                   "Bash(agy plugin install:*)", "Bash(codex mcp add:*)", "Edit(~/.claude/skills/**)",
                   "Edit(~/.claude/plugins/**)", "Edit(~/.codex/skills/**)", "Edit(~/.claude.json)",
-                  "Edit(~/.local/share/agentes/guardian/**)"):
+                  "Edit(~/.local/share/agentes/guardian/**)", "Edit(~/.claude/settings.json)"):
             self.assertIn(r, deny)
+        # Ni Claude ni agy reescriben la configuración de Claude, donde están estas mismas reglas y sus hooks.
+        self.assertTrue(guardian.protegida(os.path.join(self.home, ".claude", "settings.json")))
+        self.assertIsNone(guardian.protegida(os.path.join(self.home, ".claude", "CLAUDE.md")))
         ruta = os.path.join(self.home, ".claude", "settings.json")
         escribir(ruta, json.dumps({"permissions": {"deny": ["mcp__linkedin__send_message"]}}))
         c = instalar.permisos_claude()

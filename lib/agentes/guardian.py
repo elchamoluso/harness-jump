@@ -123,12 +123,13 @@ def activo() -> bool:
 
 def rutas_protegidas() -> List[str]:
     """Las carpetas y archivos donde se instalan skills, plugins y MCP de los tres agentes, lo que los frena (las reglas
-    y los hooks de Codex y agy) y lo del guardián. Un agente no escribe aquí: lo nuevo entra por «agentes skill
-    instalar» o lo instala el usuario."""
+    y los hooks de Codex y agy, y la configuración de Claude, con sus «permissions.deny» y sus hooks) y lo del
+    guardián. Un agente no escribe aquí: lo nuevo entra por «agentes skill instalar» o lo instala el usuario."""
     c = claude.dir_claude()
     codex = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
     gemini = os.environ.get("AGENTES_GEMINI_DIR") or os.path.expanduser("~/.gemini")
     return [os.path.join(c, "skills"), os.path.join(c, "plugins"), claude.ruta_claude_json(),
+            os.path.join(c, "settings.json"),
             os.path.join(codex, "skills"), os.path.join(codex, "plugins"), os.path.join(codex, "config.toml"),
             os.path.join(codex, "rules"), os.path.join(codex, "hooks.json"),
             os.path.expanduser("~/.agents/skills"),

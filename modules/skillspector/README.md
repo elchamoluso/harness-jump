@@ -90,7 +90,12 @@ los tres, desde `lib/agentes/reglas.py` (`REGLAS_INSTALACION`), y valen aunque e
 |---|---|
 | agy | su cortafuegos (`PreToolUse`) niega las órdenes que instalan (`npx skills`, `claude plugin install`, `claude mcp add`, `codex mcp add`, `agy plugin install`, `agy mcp add`…) y cualquier escritura donde viven las skills, los plugins y los MCP de los tres, o lo del guardián |
 | Codex | las mismas órdenes, como reglas de `execpolicy` (`~/.codex/rules/agentes.rules`) |
-| Claude Code | `permissions.deny` en `~/.claude/settings.json`: las órdenes (`Bash(…)`) y las escrituras con sus herramientas de archivos (`Edit(…)`) |
+| Claude Code | `permissions.deny` en `~/.claude/settings.json`: las órdenes (`Bash(…)`) y las escrituras con sus herramientas de archivos (`Edit(…)`, que vale también para `Write`) |
+
+Las escrituras protegidas incluyen `~/.claude/settings.json`, donde están estas reglas y los hooks de Claude: ni Claude
+ni agy las quitan por su cuenta. Si quieres que Claude cambie algo de ese archivo, hazlo tú (a mano o con `/config`).
+Las reglas de `Edit` solo frenan sus herramientas de archivos: una orden de shell que escriba ahí no la para
+`permissions.deny`, y por eso las reglas de las órdenes que instalan son aparte.
 
 Una skill nueva entra con `agentes skill instalar`, que solo lanzas tú: si lo intenta un agente (Claude Code, Codex o
 agy, por sus variables o por la cadena de procesos), el guardián se niega y le dice qué orden pasarte. La escanea y solo
