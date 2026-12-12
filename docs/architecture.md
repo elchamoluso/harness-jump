@@ -35,6 +35,7 @@ flowchart TB
         GWS["gws-cuentas (Opcional · MIT)\nBash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
         GRAF["graphify-global (Opcional)\nBash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
         RUTAS["rutas-jump (Opcional · MIT)\nBash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
+        SKS["skillspector (Opcional)\nPython 3.13 · uv\n• escanea cada skill antes\n  de instalarla o repartirla"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
@@ -53,6 +54,7 @@ flowchart TB
     CEREBRO -->|"agentes sincronizar"| AG
     PROJS & PERSONAL <-->|"lectura en cascada + memoria viva"| AG
     CONF --> AG
+    SKS --> AG
     AG --> FW
     GWS & GRAF & AG --> SHIMS
     FW & SHIMS --> CLAUDE & CODEX & AGY
@@ -125,8 +127,8 @@ flowchart LR
 | **Límite de contexto de reglas** | 4 MiB por archivo (10K chars en hook) | **32 KiB** truncado silencioso por defecto | **24.000 bytes** por archivo; ~48K por mensaje de hook | `agentes` sube `project_doc_max_bytes` de Codex a **256 KiB** y trocea mensajes en `agy` |
 | **Memoria por proyecto** | Nativa por carpeta (`~/.claude/projects/.../memory`) | Propia (desactivable) | Propia aislada | En Claude crea symlink a `<Proyecto>/memoria/`; en Codex apaga `features.memories = false` e inyecta por hook; en `agy` inyecta por hook |
 | **Catálogo MCP** | Registro por carpeta (`--scope local`) | `config.toml` global + flags | `mcp_config.json` global (sin `.agents/` en Drive) | `mcp.json` en Cerebro → Claude registra por ruta; `codex-shim` enciende con `-c`; `agy` recibe lista activa en hook y acorta nombres (`nombre_agy`) |
-| **Skills globales** | Todas las globales + proyecto | `~/.codex/skills/` | Cupo fijo + requiere `name:` en frontmatter | `instalar.py` cura `~/.local/share/agentes/skills-agy/`, añade `name:` faltantes y excluye plugins incompatibles |
-| **Cortafuegos de comandos** | `deny` / `ask` nativo | `execpolicy` (`agentes.rules`) | Hook `PreToolUse` (`cortafuegos.py`) | Reglas unificadas en Python; `shell.py` parsea bash real en `agy` y bloquea aunque corra con permisos relajados |
+| **Skills globales** | Todas las globales + proyecto | `~/.codex/skills/` | Cupo fijo + requiere `name:` en frontmatter | `instalar.py` cura `~/.local/share/agentes/skills-agy/`, añade `name:` faltantes y excluye plugins incompatibles; el guardián (`guardian.py`, con SkillSpector) escanea las nuevas o cambiadas antes de repartirlas a Codex y agy, y las que no pasan se quedan fuera |
+| **Cortafuegos de comandos** | `deny` / `ask` nativo, con las reglas del guardián (`agentes skill reglas`) | `execpolicy` (`agentes.rules`) | Hook `PreToolUse` (`cortafuegos.py`) | Reglas unificadas en Python; `shell.py` parsea bash real en `agy` y bloquea aunque corra con permisos relajados |
 
 ---
 
@@ -151,7 +153,7 @@ flowchart LR
 | **Contexto, Instrucciones y Atomicidad** | `instrucciones.py`, `contexto.py`, `generar.py`, `hook.py`, `comparar.py`, `runmark.py` | Calcula cascada de `AGENTS.md`, `ContextTree.layout` compacto, compila reglas globales, inyecta `sub_agents/`, ejecuta `SessionStart` y garantiza escrituras atómicas + SHA-256 (`tree_fingerprint`). |
 | **Memoria, Validación y Mantenimiento** | `memoria.py`, `iniciar.py`, `revisar.py`, `validar.py`, `mantener.py`, `doctor.py`, `versiones.py` | Enlaza memorias (con `harness_fingerprint`), audita Drive (`revisar`), valida hooks/skills/scripts/subagentes (`validar.py`), ejecuta cron y backups diarios; `doctor` avisa de las versiones de los CLI que no se han probado (`versiones.py`). |
 | **Adaptación Multi-CLI, MCP y Onboarding** | `claude.py`, `codex.py`, `instalar.py`, `mcp.py`, `onboarding.py`, `demo.py`, `cli.py` | Adapta `settings.json`, `config.toml`, skills curadas, catálogo MCP, wizard `agentes init`, `agentes demo` (10 checks offline) y CLI unificada. |
-| **Seguridad, Trazabilidad y Harnessing** | `reglas.py`, `cortafuegos.py`, `caminos.py`, `shell.py`, `largas.py`, `envguard.py`, `secretos.py`, `ledger.py`, `evaluar.py`, `reflexionar.py` | Parser completo de Bash (`shell.py`), `PreToolUse` + `rules.json`, el recorrido de cada ruta hacia `~/secrets` como la abriría el sistema, y ante la duda, no (`caminos.py`), `scrub_env`, tachado de secretos en lo que se escribe o se enseña (`secretos.py`), `ledger.jsonl`, `agentes eval` (`None` en fallo técnico) y `agentes reflexionar` (*Propose → Probe → Compose* + `EXPERIENCE.md`). |
+| **Seguridad, Trazabilidad y Harnessing** | `reglas.py`, `cortafuegos.py`, `guardian.py`, `caminos.py`, `shell.py`, `largas.py`, `envguard.py`, `secretos.py`, `ledger.py`, `evaluar.py`, `reflexionar.py` | Parser completo de Bash (`shell.py`), `PreToolUse` + `rules.json`, el recorrido de cada ruta hacia `~/secrets` como la abriría el sistema, y ante la duda, no (`caminos.py`), `scrub_env`, tachado de secretos en lo que se escribe o se enseña (`secretos.py`), `ledger.jsonl`, `agentes eval` (`None` en fallo técnico) y `agentes reflexionar` (*Propose → Probe → Compose* + `EXPERIENCE.md`).. El guardián de las skills (`guardian.py`): escanea con SkillSpector cada skill antes de instalarla o repartirla, y ningún agente instala skills, plugins ni MCP por su cuenta |
 | **Paquete** | `__init__.py`, `__main__.py` | `KIT` (el clon, o la copia que lleva el wheel) y la versión; `python3 -I -m agentes`. |
 | **Binarios / Shims** | `bin/agentes`, `bin/codex-shim`, `bin/figma-puente` | Punto de entrada CLI, scrubbing de claves ajenas + MCP dinámico en Codex y puente para herramientas externas con entorno saneado. |
 
@@ -163,6 +165,7 @@ flowchart LR
 | **`graphify-global`** | Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
 | **`rutas-jump`** | Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
+| **`skillspector`** | Python 3.13 (uv) | El escáner del guardián: SkillSpector de NVIDIA, con su versión fijada y en su propio entorno, fuera del `PATH` (`~/.local/share/agentes/bin/skillspector`). Sin él no hay guardián y `agentes doctor` lo avisa. | Incluido en `modules/skillspector/` (Apache-2.0 el escáner; el módulo, MIT) |
 
 ---
 

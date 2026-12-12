@@ -472,7 +472,7 @@
         <div class="kpi">
           <div class="label">Ecosistema total</div>
           <div class="value">Core + 3 módulos</div>
-          <div class="sub">gws-cuentas, graphify-global y rutas-jump son opcionales; los tests de todo, en la CI</div>
+          <div class="sub">gws-cuentas, graphify-global, rutas-jump y skillspector son opcionales; los tests de todo, en la CI</div>
         </div>
         <div class="kpi">
           <div class="label">Licencia</div>
@@ -550,6 +550,11 @@
                 <div class="node-title">rutas-jump (Opcional)</div>
                 <div class="node-desc">Atajos cd-* a cada carpeta de la Drive, que se regeneran solos, y un dashboard local para recorrer y copiar rutas.</div>
                 <div class="node-tech">Bash + Node · MIT · 127.0.0.1:7777</div>
+              </button>
+              <button class="node-card" data-node="skillspector">
+                <div class="node-title">skillspector (Opcional)</div>
+                <div class="node-desc">El escáner del guardián: mira cada skill antes de que la instale o la reparta el kit.</div>
+                <div class="node-tech">Python 3.13 · uv · versión fijada</div>
               </button>
             </div>
           </div>
@@ -867,6 +872,15 @@
           problem: "En una Drive grande las rutas son largas y cambian cada vez que se reorganizan las carpetas, y cuesta navegarlas a mano en la terminal.",
           files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · generate-dashboard.js · serve-dashboard.js · UI precompilada en ui/",
           mit: "Incluido como modules/rutas-jump/ con su historia (git subtree), MIT; todas sus suites de tests (tests/ejecutar.sh) corren en la CI."
+        },
+        skillspector: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "skillspector (El escáner del guardián)",
+          lead: "SkillSpector de NVIDIA escanea cada skill antes de que llegue a un agente: «agentes skill instalar» solo instala lo que pasa, y «sincronizar» escanea las nuevas o cambiadas antes de repartirlas a Codex y agy.",
+          problem: "Una skill de terceros es código y texto que el agente obedece: puede llevarse variables, claves o instrucciones escondidas, y con «npx skills» o un plugin entra sin que nadie la mire.",
+          files: "lib/agentes/guardian.py · modules/skillspector/install.sh (uv, Python 3.13, versión fijada) · reglas de instalación en reglas.py",
+          mit: "El escáner es de NVIDIA (Apache-2.0) y no se copia: install.sh lo baja de PyPI con su versión fijada. El módulo y el guardián, MIT."
         },
         cortafuegos: {
           tag: "Capa 3 · Escudos",

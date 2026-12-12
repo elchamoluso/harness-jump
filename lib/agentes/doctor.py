@@ -281,6 +281,52 @@ def _codex(maquina: Maquina) -> List[Linea]:
     return s
 
 
+def _guardian(maquina: Maquina) -> List[Linea]:
+    """El guardián de las skills (guardian.py): si está SkillSpector, qué skills no pasan y las reglas de Claude.
+    Solo lee: no escanea ni guarda nada."""
+    from . import guardian
+    s: List[Linea] = []
+    e = instalar.estado()
+    ajustes = os.path.join(claude.dir_claude(), "settings.json")
+    a_mano = ("agentes skill reglas, y ponlas tú en tu settings.json, que está en la Drive (README.es.md, «Los "
+              "ajustes de Claude en la Drive»)")
+    s.append(bien("Claude: reglas «deny» del guardián (no instala skills, plugins ni MCP por su cuenta)")
+             if e["permisos_claude"] else fallo("Claude: le faltan las reglas «deny» del guardián",
+                                                a_mano if maquina.en_drive(ajustes) else SINCRONIZAR))
+    if not guardian.activo():
+        s.append(aviso("sin SkillSpector: no hay guardián, y las skills llegan a Codex y agy sin escanear",
+                       _modulo_opcional("skillspector")))
+        return s
+    v = guardian.version_escaner()
+    if v == guardian.VERSION_SKILLSPECTOR:
+        s.append(bien(f"SkillSpector {v} ({bonita(guardian.binario())})"))
+    else:
+        s.append(aviso(f"SkillSpector {v or '?'}: el guardián espera la {guardian.VERSION_SKILLSPECTOR}",
+                       _modulo_opcional("skillspector")))
+    reg = guardian.Registro()
+    malas: List[str] = []
+    sin = 0
+    for _, nombre, carpeta in guardian.instaladas_en_el_sistema():
+        try:
+            veredicto = reg.veredicto(guardian.huella(carpeta, reg))
+        except guardian.Error:
+            veredicto = "incompleto"
+        if veredicto is None:
+            sin += 1
+        elif veredicto not in guardian.PASAN and veredicto != "aceptada":
+            malas.append(nombre)
+    if malas:
+        s.append(aviso(f"{len(malas)} skills instaladas no pasan el guardián: {', '.join(sorted(malas)[:10])}"
+                       + ("…" if len(malas) > 10 else ""),
+                       "agentes skill revisar <nombre> dice por qué; para quedártela, tú en tu terminal: "
+                       "agentes skill aceptar <nombre>"))
+    if sin:
+        s.append(aviso(f"{sin} skills sin escanear", "agentes skill revisar"))
+    if not malas and not sin:
+        s.append(bien("las skills instaladas pasan el guardián"))
+    return s
+
+
 def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
     return [
         ("Instalación", _instalacion(maquina)),
@@ -290,6 +336,7 @@ def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
         ("Hooks", _hooks(maquina)),
         ("Codex", _codex(maquina)),
         ("MCP", _mcp(maquina)),
+        ("Guardián de skills", _guardian(maquina)),
     ]
 
 

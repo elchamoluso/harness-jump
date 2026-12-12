@@ -634,9 +634,58 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
         alcance = _por_encargo(nombre, args, textos, enc)
         if alcance and (mejor is None or FUERZA[alcance[0]] > FUERZA[mejor[0]]):
             mejor = alcance
+    # Dentro y fuera de un encargo: si ya se niega por otra cosa, ese porqué es más preciso.
+    if not (mejor and mejor[0] == "deny"):
+        tocada = _instalacion(nombre, args, textos, base, lineas)
+        if tocada:
+            return ("deny", POR_QUE_INSTALACION + f" (querías escribir en {tocada})")
     if mejor and mejor[0] == "force_ask" and sin_preguntar:
         return ("deny", mejor[1] + POR_QUE_SIN_PREGUNTAR)
     return mejor
+
+
+POR_QUE_INSTALACION = ("Eso escribe donde se instalan las skills, los plugins o los MCP de los agentes (o lo del "
+                       "guardián). Una skill entra con «agentes skill instalar <origen>», que antes la escanea con "
+                       "SkillSpector; un plugin o un MCP se le propone al usuario y lo instala él.")
+
+
+def _instalacion(nombre: str, args: dict, textos: List[Tuple[str, str]], base: str,
+                 lineas: Sequence[str]) -> Optional[str]:
+    """La ruta protegida (guardian.rutas_protegidas) en que escribiría la llamada, o None. Vale dentro y fuera de un
+    encargo. Si una orden escribe donde no se sabe (tar -C, unzip -d, "$D"…), basta con que la línea nombre una
+    ruta protegida."""
+    from . import guardian
+    clase = _clase(nombre)
+    if clase == "ordenes":
+        rutas: List[Optional[str]] = []
+        for linea in lineas:
+            destinos = shell.destinos(linea, base)
+            rutas += destinos
+            if None in destinos:
+                rutas += _rutas_nombradas(linea, base)
+    elif clase == "escritura":
+        rutas = [shell.expandir(v, base, False) for k, v in textos if CLAVE_RUTA.search(k)]
+    else:
+        return None
+    for r in rutas:
+        p = guardian.protegida(r)
+        if p:
+            return p
+    return None
+
+
+def _rutas_nombradas(linea: str, base: str) -> List[Optional[str]]:
+    """Las rutas reales de las palabras de una línea (y de lo que va tras el «=» de --opcion=valor)."""
+    salida: List[Optional[str]] = []
+    try:
+        for orden in shell.ordenes(linea):
+            for palabra in orden[1:]:
+                for trozo in {palabra, palabra.split("=", 1)[-1]}:
+                    if trozo and not trozo.startswith("-"):
+                        salida.append(shell.expandir(trozo, base, True))
+    except (shell.ErrorShell, RecursionError, ValueError):
+        pass
+    return salida
 
 
 def _por_reglas(lineas: Sequence[str]) -> Optional[Tuple[str, str]]:

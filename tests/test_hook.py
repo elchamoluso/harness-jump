@@ -161,7 +161,8 @@ class Instalar(Entorno):
 
     def test_aplica_y_es_idempotente(self):
         cambios = instalar.planear()
-        self.assertEqual(len(cambios), 5)          # hook y modo AGENTS.md de Claude; hook, skills y figma-puente de agy
+        self.assertEqual(len(cambios), 6)          # hook, modo AGENTS.md y reglas del guardián de Claude; hook,
+                                                   # skills y figma-puente de agy
         for _, _, aplicar in cambios:
             aplicar()
         self.assertEqual(instalar.planear(), [])

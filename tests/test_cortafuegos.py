@@ -763,6 +763,13 @@ class Encargos(Entorno):
             fh.write("ref: refs/heads/main\n")
         self.no(f"git -C {falso} status")                 # un repositorio sin árbol: su config lanza lo que quiera
 
+    def test_k05b_la_casa_en_los_destinos_de_git(self):
+        """La «~» de un destino de git la expande bash antes que git: «git clone URL ~/r» escribe en la casa, no en
+        <carpeta>/~/r, que quedaría dentro del alcance (12-dic, al montar el guardián)."""
+        self.no("git clone https://e.com/r ~/r", "git init ~/nuevo", "git worktree add ~/wt",
+                "git archive -o ~/a.tar HEAD", "git clone --separate-git-dir=~/g https://e.com/r r")
+        self.si("git clone https://e.com/r r", "git init nuevo")
+
     def test_k05_lo_que_queda_dentro_de_una_carpeta_destino(self):
         f, r = self.fuera, self.repo
         os.symlink(os.path.join(f, "x"), os.path.join(r, "h"))

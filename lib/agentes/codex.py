@@ -481,7 +481,9 @@ def _plan_skills():
         mudar = sorted(n for n, o in antes.items()
                        if os.path.islink(os.path.join(donde, n)) and os.readlink(os.path.join(donde, n)) == o)
         antes = {}
-    deseadas = skills_deseadas()
+    from . import guardian                    # las que no pasan, y las nuevas sin escanear, no se reparten
+    ya = registro.get("enlaces") or {}
+    deseadas = {n: o for n, o in skills_deseadas().items() if guardian.permitida(o, n in ya)}
     crear: Dict[str, str] = {}
     ocupadas: List[str] = []
     for nombre, objetivo in deseadas.items():

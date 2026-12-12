@@ -33,11 +33,13 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `caminos.py` sigue cada ruta hacia `~/secrets` como la abriría el sistema (llaves, comodines, enlaces, `cd` y `-C`) y niega lo que no puede seguir hasta el final. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.
+   - `guardian.py`: el guardián de las skills. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (un módulo opcional) escanea cada skill antes de que la reciba un agente. `agentes skill instalar` la deja en cuarentena, la escanea y solo instala lo que pasa; la que no pasa entra solo de tu mano, desde tu terminal. `sincronizar` escanea las nuevas o cambiadas antes de repartirlas a Codex y agy. Ningún agente instala skills, plugins ni MCP por su cuenta: el cortafuegos (agy), las reglas de `execpolicy` (Codex) y `permissions.deny` (Claude) bloquean las órdenes que instalan y las escrituras donde viven.
    - `codex-shim`: limpia tokens ajenos del host (`AGENTES_NO_SCRUB=1` como escape) y enciende MCP por carpeta dinámicamente (`-c mcp_servers.<nombre>.enabled=true`).
    - `figma-puente`: puente externo ejecutado con canal de credenciales saneado.
 4. **Módulos Opcionales (`modules/`)**
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT).
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
+   - [`modules/skillspector`](modules/skillspector/README.md): instala el escáner del guardián, SkillSpector de NVIDIA (Apache-2.0), con su versión fijada y aislado con uv y Python 3.13, fuera de tu `PATH`.
    - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, y un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar rutas (bash + Node).
 
 ---
@@ -105,6 +107,13 @@ Todo esto necesita Python 3.11 o más, que trae `tomllib`. Con Python 3.9 y 3.10
 tocar (así que ni `sandbox_codex|apagar` ni los MCP llegan a Codex) y lo dice en una línea `⚠ Codex:`; `doctor` también
 lo avisa.
 
+## Los ajustes de Claude en la Drive
+
+Si tu `~/.claude/settings.json` está en Google Drive (un enlace, como en la Mac del autor), el kit no lo escribe nunca.
+`sincronizar` y `doctor` dicen qué le falta, y lo pones tú a mano, una vez: el hook `SessionStart`
+(`agentes hook claude`), el ajuste con el que Claude lee `AGENTS.md` y las `permissions.deny` del guardián, que imprime
+`agentes skill reglas`.
+
 ---
 
 ## Tests
@@ -122,6 +131,7 @@ python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templat
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
+bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está
 
 # El paquete: se construye, se instala en un entorno limpio y se usa como lo haría alguien nuevo (el build necesita red)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

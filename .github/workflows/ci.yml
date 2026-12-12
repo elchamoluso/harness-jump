@@ -47,6 +47,25 @@ jobs:
           # zsh, so the syntax suite also checks the scripts the way macOS loads them
           command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
           bash modules/rutas-jump/tests/ejecutar.sh
+      - name: Optional module suite (skillspector, with a fake uv)
+        if: matrix.python-version == '3.11'
+        run: bash modules/skillspector/tests/instalar.sh
+
+  guardian:
+    # The skill guardian end to end, with the real SkillSpector: install.sh pins it, then real.sh scans and installs
+    # the two fixture skills in a temporary HOME. Needs PyPI and api.osv.dev.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv (pinned)
+        run: python -m pip install --disable-pip-version-check "uv==0.12.23"
+      - name: Install SkillSpector with the module
+        run: bash modules/skillspector/install.sh
+      - name: The guardian with the real scanner
+        run: bash modules/skillspector/tests/real.sh
 
   package:
     runs-on: ubuntu-24.04

@@ -1954,6 +1954,17 @@ def _git_enteras(sub: str, resto: List[str]) -> List[str]:
     return salida
 
 
+def _casa(ruta: str) -> str:
+    """La «~» del principio, como la expande bash antes de que la vea git (~usuario que no existe se queda igual)."""
+    return os.path.expanduser(ruta) if ruta.startswith("~") else ruta
+
+
+def _en(repo: str, *partes: str) -> str:
+    """_en(repo, …) con la «~» de cada parte expandida: «git clone URL ~/x» escribe en la casa, no en una
+    carpeta «~» del repositorio."""
+    return os.path.join(repo, *(_casa(p) for p in partes))
+
+
 def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     """Dónde escribe git: en su repo (git -C; si no, la carpeta), salvo las subórdenes de lectura, y donde digan sus
     opciones. Lo que cambia la configuración o lanza programas (-c, --upload-pack, rebase -x, difftool…), y git en un
@@ -1961,7 +1972,7 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     carpetas, peligro, sub, resto = git_partes(t)
     if peligro or sub in GIT_EJECUTAN:
         return [None]
-    repo = os.path.join(*carpetas) if carpetas else "."
+    repo = os.path.join(*(_casa(c) for c in carpetas)) if carpetas else "."
     real = expandir(repo, base)
     if real is None or repositorio_falso(real):
         return [None]
@@ -1976,9 +1987,9 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
             or (sub == "submodule" and "foreach" in resto)
             or (sub == "maintenance" and resto[:1] != ["run"])):
         return [None]
-    salidas: List[Optional[str]] = [os.path.join(repo, enteras[k + 1]) for k, a in enumerate(enteras[:-1])
+    salidas: List[Optional[str]] = [_en(repo, enteras[k + 1]) for k, a in enumerate(enteras[:-1])
                                     if a == "--output"]
-    salidas += [os.path.join(repo, a.split("=", 1)[1]) for a in enteras if a.startswith("--output=")]
+    salidas += [_en(repo, a.split("=", 1)[1]) for a in enteras if a.startswith("--output=")]
     if sub in GIT_LECTURA:
         return salidas
     lee, extra = _git_lee(sub, resto, repo, base)
@@ -2008,7 +2019,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
             return True, ["~/.gitconfig", "~/.config/git/config"]
         if "--system" in nombres:
             return True, ["/etc/gitconfig"]
-        return True, [os.path.join(repo, ".git", "config")]
+        return True, [_en(repo, ".git", "config")]
     if sub == "branch":
         ops, pos = opciones(["branch"] + resto, "", ("--contains", "--no-contains", "--merged", "--no-merged",
                                                      "--points-at", "--sort", "--format"), orden="git branch")
@@ -2049,12 +2060,12 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         if accion in ("", "list"):
             return True, []
         if accion == "add":
-            return False, [os.path.join(repo, pos2[0]) if pos2 else None]
+            return False, [_en(repo, pos2[0]) if pos2 else None]
         if accion == "move":
-            return False, ([ARBOL + os.path.join(repo, pos2[0]), os.path.join(repo, pos2[1])] if len(pos2) > 1
+            return False, ([ARBOL + _en(repo, pos2[0]), _en(repo, pos2[1])] if len(pos2) > 1
                            else [None])
         if accion == "remove":
-            return False, [ARBOL + os.path.join(repo, pos2[0]) if pos2 else None]
+            return False, [ARBOL + _en(repo, pos2[0]) if pos2 else None]
         return False, []
     if sub == "clone":
         ops, pos = opciones(["clone"] + resto, "boj", (
@@ -2064,14 +2075,14 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         if not pos:
             return False, [None]
         destino = pos[1] if len(pos) > 1 else _git_humano(pos[0])
-        return True, ([os.path.join(repo, destino) if destino else None]
-                      + [os.path.join(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"])
+        return True, ([_en(repo, destino) if destino else None]
+                      + [_en(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"])
     if sub == "init":
         ops, pos = opciones(["init"] + resto, "b", ("--separate-git-dir", "--initial-branch", "--object-format",
                                                     "--ref-format"), orden="git init")
         nombres = {n for n, _ in ops}
-        carpeta = os.path.join(repo, pos[0]) if pos else repo
-        separada = [os.path.join(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"]
+        carpeta = _en(repo, pos[0]) if pos else repo
+        separada = [_en(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"]
         gitdir = separada[-1] if separada else (carpeta if "--bare" in nombres else os.path.join(carpeta, ".git"))
         real = expandir(gitdir, base) if gitdir else None
         if real is None or (os.path.lexists(os.path.join(real, "config"))
@@ -2081,7 +2092,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
     if sub == "archive":
         ops, _ = opciones(["archive"] + resto, "o", ("--output", "--format", "--prefix", "--remote", "--add-file",
                                                      "--add-virtual-file", "--mtime"), orden="git archive")
-        return True, [os.path.join(repo, v) if v else None for n, v in ops if n in ("-o", "--output")]
+        return True, [_en(repo, v) if v else None for n, v in ops if n in ("-o", "--output")]
     if sub == "format-patch":
         ops, _ = opciones(["format-patch"] + resto, "o", ("--output-directory",), orden="git format-patch")
         if any(n == "--stdout" for n, _ in ops):
@@ -2089,11 +2100,11 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         carpeta = next((v for n, v in reversed(ops) if n in ("-o", "--output-directory")), "")
         if carpeta is None:
             return True, [None]
-        carpeta = os.path.join(repo, carpeta)
+        carpeta = _en(repo, carpeta)
         return True, [os.path.join(carpeta, "*.patch"), os.path.join(carpeta, "0001.patch")]
     if sub == "bundle":
         if primero == "create":
-            return True, [os.path.join(repo, pos[1]) if len(pos) > 1 else None]
+            return True, [_en(repo, pos[1]) if len(pos) > 1 else None]
         return primero != "unbundle", []
     return False, []
 

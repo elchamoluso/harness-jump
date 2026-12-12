@@ -33,11 +33,13 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Deterministic Shields & Shims (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks. `caminos.py` follows each path to `~/secrets` the way the system would open it (braces, globs, symlinks, `cd` and `-C`) and refuses what it can't follow to the end. `largas.py` (written by `scripts/largas.py` from each tool's `--help`) lists every long option, so an abbreviation such as `cp --target-dir` reads as the tool reads it.
+   - `guardian.py`: the skill guardian. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (an optional module) scans every skill before an agent gets it. `agentes skill instalar` puts it in quarantine, scans it and installs only what passes; a skill that fails goes in only by your hand, from your own terminal. `sincronizar` scans new or changed skills before mirroring them to Codex and agy. No agent installs skills, plugins or MCP servers by itself: the firewall (agy), the `execpolicy` rules (Codex) and `permissions.deny` (Claude) block the install commands and the writes where they live.
    - `codex-shim`: scrubs foreign provider tokens by default (`AGENTES_NO_SCRUB=1` opt-out) and enables folder-scoped MCPs dynamically (`-c mcp_servers.<name>.enabled=true`).
    - `figma-puente`: delegates external MCP calls cleanly with scrubbed environment channels.
 4. **Optional Modules (`modules/`)**
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT).
    - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
+   - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH` (docs in Spanish).
    - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy paths (bash + Node; docs in Spanish).
 
 ---
@@ -104,6 +106,8 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`); when two or more win alone, they are also measured together and adopted together only if the mix beats the best one, otherwise only the best is adopted. A memory note updates `MEMORY.md` inside the sandbox too, so what is adopted is exactly what was measured |
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
 | `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
+| `agentes skill escanear\|instalar <origin> [--skill N] [--ruta P] [--ref R] [--llm]` | Copies a skill (a local folder or an `https://` git repo) to a quarantine, scans it with SkillSpector and says what it found; `instalar` installs it if it passes, for Claude, Codex and agy. Exit 0 safe, 1 caution (installed), 3 blocked, 2 error. `--forzar` is only for you, in your own terminal |
+| `agentes skill revisar [names] [--informe F]` · `aceptar <name>` · `reglas` | Scans the skills already installed (Claude's, its plugins', Codex's and agy's) · lets one that failed pass, by your hand · prints the guardian's `permissions.deny` for a `settings.json` you keep by hand |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
 | `agentes iniciar <path>` | Bootstraps a working folder with draft `AGENTS.md` + `CLAUDE.md` pointer |
 | `agentes mantener [--ensayo]` | Runs periodic maintenance (drafts, pointers, `handoffs.md`, backups) |
@@ -122,6 +126,13 @@ All of this needs Python 3.11 or later, which brings `tomllib`. On Python 3.9 an
 `config.toml` untouched (so neither `sandbox_codex|apagar` nor the MCP servers reach Codex) and prints a `⚠ Codex:` line
 saying so; `doctor` warns too.
 
+### Claude settings kept in Google Drive
+
+When `~/.claude/settings.json` lives in Google Drive (a symlink, as on the author's Mac), the kit never writes it.
+`sincronizar` and `doctor` say what is missing, and you add it by hand once: the `SessionStart` hook
+(`agentes hook claude`), the setting that makes Claude read `AGENTS.md`, and the guardian's `permissions.deny`
+rules, which `agentes skill reglas` prints.
+
 ---
 
 ## Testing
@@ -134,6 +145,7 @@ bash tests/ejecutar.sh
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
+bash modules/skillspector/tests/ejecutar.sh # the guardian's scanner: install.sh with a fake uv, the real one if installed
 
 # The package: build it, install it in a clean environment and use it like a newcomer (needs network for the build)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

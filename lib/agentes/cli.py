@@ -51,6 +51,16 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes mcp claude [--aplicar]       dónde le falta a Claude registrar un MCP de su alcance (y lo registra)
   agentes hook claude|agy|codex        el contexto de inicio de sesión (lo lanzan los hooks de cada agente)
   agentes doctor [--json]              revisa la instalación en esta máquina y dice cómo arreglar cada fallo
+  agentes skill escanear <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--json]
+                                       escanea una skill con SkillSpector (carpeta o https://…), sin instalarla
+  agentes skill instalar <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--forzar]
+                                       la escanea y, si pasa, la instala para Claude, Codex y agy
+                                       (--forzar: solo el usuario, en su terminal)
+  agentes skill revisar [nombre…] [--informe F.md] [--paralelo N] [--de-nuevo]
+                                       escanea las skills que ya hay (las de Claude, sus plugins, Codex y agy)
+  agentes skill aceptar <nombre>       deja pasar una skill instalada que no pasó (solo el usuario, en su terminal)
+  agentes skill reglas                 las «permissions.deny» del guardián para Claude, en JSON (para ponerlas a
+                                       mano si tu ~/.claude/settings.json está en la Drive)
   agentes version
 """
 
@@ -76,8 +86,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     orden = "contexto"
     if argv and argv[0] in ("contexto", "revisar", "doctor", "version", "maquina", "sincronizar", "memoria", "mcp",
                             "iniciar", "mantener", "init", "demo", "surfaces", "validar", "ledger", "eval",
-                            "reflexionar"):
+                            "reflexionar", "skill"):
         orden = argv.pop(0)
+    if orden == "skill":
+        if not argv or argv[0] not in ("escanear", "instalar", "revisar", "aceptar", "reglas"):
+            print("uso: agentes skill escanear|instalar|revisar|aceptar|reglas …", file=sys.stderr)
+            return 2
+        orden = "skill " + argv.pop(0)
     if orden == "mcp" and argv and argv[0] == "claude":
         orden = "mcp claude"
         argv.pop(0)
@@ -165,6 +180,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--aplicar", action="store_true")
         ap.add_argument("--experience-out", default=None)
         ap.add_argument("--json", action="store_true")
+    elif orden in ("skill escanear", "skill instalar"):
+        ap.add_argument("origen", help="una carpeta con SKILL.md, o un repositorio por https (GitHub: también /tree/…)")
+        ap.add_argument("--skill", help="cuál, si el origen trae varias (por su nombre)")
+        ap.add_argument("--ruta", help="la carpeta de la skill dentro del origen")
+        ap.add_argument("--ref", help="la rama, la etiqueta o el commit (solo con git)")
+        ap.add_argument("--llm", action="store_true",
+                        help="añade el análisis con LLM, con el CLI de Claude (claude_cli); más lento")
+        if orden == "skill escanear":
+            ap.add_argument("--json", action="store_true")
+        else:
+            ap.add_argument("--forzar", action="store_true",
+                            help="instálala aunque no pase (solo el usuario, en su terminal, escribiendo el nombre)")
+    elif orden == "skill revisar":
+        ap.add_argument("nombres", nargs="*", help="solo estas (por defecto, todas)")
+        ap.add_argument("--informe", help="deja un informe en Markdown en esta ruta")
+        ap.add_argument("--paralelo", type=int, default=2, help="escaneos a la vez (por defecto, 2)")
+        ap.add_argument("--de-nuevo", action="store_true", help="también las que ya tienen veredicto")
+    elif orden == "skill aceptar":
+        ap.add_argument("nombre")
     a = ap.parse_args(argv)
 
     if orden == "version":
@@ -339,6 +373,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _maquina(maquina, a.escribir)
     if orden == "sincronizar":
         return _sincronizar(maquina, a.ensayo)
+    if orden.startswith("skill "):
+        return _skill(maquina, orden, a)
     if orden == "memoria revisar":
         return _memoria_revisar(maquina, a.proyecto, a.arreglar)
     if orden == "memoria enlazar":
@@ -416,9 +452,64 @@ def _maquina(maquina, escribir: bool) -> int:
     return 0
 
 
+def _por_repartir(maquina) -> List[tuple]:
+    """(nombre, carpeta) de las skills que se reparten a Codex y agy en esta máquina."""
+    from . import codex
+    salida = {}
+    if maquina.permite("agy"):
+        salida.update({n: c for n, (c, _) in instalar.skills_agy_deseadas(maquina).items()})
+    if maquina.permite("codex") and codex.real():
+        salida.update(codex.skills_deseadas())
+    return sorted(salida.items())
+
+
+def _repartir(maquina) -> List[str]:
+    """Lo de «agentes sincronizar» que reparte las skills, nada más: tras instalar una, que la vean Codex y agy."""
+    from . import codex
+    cambios = []
+    if maquina.permite("codex") and codex.real():
+        cambios.append(codex.planear_skills())
+    if maquina.permite("agy"):
+        cambios.append(instalar.skills_agy(maquina))
+    lineas = []
+    for c in (c for c in cambios if c):
+        que, ruta, aplicar = c
+        try:
+            aplicar()
+            lineas.append(f"✓ {que} ({bonita(ruta)})")
+        except (OSError, RuntimeError) as e:
+            lineas.append(f"✗ {que}: {e} (repítelo con «agentes sincronizar»)")
+    return lineas
+
+
+def _skill(maquina, orden: str, a) -> int:
+    from . import guardian
+    try:
+        if orden == "skill escanear":
+            return guardian.escanear(a.origen, ref=a.ref, ruta=a.ruta, skill=a.skill, llm=a.llm, como_json=a.json)
+        if orden == "skill instalar":
+            return guardian.instalar(a.origen, ref=a.ref, ruta=a.ruta, skill=a.skill, llm=a.llm, forzar=a.forzar,
+                                     repartir=lambda: _repartir(maquina))
+        if orden == "skill revisar":
+            return guardian.revisar(a.nombres or None, informe_md=a.informe, paralelo=a.paralelo, de_nuevo=a.de_nuevo)
+        if orden == "skill aceptar":
+            return guardian.aceptar(a.nombre)
+        print(json.dumps({"permissions": {"deny": guardian.reglas_claude()}}, indent=2, ensure_ascii=False))
+        return 0
+    except guardian.Error as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 2
+
+
 def _sincronizar(maquina, ensayo: bool) -> int:
     t0 = time.monotonic()
     fallos = 0
+    from . import guardian
+    try:
+        guardian.antes_de_repartir(_por_repartir(maquina), ensayo=ensayo)
+    except (OSError, guardian.Error) as e:     # el guardián no para la sincronización: lo nuevo, sin escanear, espera
+        print(f"✗ guardián: {e}")
+        fallos += 1
     for que, ruta, aplicar in instalar.planear(maquina):
         if ensayo:
             print(f"~ {que} ({bonita(ruta)})")

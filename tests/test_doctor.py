@@ -37,7 +37,7 @@ class Remedios(Entorno):
         datos = json.loads(r.stdout)
         self.assertEqual(r.returncode, 1 if datos["fallos"] else 0)
         self.assertEqual([s["titulo"] for s in datos["secciones"]],
-                         ["Instalación", "Drive", "Reglas globales", "Agentes y kits", "Hooks", "Codex", "MCP"])
+                         ["Instalación", "Drive", "Reglas globales", "Agentes y kits", "Hooks", "Codex", "MCP", "Guardián de skills"])
         for s in datos["secciones"]:
             for x in s["lineas"]:
                 self.assertIn(x["estado"], ("ok", "fallo", "aviso", "info"))

@@ -76,7 +76,7 @@ def _cambio_settings_claude(que: str, falta: Callable[[dict], bool], poner: Call
     if maquina is not None and maquina.en_drive(ruta):
         def no_en_la_drive():
             raise RuntimeError(f"está en la Drive ({os.path.realpath(ruta)}) y el kit no escribe ahí: se pone a mano, "
-                               "una vez (README, «Otras máquinas»)")
+                               "una vez (README.es.md, «Los ajustes de Claude en la Drive»)")
         return (que, ruta, no_en_la_drive)
 
     def aplicar():
@@ -113,6 +113,29 @@ def modo_agents_md_claude(maquina=None) -> Optional[Cambio]:
          .setdefault("options", {}))["instructionFiles"] = MODO_AGENTS_MD
     return _cambio_settings_claude(f"Claude: lee todos los AGENTS.md (instructionFiles = {MODO_AGENTS_MD})", falta, poner,
                                    maquina)
+
+
+def permisos_claude(maquina=None) -> Optional[Cambio]:
+    """Las «permissions.deny» del guardián en ~/.claude/settings.json: Claude no instala skills, plugins ni MCP por su
+    cuenta, ni escribe donde viven; son las mismas reglas que el cortafuegos de agy y las de Codex (guardian.py). Se
+    añaden las que falten; las que hubiera se quedan. Claude Code las respeta también con los permisos saltados."""
+    from . import guardian
+    deseadas = guardian.reglas_claude()
+
+    def falta(datos):
+        perm = datos.get("permissions") if isinstance(datos.get("permissions"), dict) else {}
+        deny = perm.get("deny") if isinstance(perm.get("deny"), list) else []
+        return any(r not in deny for r in deseadas)
+
+    def poner(datos):
+        if not isinstance(datos.get("permissions"), dict):
+            datos["permissions"] = {}
+        if not isinstance(datos["permissions"].get("deny"), list):
+            datos["permissions"]["deny"] = []
+        deny = datos["permissions"]["deny"]
+        deny.extend(r for r in deseadas if r not in deny)
+    return _cambio_settings_claude(f"Claude: {len(deseadas)} reglas «deny» del guardián (no instala skills, plugins "
+                                   "ni MCP por su cuenta)", falta, poner, maquina)
 
 
 def hooks_agy() -> Optional[Cambio]:
@@ -266,7 +289,9 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
     ruta = os.path.join(dir_gemini(), "config", "skills.json")
     gestion = os.path.join(dir_gemini(), "config", ".agentes-skills.json")
     curada = os.path.expanduser(DIR_SKILLS_AGY)
-    deseadas = skills_agy_deseadas(maquina)
+    from . import guardian                    # las que no pasan, y las nuevas sin escanear, no se reparten
+    deseadas = {n: v for n, v in skills_agy_deseadas(maquina).items()
+                if guardian.permitida(v[0], os.path.lexists(os.path.join(curada, n)))}
     enlazar, copiar, quitar = _plan_curada(curada, deseadas)
     datos = _leer_json(ruta) or {}
     antes = set((_leer_json(gestion) or {}).get("entries", []))
@@ -470,12 +495,13 @@ def planear(maquina=None) -> List[Cambio]:
     maquina = maquina or cargar()
     agy = ([hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()]
            if maquina.permite("agy") and os.path.isdir(dir_gemini()) else [])
-    return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina)] + agy if c]
+    return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])
 
 
 def estado() -> Dict[str, bool]:
     return {"hook_claude": hooks_claude() is None, "modo_claude": modo_agents_md_claude() is None,
+            "permisos_claude": permisos_claude() is None,
             "hook_agy": hooks_agy() is None, "skills_agy": skills_agy() is None,
             "puente_figma": puente_figma() is None, "temporizador": temporizador() is None}
