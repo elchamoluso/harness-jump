@@ -277,7 +277,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             brain_template=a.brain_template,
             force=a.force,
         )
-        accion = "escrita" if res["wrote_conf"] else "ya existía (usa --force para sobrescribir)"
+        if res["wrote_conf"]:
+            accion = "escrita"
+        elif res["drive_added"]:
+            accion = "ya existía, sin Drive: le añadí la que encontré"
+        else:
+            accion = "ya existía (usa --force para sobrescribir)"
         print(f"✓ configuración {accion}: {bonita(res['conf_path'])}")
         print(f"  máquina: {res['maquina']} · drive: {res['drive'] or 'no detectada'}")
         if res["brain_files"]:

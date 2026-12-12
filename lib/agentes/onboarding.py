@@ -28,6 +28,27 @@ def _dir_compartidas(drive_path: str) -> str:
     return std_dir
 
 
+def _dir_mydrive(drive_path: str) -> str:
+    mac_dir = os.path.join(drive_path, "My Drive")
+    std_dir = os.path.join(drive_path, "MyDrive")
+    if os.path.isdir(mac_dir) and not os.path.isdir(std_dir):
+        return mac_dir
+    return std_dir
+
+
+def _lineas_montaje(drive_path: str) -> List[str]:
+    """The conf lines for a Drive mount: its root and, where they are not the defaults cargar() assumes (on the Mac,
+    «Shared drives» and «My Drive»), where the Shared drives and the My Drive are (M6, C13)."""
+    lineas = [f"drive|{drive_path}"]
+    compartidas = _dir_compartidas(drive_path)
+    if compartidas != os.path.join(drive_path, "SharedDrives"):
+        lineas.append(f"compartidas|{compartidas}")
+    mydrive = _dir_mydrive(drive_path)
+    if mydrive != os.path.join(drive_path, "MyDrive"):
+        lineas.append(f"mydrive|{mydrive}")
+    return lineas
+
+
 def detectar_drive() -> Optional[str]:
     """Return the first mounted Google Drive root found on this machine, or None."""
     candidatos: List[str] = list(MONTAJES_CONOCIDOS) + [
@@ -82,6 +103,7 @@ def init_maquina(
     conf_path = ruta_conf()
     existed = os.path.isfile(conf_path)
     wrote_conf = False
+    drive_added = False
     cerebro_dir: Optional[str] = None
 
     if force or not existed:
@@ -92,11 +114,7 @@ def init_maquina(
             f"maquina|{mid}",
         ]
         if drive_path:
-            lines.append(f"drive|{drive_path}")
-            # En la Mac las Unidades están en «Shared drives»: si no se apunta, cargar() buscaría <drive>/SharedDrives.
-            compartidas = _dir_compartidas(drive_path)
-            if compartidas != os.path.join(drive_path, "SharedDrives"):
-                lines.append(f"compartidas|{compartidas}")
+            lines.extend(_lineas_montaje(drive_path))
         lines.append(f"dev|{dev}")
         lines.append(f"mantenedora|{'si' if mantenedora else 'no'}")
         if agentes:
@@ -109,7 +127,23 @@ def init_maquina(
     else:
         existente = mod_maquina.cargar()
         mid = existente.id
-        drive_path = existente.drive or (os.path.expanduser(drive) if drive else detectar_drive())
+        drive_path = existente.drive
+        if not drive_path:
+            # install.sh writes the conf without a Drive when it finds none at the ChromeOS mounts (macOS, other Linux).
+            # The Drive init finds or is given is added to it, keys the conf lacks only, so the other commands find
+            # the same Cerebro that init fills (C12).
+            drive_path = os.path.expanduser(drive) if drive else detectar_drive()
+            if drive_path:
+                claves = {c[0] for c in mod_maquina.leer_directivas(conf_path) if len(c) > 1 and c[1]}
+                nuevas = [ln for ln in _lineas_montaje(drive_path) if ln.split("|", 1)[0] not in claves]
+                if nuevas:
+                    with open(conf_path, encoding="utf-8") as fh:
+                        previo = fh.read()
+                    if previo and not previo.endswith("\n"):
+                        previo += "\n"
+                    atomic_write_text(conf_path, previo + "# Added by `agentes init`\n" + "\n".join(nuevas) + "\n")
+                    drive_added = True
+                existente = mod_maquina.cargar()
         cerebro_dir = existente.cerebro
 
     brain_files: List[str] = []
@@ -123,6 +157,7 @@ def init_maquina(
     return {
         "conf_path": conf_path,
         "wrote_conf": wrote_conf,
+        "drive_added": drive_added,
         "existed": existed,
         "maquina": mid,
         "drive": drive_path,
