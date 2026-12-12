@@ -1,4 +1,4 @@
-# cerebro-harness
+# harness-jump
 
 > **One portable brain on Google Drive for Claude Code, OpenAI Codex, and Antigravity (`agy`).**
 > Sign into Google Drive on any machine, run `./install.sh` + `agentes init`, and every CLI shares the same cascading `AGENTS.md` instructions, two-level memory, handoffs, MCP servers, and deterministic security guardrails — with **zero runtime config files polluting Drive**.
