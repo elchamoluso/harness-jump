@@ -63,6 +63,18 @@ agentes sincronizar
 
 ---
 
+## El sandbox de Codex
+
+`agentes sincronizar` fija unas pocas claves del `~/.codex/config.toml` global de Codex (hasta dónde sube a leer
+`AGENTS.md`, el nombre alternativo, las marcas de raíz de proyecto, las memorias propias de Codex apagadas y los MCP de tu
+catálogo) y respeta todo lo demás. **Por defecto, no toca el sandbox de Codex.** Donde su sandbox de escritura no puede
+funcionar (en un montaje FUSE de Google Drive puede que ni arranque), puedes apagarlo en esa máquina con
+`sandbox_codex|apagar` en `~/.config/agentes/maquina.conf`: entonces `sincronizar` pone `sandbox_mode =
+"danger-full-access"`, y Codex ejecuta las órdenes sin sandbox, con solo las reglas `execpolicy` del kit y su hook de
+por medio.
+
+---
+
 ## Tests
 
 ```bash

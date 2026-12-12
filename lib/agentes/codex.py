@@ -10,8 +10,9 @@ Codex vive en ~/.local/opt/codex (npm i -g @openai/codex@<versión> --prefix ~/.
 - Confianza: va por la carpeta exacta o la raíz git. Codex confía solo en una carpeta nueva al abrirla si el
   sandbox le deja escribir en ella (o no hay sandbox), así que aquí no se preconfía nada.
 - Sandbox: el de escritura (bwrap) crea y borra .git, .agents, .codex y .aws en cada carpeta escribible en cada
-  comando, y en la raíz del montaje de la Drive ni arranca. Por eso Codex va sin sandbox, como Claude y como
-  abren los lanzadores: protegen las reglas y las aprobaciones.
+  comando, y en la raíz del montaje de la Drive ni arranca. Una máquina así puede pedir con «sandbox_codex|apagar»
+  (maquina.conf) que Codex vaya sin sandbox, como Claude y como abren los lanzadores: entonces protegen las reglas y
+  las aprobaciones. Sin esa línea, el kit no toca el sandbox de nadie.
 - Hooks: ~/.codex/hooks.json. Cada hook hay que confiarlo una vez con /hooks: Codex guarda su huella en
   config.toml (`hooks.state`) y, si el hook cambia, deja de lanzarlo hasta que se confíe otra vez. Por eso
   el del kit no cambia. `additionalContextLimit` es el tope, en tokens, de lo que añade (2.500 por defecto;
@@ -51,8 +52,9 @@ ARCHIVO_REGLAS = "agentes.rules"
 CABECERA_CONFIG = [
     "config.toml de Codex: lo escriben Codex (la confianza en las carpetas, los hooks confiados, el",
     "modelo…) y el usuario. «agentes sincronizar» (harness-jump) solo fija project_doc_max_bytes,",
-    "project_doc_fallback_filenames, project_root_markers, sandbox_mode,",
-    "sandbox_workspace_write.network_access y features.memories, y respeta todo lo demás.",
+    "project_doc_fallback_filenames, project_root_markers, features.memories y los mcp_servers de su",
+    "catálogo; y sandbox_mode y sandbox_workspace_write si la máquina lo pide (sandbox_codex|apagar).",
+    "Respeta todo lo demás.",
 ]
 QUITAR = object()                 # en gestionadas(): una clave que puso una versión anterior del kit
 
@@ -142,13 +144,14 @@ def gestionadas(maquina: Maquina, mapa, cat: Optional[dict]) -> Dict[Tuple[str, 
         ("project_doc_max_bytes",): MAX_BYTES_DOCS,
         ("project_doc_fallback_filenames",): ["CLAUDE.md"],
         ("project_root_markers",): marcadores(mapa),
-        # Sin sandbox (ver arriba). Así Codex escribe la memoria del proyecto y el Cerebro, fuera de la carpeta,
-        # y confía solo en cada carpeta nueva al abrirla.
-        ("sandbox_mode",): "danger-full-access",
-        ("sandbox_workspace_write", "writable_roots"): QUITAR,
-        ("sandbox_workspace_write", "network_access"): True,   # para gws, si se pide el sandbox a mano
         ("features", "memories"): False,     # la memoria es la del protocolo
     }
+    if maquina.apaga_sandbox_codex:
+        # Sin sandbox (ver arriba), solo si la máquina lo pide. Así Codex escribe la memoria del proyecto y el
+        # Cerebro, fuera de la carpeta, y confía solo en cada carpeta nueva al abrirla.
+        g[("sandbox_mode",)] = "danger-full-access"
+        g[("sandbox_workspace_write", "writable_roots")] = QUITAR
+        g[("sandbox_workspace_write", "network_access")] = True   # para gws, si se pide el sandbox a mano
     # Los MCP del catálogo, apagados (salvo los globales): el shim enciende los de cada carpeta. Sin catálogo
     # legible no se sabe qué sobra, así que se quedan como están.
     if cat is not None:

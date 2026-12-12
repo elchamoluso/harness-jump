@@ -160,9 +160,10 @@ def _codex(maquina: Maquina) -> List[Linea]:
         return [("·", f"Codex no está instalado en esta máquina ({bonita(codex.prefijo())})")]
     s: List[Linea] = [("✓", f"Codex {codex.version() or '?'} en {bonita(codex.prefijo())}")]
     e = codex.estado(maquina)
+    sandbox = "sin sandbox (sandbox_codex|apagar)" if maquina.apaga_sandbox_codex else "su sandbox, sin tocar"
     for clave, bien, mal in (
         ("shim", "«codex» → el shim del kit", "«codex» no es el shim del kit"),
-        ("config", "config.toml con las claves de agentes (cascada, sin sandbox, sin memorias propias, MCP)",
+        ("config", f"config.toml con las claves de agentes (cascada, sin memorias propias, MCP; {sandbox})",
          "config.toml desfasado"),
         ("mcp", "el shim enciende los MCP de cada carpeta (~/.config/agentes/mcp-codex.tsv)", "tabla de MCP del shim desfasada"),
         ("hook", "hook SessionStart en ~/.codex/hooks.json", "falta su hook SessionStart"),

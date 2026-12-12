@@ -74,10 +74,41 @@ class Config(EntornoCodex):
         self.assertEqual(d["features"], {"hooks": True, "memories": False})
         self.assertEqual(d["project_doc_max_bytes"], codex.MAX_BYTES_DOCS)
         self.assertEqual(d["project_doc_fallback_filenames"], ["CLAUDE.md"])
-        self.assertEqual(d["sandbox_mode"], "danger-full-access")
-        self.assertEqual(d["sandbox_workspace_write"], {"network_access": True})   # sin las raíces de antes
+        # Sin «sandbox_codex|apagar», el sandbox es cosa del usuario: ni se apaga ni se le quitan sus raíces.
+        self.assertNotIn("sandbox_mode", d)
+        self.assertEqual(d["sandbox_workspace_write"], {"writable_roots": ["/mnt/shared/GoogleDrive"]})
         self.assertIsNone(codex.planear_config(self.maquina, self.mapa))      # idempotente
         self.assertTrue(os.path.exists(ruta + ".antes-agentes"))
+
+    def test_respeta_el_sandbox_que_puso_el_usuario(self):
+        ruta = os.path.join(self.codex_home, "config.toml")
+        escribir(ruta, 'sandbox_mode = "workspace-write"\n')
+        _, _, aplicar = codex.planear_config(self.maquina, self.mapa)
+        aplicar()
+        with open(ruta, encoding="utf-8") as fh:
+            self.assertEqual(toml_simple.cargar(fh.read())["sandbox_mode"], "workspace-write")
+
+    def test_con_sandbox_codex_apagar_lo_apaga(self):
+        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{self.drive}\nsandbox_codex|apagar\n")
+        maquina = cargar()
+        self.assertEqual(maquina.errores, [])
+        self.assertTrue(maquina.apaga_sandbox_codex)
+        ruta = os.path.join(self.codex_home, "config.toml")
+        escribir(ruta, '[sandbox_workspace_write]\nwritable_roots = ["/mnt/shared/GoogleDrive"]\n')
+        que, _, aplicar = codex.planear_config(maquina, Mapa(maquina))
+        self.assertIn("sandbox_mode", que)
+        aplicar()
+        with open(ruta, encoding="utf-8") as fh:
+            d = toml_simple.cargar(fh.read())
+        self.assertEqual(d["sandbox_mode"], "danger-full-access")
+        self.assertEqual(d["sandbox_workspace_write"], {"network_access": True})   # sin las raíces de antes
+        self.assertIsNone(codex.planear_config(maquina, Mapa(maquina)))
+
+    def test_sandbox_codex_con_un_valor_que_no_existe(self):
+        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{self.drive}\nsandbox_codex|nunca\n")
+        maquina = cargar()
+        self.assertFalse(maquina.apaga_sandbox_codex)
+        self.assertTrue(any("sandbox_codex" in e and "respetar" in e and "apagar" in e for e in maquina.errores))
 
     def test_config_ilegible_no_se_toca(self):
         ruta = os.path.join(self.codex_home, "config.toml")

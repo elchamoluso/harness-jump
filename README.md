@@ -81,6 +81,15 @@ agentes sincronizar
 | `agentes mantener [--ensayo]` | Runs periodic maintenance (drafts, pointers, `handoffs.md`, backups) |
 | `agentes env-exec [--channel CH] -- <cmd...>` | Executes a subprocess with host secrets scrubbed |
 
+### Codex's sandbox
+
+`agentes sincronizar` sets a few keys in Codex's global `~/.codex/config.toml` (how far up it reads `AGENTS.md`, the
+fallback file name, the project root markers, Codex's own memories off, and the MCP servers of your catalog) and leaves
+everything else alone. **By default it does not touch Codex's sandbox.** Where Codex's write sandbox cannot run (on a
+Google Drive FUSE mount it may not even start), you can turn it off for that machine with `sandbox_codex|apagar` in
+`~/.config/agentes/maquina.conf`: `sincronizar` then sets `sandbox_mode = "danger-full-access"`, and Codex runs
+commands with no sandbox, guarded only by the kit's `execpolicy` rules and its hook.
+
 ---
 
 ## Testing
