@@ -41,6 +41,20 @@ def dir_gemini() -> str:
     return os.environ.get("AGENTES_GEMINI_DIR") or os.path.expanduser("~/.gemini")
 
 
+def agy_instalado() -> bool:
+    """¿Está agy en esta máquina? Su programa en el PATH, o la carpeta que crea agy al usarse (~/.gemini/antigravity-cli).
+
+    No basta con que exista ~/.gemini: la crea también «agentes sincronizar» al escribir las reglas de agy
+    (~/.gemini/AGENTS.md), y es la de Gemini CLI. Con ese criterio, una máquina sin agy necesitaba dos pasadas de
+    sincronizar, y la segunda le ponía los hooks, las skills, los MCP y figma-puente de un agy que no tenía (C34)."""
+    return shutil.which("agy") is not None or os.path.isdir(os.path.join(dir_gemini(), "antigravity-cli"))
+
+
+def agy_aqui(maquina) -> bool:
+    """agy se permite en esta máquina y está instalado: lo que deciden igual sincronizar, doctor y el reparto de skills."""
+    return maquina.permite("agy") and agy_instalado()
+
+
 def _leer_json(ruta: str):
     try:
         with open(ruta, encoding="utf-8") as f:
@@ -495,8 +509,7 @@ def planear(maquina=None) -> List[Cambio]:
     from . import codex, mcp
     from .maquina import cargar
     maquina = maquina or cargar()
-    agy = ([hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()]
-           if maquina.permite("agy") and os.path.isdir(dir_gemini()) else [])
+    agy = [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()] if agy_aqui(maquina) else []
     return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])

@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from apoyo import KIT, Entorno, escribir
-from agentes import cli, codex, doctor, toml_simple, versiones
+from agentes import cli, codex, doctor, instalar, toml_simple, versiones
 from agentes.maquina import cargar
 from agentes.util import bonita
 
@@ -266,6 +266,51 @@ class CodexEnElPath(Entorno):
             with contextlib.redirect_stdout(salida):
                 cli._sincronizar(cargar(), True)
             self.assertNotIn("tomllib", salida.getvalue())
+
+
+class AgySinInstalar(Entorno):
+    """C34: lo de agy se decide por agy (su programa en el PATH o ~/.gemini/antigravity-cli), no por ~/.gemini.
+
+    Antes, en una máquina sin agy, la primera pasada de sincronizar escribía ~/.gemini/AGENTS.md y con eso creaba
+    ~/.gemini; doctor daba entonces cuatro fallos de agy con el remedio «agentes sincronizar», y la segunda pasada le
+    ponía los hooks, las skills, los MCP y figma-puente de un agy que no estaba. Lo mismo con solo Gemini CLI."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
+        escribir(self.u("Cerebro", "AGENTS.md"), "# Cerebro\n\n- Una regla común.\n")
+        self.gemini = os.environ["AGENTES_GEMINI_DIR"]
+
+    def sincronizar(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["sincronizar"]), 0)
+
+    def fallos_de_agy(self):
+        return [x.texto for x in lineas(cargar()) if x.simbolo == "✗" and x.texto.startswith("agy")]
+
+    def test_sin_agy_una_pasada_basta_y_no_le_pone_nada(self):
+        self.sincronizar()
+        self.assertEqual([que for que, _, _ in instalar.planear(cargar())], [])     # nada para una segunda pasada
+        self.assertFalse(os.path.exists(os.path.join(self.gemini, "config")))
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".local", "bin", "figma-puente")))
+        self.assertEqual(self.fallos_de_agy(), [])
+        self.assertIn("agy no está instalado aquí: cuando lo esté, «agentes sincronizar» le pone sus hooks, sus skills "
+                      "y figma-puente", [x.texto for x in lineas(cargar())])
+
+    def test_con_gemini_cli_y_sin_agy_tampoco(self):
+        escribir(os.path.join(self.gemini, "oauth_creds.json"), "{}")      # la carpeta de Gemini CLI, sin agy
+        self.sincronizar()
+        self.assertEqual([que for que, _, _ in instalar.planear(cargar())], [])
+        self.assertFalse(os.path.exists(os.path.join(self.gemini, "config", "hooks.json")))
+        self.assertEqual(self.fallos_de_agy(), [])
+
+    def test_con_agy_una_pasada_lo_deja_todo(self):
+        os.makedirs(os.path.join(self.gemini, "antigravity-cli"))           # la carpeta que crea agy al usarse
+        self.sincronizar()
+        self.assertEqual([que for que, _, _ in instalar.planear(cargar())], [])
+        self.assertTrue(os.path.isfile(os.path.join(self.gemini, "config", "hooks.json")))
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".local", "bin", "figma-puente")))
+        self.assertEqual(self.fallos_de_agy(), [])
 
 
 if __name__ == "__main__":

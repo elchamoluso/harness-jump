@@ -156,6 +156,7 @@ class Instalar(Entorno):
             "theme": "auto",
             "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "~/.local/bin/gcuenta hook"}]}]}}))
         os.makedirs(os.path.join(self.home, ".claude", "skills", "una"))
+        os.makedirs(os.path.join(self.home, ".gemini", "antigravity-cli"))    # agy está instalado (C34)
         escribir(os.path.join(self.home, ".gemini", "config", "skills.json"),
                  json.dumps({"entries": [{"path": "/otra/cosa"}]}))
 
