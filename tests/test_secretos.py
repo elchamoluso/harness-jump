@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import apoyo  # noqa: F401
 from agentes import ledger, reflexionar, secretos, validar
@@ -403,6 +404,47 @@ class Escrituras(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("secreto_en_archivo", r.stdout)
         self.assertNotIn(OPENAI, r.stdout + r.stderr)
+
+
+    def test_validar_mira_la_configuracion_las_maquinas_y_los_agents_del_arbol(self):
+        """P2-6 (revisión 4): un token en mcp.json o en el AGENTS.md de una subcarpeta pasaba --strict sin aviso."""
+        donde = {"mcp.json": f'{{"servers": {{"x": {{"headers": {{"Authorization": "Bearer {"abc.DEF-ghi_" * 3}"}}}}}}}}',
+                 "rules.json": f'{{"rules": [], "nota": "{OPENAI}"}}',
+                 "proyectos.json": f'{{"x": "{GITHUB}"}}',
+                 "projects.json": f'{{"x": "{GOOGLE}"}}',
+                 "mcp.example.json": f'{{"token": "{AWS}"}}',
+                 "maquinas/portatil.md": f"# Portátil\nclave {OPENAI}\n",
+                 "proyecto/AGENTS.md": f"# Proyecto\n{GITHUB}\n",
+                 "proyecto/curso/trabajo/CLAUDE.md": f"@AGENTS.md\n{GOOGLE}\n"}
+        for rel, texto in donde.items():
+            ruta = os.path.join(self.harness, rel)
+            os.makedirs(os.path.dirname(ruta), exist_ok=True)
+            with open(ruta, "w", encoding="utf-8") as fh:
+                fh.write(texto)
+        avisos = {os.path.relpath(p.ruta, self.harness) for p in validar.validar_arbol(self.harness).problemas
+                  if p.codigo == "secreto_en_archivo"}
+        self.assertEqual(avisos, set(donde))
+
+    def test_el_tope_corta_los_dos_recorridos(self):
+        """Con el tope alcanzado en la memoria, no se recorre ninguna carpeta más; los AGENTS.md del árbol van antes."""
+        for i in range(10):
+            with open(os.path.join(self.harness, "memoria", f"nota-{i}.md"), "w", encoding="utf-8") as fh:
+                fh.write(f"---\nname: nota-{i}\n---\n")
+        os.makedirs(os.path.join(self.harness, "proyecto"))
+        with open(os.path.join(self.harness, "proyecto", "AGENTS.md"), "w", encoding="utf-8") as fh:
+            fh.write(f"# Proyecto\n{GITHUB}\n")
+        recorridas = []
+        walk = os.walk
+
+        def apuntar(base, *a, **k):
+            recorridas.append(os.path.relpath(base, self.harness))
+            return walk(base, *a, **k)
+
+        with mock.patch.object(validar, "_TOPE_ARCHIVOS_SECRETOS", 8), mock.patch("os.walk", side_effect=apuntar):
+            archivos = validar._archivos_del_harness(self.harness)
+        self.assertLessEqual(len(archivos), 8)
+        self.assertIn(os.path.join(self.harness, "proyecto", "AGENTS.md"), archivos)
+        self.assertNotIn("sub_agents", recorridas)
 
 
 if __name__ == "__main__":

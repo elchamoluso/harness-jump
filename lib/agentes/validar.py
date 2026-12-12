@@ -459,26 +459,45 @@ def check_subagents(subagents_dir: str, spec: SurfaceSpec) -> Tuple[List[Problem
 
 
 # Lo que el harness carga en los agentes o guarda como memoria: ahí no puede haber un secreto.
-_DIRS_SECRETOS = ("memoria", "memory", ".claude/memory", "sub_agents") + _SKILL_DIRS_CANDIDATOS
+_DIRS_SECRETOS = ("memoria", "memory", ".claude/memory", "sub_agents", "maquinas") + _SKILL_DIRS_CANDIDATOS
+# La configuración del Cerebro: mcp.json es donde más fácil acaba un token o una cabecera Bearer.
+_CONFIG_SECRETOS = tuple(f"{n}{ext}" for n in ("mcp", "rules", "proyectos", "projects")
+                         for ext in (".json", ".example.json"))
 _EXT_SECRETOS = (".md", ".json", ".jsonl", ".txt", ".toml", ".yaml", ".yml", ".sh", ".py", ".env", ".conf", ".cfg", ".ini")
 _TOPE_ARCHIVOS_SECRETOS = 2000
+_TOPE_CARPETAS_CASCADA = 5000
 _TOPE_BYTES_SECRETOS = 512 * 1024
 
 
 def _archivos_del_harness(raiz: str, extra: Iterable[str] = ()) -> List[str]:
-    """AGENTS.md, CLAUDE.md, los hooks y los archivos de texto de la memoria, las skills y los subagentes (con tope:
-    en una Drive montada, cada primera lectura cuesta)."""
-    archivos = [os.path.join(raiz, f) for f in ("AGENTS.md", "CLAUDE.md")] + list(extra)
+    """Los AGENTS.md y CLAUDE.md de todo el árbol, la configuración (mcp.json, rules.json, proyectos.json), los hooks,
+    y los archivos de texto de la memoria, las fichas de las máquinas, las skills y los subagentes. Con un tope que
+    corta todos los recorridos: en una Drive montada, cada primera lectura cuesta. Lo que siempre se carga va antes."""
+    # Solo los que existen cuentan para el tope.
+    archivos = [a for a in [os.path.join(raiz, f) for f in ("AGENTS.md", "CLAUDE.md") + _CONFIG_SECRETOS] + list(extra)
+                if os.path.isfile(a)]
+
+    def lleno() -> bool:
+        return len(archivos) >= _TOPE_ARCHIVOS_SECRETOS
+
+    vistas = 0
+    for dirpath, dirnames, filenames in os.walk(raiz, followlinks=False):
+        if lleno() or vistas >= _TOPE_CARPETAS_CASCADA:
+            break
+        dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith((".", "_")))
+        vistas += 1
+        if dirpath != raiz:
+            archivos += [os.path.join(dirpath, f) for f in ("AGENTS.md", "CLAUDE.md") if f in filenames]
     for rel in _DIRS_SECRETOS:
         base = os.path.join(raiz, rel)
+        if lleno():
+            break
         if not os.path.isdir(base) or os.path.islink(base):
             continue
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith("."))
-            for fn in sorted(filenames):
-                if fn.lower().endswith(_EXT_SECRETOS):
-                    archivos.append(os.path.join(dirpath, fn))
-            if len(archivos) >= _TOPE_ARCHIVOS_SECRETOS:
+            archivos += [os.path.join(dirpath, fn) for fn in sorted(filenames) if fn.lower().endswith(_EXT_SECRETOS)]
+            if lleno():
                 break
     vistos: Set[str] = set()
     salida: List[str] = []
@@ -505,9 +524,6 @@ def check_secretos(raiz: str, extra: Iterable[str] = ()) -> List[Problema]:
                                       f"parece haber un secreto: {secretos.resumen(hallados)}. Sácalo del harness, "
                                       "guárdalo en un gestor de secretos y cámbialo"))
     return problemas
-
-
-_TOPE_CARPETAS_CASCADA = 5000
 
 
 def _agents_del_arbol(raiz: str) -> List[Tuple[str, int]]:
