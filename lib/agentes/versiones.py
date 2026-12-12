@@ -31,15 +31,18 @@ def preguntar(binario: str, timeout: float = 5) -> Optional[str]:
                            stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+    if r.returncode != 0:            # un error de Node o de Python también lleva números («v20.11.0», «python3.13»)
+        return None
     return de_texto(r.stdout) or de_texto(r.stderr)
 
 
 def probada(agente: str, version: Optional[str]) -> Optional[bool]:
     """¿Coincide el major.minor con el probado? None si no se sabe la versión o no hay una probada."""
     esperada = PROBADAS.get(agente)
-    if not esperada or not version:
+    numero = de_texto(version)
+    if not esperada or not numero:
         return None
-    return ".".join(version.split(".")[:2]) == esperada
+    return ".".join(numero.split(".")[:2]) == esperada
 
 
 def aviso(agente: str, version: Optional[str]) -> Optional[str]:

@@ -122,8 +122,12 @@ def _version_claude() -> Optional[str]:
     if not b:
         return None
     destino = os.path.realpath(b)
-    if "/versions/" in destino:                  # el instalador nativo: …/versions/<versión>
-        return os.path.basename(destino)
+    # El instalador nativo deja cada versión en …/versions/<versión>: el nombre ya la dice. Con nvm, la ruta también
+    # lleva «/versions/» (…/versions/node/v22/…/cli.js), pero ahí hay que preguntársela.
+    if os.path.basename(os.path.dirname(destino)) == "versions":
+        v = versiones.de_texto(os.path.basename(destino))
+        if v:
+            return v
     return versiones.preguntar(b)
 
 

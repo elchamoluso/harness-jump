@@ -52,6 +52,49 @@ class Versiones(unittest.TestCase):
         self.assertEqual(versiones.de_texto("2.1.346 (Claude Code)"), "2.1.346")
         self.assertIn("0.163.x", versiones.aviso("codex", "0.170.2"))
         self.assertIsNone(versiones.aviso("codex", "0.163.9"))
+        self.assertIsNone(versiones.probada("claude", "cli.js"))       # lo que no es una versión no se compara
+        self.assertIsNone(versiones.aviso("claude", "cli.js"))
+
+
+def ejecutable(ruta, texto):
+    escribir(ruta, texto)
+    os.chmod(ruta, 0o755)
+    return ruta
+
+
+class VersionDeClaude(Entorno):
+    """P2-8 (revisión 4): con nvm, la ruta lleva «/versions/» y salía «Claude Code cli.js»; y un --version que falla
+    daba por versión cualquier número de su error."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        os.environ["PATH"] = f"{self.bin}:/usr/bin:/bin"
+
+    def enlazar(self, destino):
+        os.symlink(destino, os.path.join(self.bin, "claude"))
+
+    def test_con_nvm_se_pregunta_la_version(self):
+        cli = os.path.join(self.home, ".nvm", "versions", "node", "v22.11.0", "lib", "node_modules", "@anthropic-ai",
+                           "claude-code", "cli.js")
+        self.enlazar(ejecutable(cli, '#!/bin/sh\necho "2.1.346 (Claude Code)"\n'))
+        self.assertEqual(doctor._version_claude(), "2.1.346")
+        self.assertNotIn("cli.js", " ".join(x.texto for x in doctor._agentes(cargar())))
+
+    def test_con_el_instalador_nativo_la_version_es_el_nombre(self):
+        # Sale con 1: si se le preguntara, no habría versión.
+        nativo = ejecutable(os.path.join(self.home, ".local", "share", "claude", "versions", "2.1.346"),
+                            "#!/bin/sh\nexit 1\n")
+        self.enlazar(nativo)
+        self.assertEqual(doctor._version_claude(), "2.1.346")
+
+    def test_un_version_que_falla_no_da_version(self):
+        roto = ejecutable(os.path.join(self.bin, "roto"),
+                          '#!/bin/sh\necho "Error: node v20.11.0 no vale; mira /usr/lib/python3.13" >&2\nexit 1\n')
+        self.assertIsNone(versiones.preguntar(roto))
+        self.enlazar(roto)
+        self.assertIsNone(doctor._version_claude())
 
 
 def codex_de_mentira(ruta, version="0.163.0"):
