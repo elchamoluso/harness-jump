@@ -100,4 +100,4 @@ gcuenta url <id> <url>           # solo imprime la URL con la cuenta puesta
   la cuenta. Su JSON va a `~/.config/gws-<id>/client_secret.json` (modo 600).
 - Los clientes `gws-*` de **otras** máquinas no se tocan ni se borran.
 - clasp usa ese mismo cliente.
-- El README del kit (`~/dev/gws-cuentas/README.md`) tiene el protocolo completo.
+- El README del módulo (`~/dev/harness-jump/modules/gws-cuentas/README.md`) tiene el protocolo completo.

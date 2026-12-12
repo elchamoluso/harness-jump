@@ -134,9 +134,11 @@ npx skills add vercel-labs/agent-browser -g -a claude-code -y
 
 ### 2. Kit
 
+Es un módulo de harness-jump: lo instala su `bootstrap.sh` con `--modulos gws-cuentas`, o se instala a mano desde
+el clon de harness-jump:
+
 ```bash
-git clone https://github.com/elchamoluso/gws-cuentas.git ~/dev/gws-cuentas
-cd ~/dev/gws-cuentas
+cd ~/dev/harness-jump/modules/gws-cuentas
 ./install.sh             # la primera vez crea ~/.config/gws-cuentas/cuentas.conf desde el ejemplo
 $EDITOR ~/.config/gws-cuentas/cuentas.conf
 ./install.sh             # crea espacios, cepos, shims, skill y hook
