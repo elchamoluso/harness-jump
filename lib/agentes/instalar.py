@@ -223,24 +223,35 @@ def _quitar(ruta: str) -> None:
         os.remove(ruta)
 
 
+def _recursos(carpeta: str) -> Dict[str, str]:
+    """Lo que trae una skill además de su SKILL.md (scripts/, references/, assets/…): nombre → ruta."""
+    return {e.name: e.path for e in listar(carpeta) if e.name not in ("SKILL.md", MARCA_COPIA)}
+
+
+def _recursos_al_dia(copia: str, origen: str) -> bool:
+    """¿La copia tiene un enlace por cada recurso de la skill de origen, y nada más?"""
+    quiere, hay = _recursos(origen), _recursos(copia)
+    return set(hay) == set(quiere) and all(os.path.islink(hay[n]) and os.readlink(hay[n]) == quiere[n] for n in quiere)
+
+
 def _plan_curada(curada: str, deseadas: Dict[str, Tuple[str, Optional[str]]]):
     """Qué enlazar, qué copiar (las que no traen «name:») y qué quitar. Solo se toca lo del kit (enlaces y
     carpetas con su marca): lo que haya puesto otro en la carpeta se queda."""
     enlazar: Dict[str, str] = {}
-    copiar: Dict[str, str] = {}
+    copiar: Dict[str, Tuple[str, str]] = {}
     for n, (objetivo, texto) in deseadas.items():
         p = os.path.join(curada, n)
         if texto is None:
             al_dia = os.path.islink(p) and os.readlink(p) == objetivo
         else:
             al_dia = (not os.path.islink(p) and os.path.isfile(os.path.join(p, MARCA_COPIA))
-                      and leer_texto(os.path.join(p, "SKILL.md")) == texto)
+                      and leer_texto(os.path.join(p, "SKILL.md")) == texto and _recursos_al_dia(p, objetivo))
         if al_dia or (os.path.lexists(p) and not _es_nuestra(p)):
             continue
         if texto is None:
             enlazar[n] = objetivo
         else:
-            copiar[n] = texto
+            copiar[n] = (objetivo, texto)
     quitar = sorted(e.name for e in listar(curada) if e.name not in deseadas and _es_nuestra(e.path))
     return enlazar, copiar, quitar
 
@@ -270,7 +281,7 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
             if os.path.lexists(p):
                 _quitar(p)
             os.symlink(objetivo, p)
-        for n, texto in copiar.items():
+        for n, (objetivo, texto) in copiar.items():
             p = os.path.join(curada, n)
             if os.path.islink(p):
                 os.remove(p)
@@ -280,6 +291,15 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
                 os.path.join(p, MARCA_COPIA),
                 "Copia de agentes-global con «name:» puesto: se rehace sola. No la edites.\n",
             )
+            # Sus recursos (scripts/, references/, assets/…), enlazados: lo que la skill cita con rutas relativas
+            # sigue estando a su lado, y lo que cambie en el original se ve sin rehacer la copia (C17).
+            quiere = _recursos(objetivo)
+            for nombre, ruta_hay in _recursos(p).items():
+                if not (os.path.islink(ruta_hay) and os.readlink(ruta_hay) == quiere.get(nombre)):
+                    _quitar(ruta_hay)
+            for nombre, destino in quiere.items():
+                if not os.path.lexists(os.path.join(p, nombre)):
+                    os.symlink(destino, os.path.join(p, nombre))
         _escribir_json(ruta, datos)
         _escribir_json(gestion, {"entries": [curada]})
     return (f"agy: {len(deseadas)} skills en su carpeta curada ({DIR_SKILLS_AGY}), "
