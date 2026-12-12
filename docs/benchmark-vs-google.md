@@ -11,7 +11,8 @@ harness2 y siguen con su licencia. Las detalla [`third_party/harness2/README.md`
 
 - **harness2** ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) mejora el harness de un agente para cada
   tarea de un benchmark. Un modelo propone cambios y se prueban con rollouts de agentes de verdad. Otro modelo elige la
-  mejor salida sin saber de qué candidato es, y se adopta el árbol que la produjo. Está hecho para evaluar (JobBench, LAB, WorkBuddy-Bench) y necesita Python 3.12 o 3.13.
+  mejor salida sin saber de qué candidato es, y se adopta el árbol que la produjo. Está hecho para evaluar (JobBench,
+  LAB, WorkBuddy-Bench) y necesita Python 3.12 o 3.13.
 - **harness-jump** reparte las mismas instrucciones, la misma memoria y las mismas reglas entre Claude Code, agy y
   Codex, en varias máquinas y proyectos, desde una cascada de `AGENTS.md`. Su bucle de mejora es pequeño y
   determinista. Funciona con Python 3.9 o más, sin dependencias.
@@ -38,7 +39,7 @@ sin método reproducible. Ahora hay una tabla de funciones, con el archivo donde
 | Propuestas de mejora | **parcial**: plantillas, una nota de memoria por cada señal del ledger, de las evals, de la validación o de los handoffs (`reflexionar.proponer`). No hay un modelo que proponga | **sí**: las escribe un modelo (`core/proposer.py`, `core/recursion.py`) |
 | Prueba de cada propuesta | **parcial**: en una copia del harness, con la validación estática y una suite determinista (cortafuegos, hook y validación). No ejecuta ningún agente | **sí**: rollouts de agentes sobre la tarea, en paralelo (`core/recursion.py:314-351`) |
 | Cuándo se adopta una propuesta | **solo si la suite mide una mejora**. Lo demás queda como «sin efecto observado», «empeora», «sin medir» o «descartada» (`reflexionar._evaluar_sandbox`) | cuando un modelo elige su salida como la mejor de las finales, sin saber de qué candidato es cada una (`core/selection.py`) |
-| Modos | `isolated` (cada propuesta, sola contra la base) y `sequential` (cada una sobre las ya adoptadas). Las dos van una detrás de otra. `parallel`, el nombre de antes, es ahora un alias de `isolated` | `parallel`, de anchura: k candidatos generales y k del dominio, y k composiciones con la misma evidencia. `sequential`, de profundidad: k pasos de proponer, probar y componer, uno sobre otro (`README.md:145-157`, `core/recursion.py`) |
+| Modos | `isolated` (cada propuesta, sola contra la base) y `sequential` (cada una sobre las ya adoptadas). Las dos van una detrás de otra. `parallel`, el nombre de antes, es ahora un alias de `isolated` | `parallel`, de anchura: k candidatos generales y k del dominio, y k composiciones con la misma evidencia. `sequential`, de profundidad: k pasos de proponer, probar y componer, uno sobre otro (`README.md:141-158`, `core/recursion.py`) |
 | Registro de experiencia | **sí**: cada vuelta va a `EXPERIENCE.md`, con lo que se midió y como mucho una lección (cue, lesson, evidence y confidence) o `NO_ENTRY`, y un índice de lecciones arriba (`reflexionar.py`). La idea y el esquema vienen de harness2, pero los textos son propios | **sí**: por cada componente que cambió, un veredicto leído en las trayectorias (*helped*, *hurt*, *no observed effect* o *confounded*), y como mucho una lección con el mismo esquema, o `NO_ENTRY`. Se guarda junto al árbol adoptado (`core/prompts.py:1122-1160`, `core/library.py:15-24`) |
 | Evaluación | **sí**: `agentes eval`, con tareas deterministas y un juez externo opcional (`judge_cmd`). Un fallo técnico cuenta como `None`, nunca como 0. Admite varios rollouts y `--compare`. Las tareas van en secuencia (`evaluar.py`) | **sí**: el juez puntúa la salida de un agente, y un fallo suyo es `None`, nunca 0 (`core/judge.py:17`) |
 | Superficies declarativas (`SurfaceSpec`) | **sí**: claude, agy y codex (`surface.py`; los campos derivan de harness2) | **sí**: codex y opencode (`substrate/codex.py`, `substrate/opencode.py`) |
@@ -95,6 +96,6 @@ Todas consultadas el 12-dic-2026:
 - https://arxiv.org/abs/2610.14224
 
 **Qué se ha probado.** El código de harness-jump se prueba en la CI, en Ubuntu 24.04 con Python 3.9, 3.11 y 3.13, y
-el paquete se construye e instala con Python 3.9 y 3.13. Los tests también se han pasado en ChromeOS con
-Linux (Debian 13, Python 3.13). Las rutas de macOS tienen tests, pero este repositorio no se ha probado en un Mac. Los recuentos de tests están en
-la [salida de la CI](https://github.com/elchamoluso/harness-jump/actions/workflows/ci.yml), no copiados a mano.
+el paquete se construye e instala con Python 3.9 y 3.13. Los tests también se han pasado en ChromeOS con Linux
+(Debian 13, Python 3.13). Las rutas de macOS tienen tests, pero este repositorio no se ha probado en un Mac. Los
+recuentos de tests están en la [salida de la CI](https://github.com/elchamoluso/harness-jump/actions/workflows/ci.yml), no copiados a mano.
