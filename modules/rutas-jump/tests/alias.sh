@@ -20,21 +20,6 @@ done
 export PATH="$T/bin:$PATH"
 marcas() { (cd "$T" && ls -d MARCA-* 2>/dev/null) | tr '\n' ' '; }
 
-# Los alias cd-* de rutas.generated.sh y si cada uno lleva a una carpeta que existe. Sin BASH_ALIASES
-# (bash 4+): así corre también con el bash 3.2 de macOS.
-alias_que_hay() {
-    bash -c '
-        shopt -s expand_aliases
-        . "$1" >/dev/null 2>&1
-        alias -p | sed -n "s/^alias \(cd-[^=]*\)=.*/\1/p" | LC_ALL=C sort | while read -r a; do
-            if ( eval "$a" ) >/dev/null 2>&1; then printf "%s\n" "$a"; else printf "%s ROTO\n" "$a"; fi
-        done
-    ' _ "$R/rutas.generated.sh"
-}
-adonde() { # adonde <alias>: la carpeta a la que lleva
-    bash -c 'shopt -s expand_aliases; . "$1" >/dev/null 2>&1; eval "$2" && pwd' _ "$R/rutas.generated.sh" "$1"
-}
-
 U="$T/raíz uno"
 D="$T/dos \"comillas\" \$(intrusa-siete) \`intrusa-ocho\`"
 mkdir -p "$U/línea${nl}intrusa-uno${nl}fin" "$U/fin${nl}" "$U/normal/sub${nl}intrusa-cinco${nl}x" \

@@ -34,6 +34,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `launchers.json` | Las CLIs de la barra lateral (`modos` + `toggles` por CLI) | Manual |
 | `commands.local.json` | Secciones de comandos propias de la máquina, fusionadas al generar | Manual · **gitignored** |
 | `dashboard.html` | Salida generada autocontenida | **Autogenerado** · gitignored |
+| `tests/` | Una suite por área; `ejecutar.sh` las corre todas, y la CI también. Trabajan en la copia `$R` de `comun.sh`, nunca en el módulo (`aislamiento.sh`), sin red ni tu `$HOME`, y sin nada de bash 4 (`sintaxis.sh`) | Manual |
 
 **Cadena de carga** (`loader.sh`, sourceado desde `~/.bashrc` o `~/.zshrc`):
 `rutas.config.sh` → `rutas.generated.sh` (define `export DRIVE` + `cd-*`) → `rutas.lib.sh` →
