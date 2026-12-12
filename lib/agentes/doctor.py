@@ -51,6 +51,19 @@ def _version_probada(agente: str, v: Optional[str], texto_ok: str) -> Linea:
     return bien(texto_ok)
 
 
+def _desde_un_clon() -> bool:
+    """¿Corre desde un clon del repo (con install.sh y modules/)? Instalado como paquete (pipx), KIT es la copia que
+    va en el wheel, sin ellos: un remedio no puede nombrarlos ahí."""
+    return os.path.isfile(os.path.join(KIT, "install.sh"))
+
+
+def _modulo_opcional(modulo: str) -> str:
+    """Cómo se instala un módulo opcional: desde este clon o, si se instaló el paquete, desde un clon del repo."""
+    if os.path.isfile(os.path.join(KIT, "modules", modulo, "install.sh")):
+        return f"bash {bonita(os.path.join(KIT, 'modules', modulo, 'install.sh'))}"
+    return f"desde un clon del repo, bash modules/{modulo}/install.sh"
+
+
 def _instalacion(maquina: Maquina) -> List[Linea]:
     s: List[Linea] = [bien(f"harness-jump {version()} en {bonita(KIT)}")]
     if sys.version_info >= (3, 9):
@@ -62,11 +75,18 @@ def _instalacion(maquina: Maquina) -> List[Linea]:
     en_path = shutil.which("agentes")
     if os.path.islink(enlace) and os.path.realpath(enlace) == os.path.realpath(destino):
         s.append(bien(f"«agentes» → {bonita(destino)}"))
-    elif en_path:
+    elif en_path and os.path.exists(enlace):
         s.append(bien(f"«agentes» en el PATH ({bonita(en_path)})"))
-    else:
+    elif en_path:
+        # Los hooks y el temporizador que escribe «agentes sincronizar» lo llaman por esa ruta fija.
+        s.append(aviso(f"«agentes» está en el PATH ({bonita(en_path)}), pero no en ~/.local/bin, que es donde lo "
+                       "llaman los hooks y el temporizador", f"ln -sf {en_path} ~/.local/bin/agentes"))
+    elif _desde_un_clon():
         s.append(fallo("«agentes» no está en el PATH",
                        f"./install.sh desde {bonita(KIT)}, o «pipx install {bonita(KIT)}»"))
+    else:
+        s.append(fallo("«agentes» no está en el PATH",
+                       "pipx ensurepath, y abre otra terminal (o añade al PATH la carpeta donde pipx deja «agentes»)"))
     if maquina.conf:
         s.append(bien(f"máquina «{maquina.id}» ({bonita(maquina.conf)})"))
     else:
@@ -85,8 +105,11 @@ def _drive(maquina: Maquina) -> List[Linea]:
     elif maquina.drive_montada():
         s.append(bien(f"Drive montada en {maquina.drive or maquina.compartidas} ({len(maquina.unidades())} Unidades)"))
     else:
+        # «drive|» solo, sin «compartidas|», busca las Unidades en <drive>/SharedDrives: una carpeta local necesita
+        # las dos líneas (es lo que escribe «agentes init --drive <carpeta>»).
         s.append(fallo(f"no encuentro la carpeta de las Unidades ({bonita(maquina.compartidas or '?')})",
-                       "monta Google Drive, o pon su ruta (o la de una carpeta local) en maquina.conf: drive|<ruta>"))
+                       "monta Google Drive o, si trabajas en una carpeta local, pon en maquina.conf «drive|<carpeta>» "
+                       "y «compartidas|<carpeta>»"))
     cerebro_ok = bool(maquina.cerebro and os.path.isdir(maquina.cerebro))
     if cerebro_ok:
         s.append(bien(f"Unidad Cerebro en {maquina.cerebro}"))
@@ -151,8 +174,7 @@ def _agentes(maquina: Maquina) -> List[Linea]:
         if shutil.which(herramienta):
             s.append(bien(f"«{herramienta}» para {para}"))
         else:
-            s.append(aviso(f"sin «{herramienta}»: el contexto no dirá {para}",
-                           f"opcional: bash {bonita(os.path.join(KIT, 'modules', modulo, 'install.sh'))}"))
+            s.append(aviso(f"sin «{herramienta}»: el contexto no dirá {para}", f"opcional: {_modulo_opcional(modulo)}"))
     return s
 
 
@@ -177,7 +199,7 @@ def _hooks(maquina: Maquina) -> List[Linea]:
         s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
     if any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
         s.append(aviso("Claude: siguen los avisos PreToolUse de graphify",
-                       f"bash {bonita(os.path.join(KIT, 'modules', 'graphify-global', 'install.sh'))} los quita"))
+                       f"{_modulo_opcional('graphify-global')} los quita"))
     else:
         s.append(bien("Claude: sin avisos de graphify antes de cada herramienta (a propósito)"))
     for ruta_hk, sup_nombre in (

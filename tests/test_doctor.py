@@ -10,6 +10,7 @@ from unittest import mock
 from apoyo import KIT, Entorno, escribir
 from agentes import codex, doctor, toml_simple, versiones
 from agentes.maquina import cargar
+from agentes.util import bonita
 
 
 def lineas(maquina):
@@ -95,6 +96,58 @@ class VersionDeClaude(Entorno):
         self.assertIsNone(versiones.preguntar(roto))
         self.enlazar(roto)
         self.assertIsNone(doctor._version_claude())
+
+
+class RemediosQueSirven(Entorno):
+    """P2-9 (revisión 4): instalado con pipx, KIT no trae install.sh ni modules/ y los remedios los nombraban; una
+    carpeta local necesita también «compartidas|»; y los hooks llaman a ~/.local/bin/agentes aunque «agentes» esté en
+    otro sitio del PATH."""
+
+    def remedios(self):
+        return " | ".join(x.remedio or "" for _, ls in doctor.comprobar(cargar()) for x in ls)
+
+    def con_avisos_de_graphify(self):
+        escribir(os.path.join(self.home, ".claude", "settings.json"), json.dumps({"hooks": {"PreToolUse": [
+            {"matcher": "*", "hooks": [{"type": "command", "command": "graphify hook-guard"}]}]}}))
+
+    def test_instalado_como_paquete_no_nombra_lo_que_no_trae(self):
+        kit = os.path.join(self.tmp, "site-packages", "agentes", "_kit")      # como en el wheel: sin install.sh
+        os.makedirs(os.path.join(kit, "bin"))
+        self.con_avisos_de_graphify()
+        with mock.patch.object(doctor, "KIT", kit):
+            remedios = self.remedios()
+        self.assertIn("pipx ensurepath", remedios)
+        for falta in ("install.sh", "modules", "pyproject.toml"):
+            self.assertNotIn(os.path.join(bonita(kit), falta), remedios)
+        self.assertNotIn(f"pipx install {bonita(kit)}", remedios)
+        self.assertIn("desde un clon del repo", remedios)
+
+    def test_desde_un_clon_se_nombra_su_ruta(self):
+        self.con_avisos_de_graphify()
+        remedios = self.remedios()
+        self.assertIn(bonita(os.path.join(KIT, "modules", "gws-cuentas", "install.sh")), remedios)
+        self.assertIn(bonita(os.path.join(KIT, "modules", "graphify-global", "install.sh")), remedios)
+        self.assertIn(f"./install.sh desde {bonita(KIT)}", remedios)
+
+    def test_una_carpeta_local_necesita_tambien_compartidas(self):
+        local = os.path.join(self.tmp, "proyectos")
+        os.makedirs(local)
+        escribir(os.environ["AGENTES_MAQUINA_CONF"], f"maquina|pruebas\ndrive|{local}\n")
+        [linea] = [x for x in doctor._drive(cargar()) if x.simbolo == "✗"]
+        self.assertIn("compartidas|<carpeta>", linea.remedio)
+        self.assertIn("drive|<carpeta>", linea.remedio)
+
+    def test_en_el_path_pero_no_donde_lo_llaman_los_hooks(self):
+        otra = ejecutable(os.path.join(self.tmp, "venv", "bin", "agentes"), "#!/bin/sh\nexit 0\n")
+        os.environ["PATH"] = f"{os.path.dirname(otra)}:/usr/bin:/bin"
+        [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
+        self.assertEqual(linea.simbolo, "⚠")
+        self.assertIn(f"ln -sf {otra} ~/.local/bin/agentes", linea.remedio)
+        enlace = os.path.join(self.home, ".local", "bin", "agentes")
+        os.makedirs(os.path.dirname(enlace))
+        os.symlink(otra, enlace)
+        [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
+        self.assertEqual(linea.simbolo, "✓")
 
 
 def codex_de_mentira(ruta, version="0.163.0"):
