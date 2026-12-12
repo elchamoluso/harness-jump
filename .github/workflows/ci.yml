@@ -100,5 +100,9 @@ jobs:
       - name: Install it with pipx too, and use it through the link pipx makes
         run: |
           export PIPX_HOME="$RUNNER_TEMP/pipx" PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
+          # The runner's pipx runs on the runner's own Python, and an older pipx builds its shared pip with it:
+          # that pip may no longer run on the Python under test (3.9). Build it with the Python under test.
+          export PIPX_DEFAULT_PYTHON="$(command -v python)"
+          pipx --version
           pipx install --python "$(command -v python)" dist/*.whl
           bash tests/paquete.sh "$PIPX_BIN_DIR/agentes"
