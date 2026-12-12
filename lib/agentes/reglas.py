@@ -133,18 +133,21 @@ def ruta_copia() -> str:
 
 
 def _guardar_copia(texto: str) -> None:
-    ruta = ruta_copia()
+    """Deja en la copia local la rules.json que se acaba de leer. La copia es una ayuda: nada de lo que pase aquí
+    impide que valgan las reglas leídas (C7: una copia con bytes que no eran UTF-8 tumbaba la carga, y fuera de un
+    encargo el cortafuegos no decidía nada)."""
     try:
-        with open(ruta, encoding="utf-8") as fh:
-            if fh.read() == texto:
-                return
-    except OSError:
-        pass
-    try:
+        ruta = ruta_copia()
+        try:
+            with open(ruta, encoding="utf-8") as fh:
+                if fh.read() == texto:
+                    return
+        except (OSError, ValueError):        # no está, o no se deja leer (UnicodeDecodeError): se rehace
+            pass
         from .runmark import atomic_write_text  # aquí: runmark carga maquina al escribir
 
         atomic_write_text(ruta, texto, mode=0o600)
-    except Exception:  # noqa: BLE001 — la copia es una ayuda; si no se puede guardar, las reglas valen igual
+    except Exception:  # noqa: BLE001
         pass
 
 

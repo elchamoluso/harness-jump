@@ -960,6 +960,21 @@ class ReglasConLaShellNueva(Entorno):
         r = self.orden("canal-cli send hola")
         self.assertEqual(r and r[0], "deny")
 
+    def test_c7_una_copia_que_no_es_utf8_no_tumba_las_reglas(self):
+        """C7 (revisión del 12-dic): con una copia de rules.json con bytes que no son UTF-8, cargar_reglas lanzaba
+        UnicodeDecodeError y, fuera de un encargo, el cortafuegos no decidía nada: pasaba hasta gws auth login."""
+        from agentes import reglas
+        self._rules_cerebro({"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"})
+        os.makedirs(os.path.dirname(reglas.ruta_copia()), exist_ok=True)
+        with open(reglas.ruta_copia(), "wb") as fh:
+            fh.write(b"\xff\xfe{rota")
+        self.assertEqual(self.orden("canal-cli send hola")[0], "deny")
+        salida = cortafuegos.principal(json.dumps({"toolCall": {"name": "run_command",
+                                                                "args": {"CommandLine": "gws auth login"}}}))
+        self.assertEqual(json.loads(salida)["decision"], "deny")
+        with open(reglas.ruta_copia(), encoding="utf-8") as fh:             # y la copia queda bien
+            self.assertIn("canal-cli", fh.read())
+
     def test_r1_con_el_montaje_caido_usa_la_copia_de_rules_json(self):
         self._rules_cerebro({"pattern": ["canal-cli", "send"], "decision": "forbidden", "reason": "Bloqueado"})
         self.assertEqual(self.orden("canal-cli send hola")[0], "deny")
