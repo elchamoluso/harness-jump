@@ -219,6 +219,17 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(os.path.islink(self.enlace))
         self.assertIn("Instalación:", r.stdout)
 
+    def test_un_repo_que_no_se_clona_no_enseña_el_token_y_sugiere_gh(self):
+        # 127.0.0.1:9 rechaza la conexión al momento: sin red de verdad. El «usuario:token@» de la URL no sale.
+        r = subprocess.run(["bash", BOOTSTRAP, "--repo", "https://yo:token-secreto@127.0.0.1:9/harness-jump.git",
+                            "--dir", self.dir, "--si"], env=self.entorno(), cwd=self.tmp, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60, start_new_session=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no puedo clonar https://127.0.0.1:9/harness-jump.git (si el repo es privado, repite con --gh)",
+                      r.stderr)
+        self.assertNotIn("✗ no puedo clonar https://yo:", r.stderr)
+        self.assertFalse(os.path.lexists(self.enlace))
+
     def test_opciones_mal_dadas(self):
         for args, error in ((["--no-existe"], "no conozco «--no-existe»"),
                             (["--modulos"], "--modulos necesita un valor"),

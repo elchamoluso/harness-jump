@@ -158,7 +158,10 @@ main() {
     elif [ "$ENSAYO" = si ]; then
         paso "clonaría $(sin_credenciales "$REPO") (rama $RAMA) en $DIR"
     else
-        git_ clone --quiet --branch "$RAMA" -- "$REPO" "$DIR" </dev/null || fallo "no puedo clonar $(sin_credenciales "$REPO")"
+        local pista=""
+        [ "$CON_GH" = si ] || pista=" (si el repo es privado, repite con --gh)"
+        git_ clone --quiet --branch "$RAMA" -- "$REPO" "$DIR" </dev/null ||
+            fallo "no puedo clonar $(sin_credenciales "$REPO")$pista"
         paso "clonado $(sin_credenciales "$REPO") (rama $RAMA) en $DIR ($(git -C "$DIR" rev-parse --short HEAD </dev/null))"
     fi
 
