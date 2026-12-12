@@ -983,6 +983,18 @@ class Encargos(Entorno):
         self.si("zip -P secreto out.zip a", "zip -P -qt out.zip a", "zip --password -qt out.zip a", "zip -e out.zip a",
                 "zip -- out.zip -TT")
 
+    def test_zstd_escribe_en_su_carpeta_de_salida(self):
+        """El hueco de zstd que dejó apuntado la revisión del 12-dic: --output-dir-flat y --output-dir-mirror dejan
+        cada archivo en otra carpeta (con «=», la carpeta no se veía), --trace escribe un registro, también con -c, y
+        con --filelist los archivos salen de una lista."""
+        f = self.fuera
+        self.no(f"zstd --output-dir-flat={f} a", f"zstd --output-dir-flat {f} a", f"zstd --output-dir-mirror={f} a",
+                f"zstd -d --output-dir-flat={f} a.zst", f"unzstd --output-dir-flat={f} a.zst",
+                f"zstdmt --output-dir-flat={f} a", f"zstd --trace={f}/registro a", f"zstd -c --trace {f}/registro a",
+                "zstd --filelist lista", "zstd --output-dir-mirror=salida -r ../repo")
+        self.si("zstd --output-dir-flat=salida a", "zstd --output-dir-mirror=salida sub/a", "zstd -c a",
+                "zstd -o a.zst a", "zstd --trace=registro a", "zstd -D diccionario a", "gzip a")
+
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
         """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una

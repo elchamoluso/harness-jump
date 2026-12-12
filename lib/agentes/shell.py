@@ -1060,7 +1060,11 @@ OPCIONES = {
 }
 BORRAN = {"rm", "rmdir", "unlink", "chmod", "chown", "chgrp", "shred"}     # sobre lo que hay debajo, también
 TODOS = {"tee", "mkfifo", "mknod", "mkdir", "touch", "truncate", "fallocate"}
-COMPRIMEN = {"gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "lzma", "unlzma", "zstd", "unzstd"}
+COMPRIMEN = {"gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "lzma", "unlzma", "zstd", "unzstd", "zstdmt"}
+ZSTD = {"zstd", "unzstd", "zstdmt"}
+# zstd lleva el valor de estas en la palabra siguiente o tras «=»; las dos primeras dejan cada archivo en otra carpeta,
+# --trace escribe un registro y --filelist lee de una lista los archivos que toca.
+ZSTD_LARGAS = ("--output-dir-flat", "--output-dir-mirror", "--trace", "--filelist", "--patch-from")
 AWK = {"awk", "gawk", "mawk", "nawk"}
 # Las que escriben donde no se puede ver (editores, patch, archivos que se extraen a ciegas…): en un encargo, no.
 INCIERTOS = {"ed", "ex", "vi", "vim", "nvim", "view", "emacs", "nano", "patch", "busybox", "toybox", "chroot"} | PRIVILEGIO
@@ -1126,10 +1130,24 @@ def _escritos(t: List[str], base: str) -> List[Optional[str]]:
     if o == "unzip":
         return _unzip(t, base)
     if o in COMPRIMEN:
-        ops, pos = opciones(t, "SoTMb", ("--suffix", "--output", "--threads", "--memlimit"))
-        if {n for n, _ in ops} & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
-            return []
-        return list(pos) + [v for n, v in ops if n in ("-o", "--output")]
+        es_zstd = o in ZSTD
+        ops, pos = opciones(t, "SoTMb" + ("D" if es_zstd else ""),
+                            ("--suffix", "--output", "--threads", "--memlimit") + (ZSTD_LARGAS if es_zstd else ()))
+        nombres = {n for n, _ in ops}
+        if "--filelist" in nombres:
+            return [None]                    # los archivos, de una lista: no se sabe cuáles
+        registro: List[Optional[str]] = [v for n, v in ops if n == "--trace"]
+        if nombres & {"-c", "--stdout", "--to-stdout", "-t", "--test", "-l", "--list"}:
+            return registro
+        salida: List[Optional[str]] = list(pos) + [v for n, v in ops if n in ("-o", "--output")] + registro
+        for n, v in ops:
+            if n not in ("--output-dir-flat", "--output-dir-mirror"):
+                continue
+            if not v or (n == "--output-dir-mirror" and any(".." in p.split("/") for p in pos)):
+                return [None]
+            salida += [os.path.join(v, os.path.basename(p) if n == "--output-dir-flat" else p.lstrip("/"))
+                       for p in pos] or [os.path.join(v, "zstd")]
+        return salida
     if o == "find":
         inicios, sigue, expr = _find_partes(t)
         archivos: List[Optional[str]] = [expr[k + 1] for k, a in enumerate(expr[:-1])
