@@ -477,15 +477,19 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
     always_on_parts = [leer_texto(os.path.join(raiz, f)) or "" for f in ("AGENTS.md", "CLAUDE.md")]
     always_on_text = "\n".join(p for p in always_on_parts if p)
 
-    vistos_skills: Set[str] = set()
-    skills_dirs: List[Tuple[str, Optional[str]]] = []
+    # (carpeta, superficie dueña o None si es de todas, carpeta real). Una carpeta enlazada a otra (.gemini/skills ->
+    # .claude/skills) sigue siendo de su superficie: se quitan las repetidas por carpeta real y dueña, no solo por
+    # carpeta real (C9).
+    vistos_skills: Set[Tuple[str, Optional[str]]] = set()
+    skills_dirs: List[Tuple[str, Optional[str], str]] = []
     for rel in _SKILL_DIRS_CANDIDATOS:
         cand = os.path.join(raiz, rel)
         if os.path.isdir(cand):
             rc = real(cand)
-            if rc not in vistos_skills:
-                vistos_skills.add(rc)
-                skills_dirs.append((cand, _SKILL_DIR_SURFACE.get(rel)))
+            owner = _SKILL_DIR_SURFACE.get(rel)
+            if (rc, owner) not in vistos_skills:
+                vistos_skills.add((rc, owner))
+                skills_dirs.append((cand, owner, rc))
 
     sub_dir = os.path.join(raiz, "sub_agents")
     vistos_problemas: Set[Tuple[str, str, str, str, str]] = set()
@@ -502,12 +506,14 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
     sub_contados = False
 
     for spec in specs:
-        for sd, owner in skills_dirs:
-            if owner is not None and owner != spec.name:
+        miradas: Set[str] = set()          # cada carpeta real, una vez por superficie
+        for sd, owner, rc in skills_dirs:
+            if (owner is not None and owner != spec.name) or rc in miradas:
                 continue
+            miradas.add(rc)
             ps, n = check_skills(sd, spec, always_on_text=always_on_text)
-            if sd not in skills_contados:
-                skills_contados.add(sd)
+            if rc not in skills_contados:  # y sus skills se cuentan una vez
+                skills_contados.add(rc)
                 res.skills += n
             agregar(ps)
 

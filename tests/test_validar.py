@@ -172,6 +172,20 @@ class ValidarTest(unittest.TestCase):
         self.assertEqual(r_strict.returncode, 1)
         self.assertIn("skill_sin_trigger", r_strict.stdout)
 
+    def test_c9_a_linked_skills_folder_keeps_its_surface(self):
+        """C9: with .gemini/skills linked to .claude/skills, agy still sees and checks the skills; they count once."""
+        self._w(".claude/skills/mi-skill/SKILL.md",
+                '---\nname: mi-skill\ndescription: "Una skill de prueba para las dos superficies."\n---\nCuerpo.\n')
+        os.makedirs(os.path.join(self.tmp, ".gemini"))
+        os.symlink(os.path.join(self.tmp, ".claude", "skills"), os.path.join(self.tmp, ".gemini", "skills"))
+        for surfaces in (["agy"], ["claude"], ["claude", "agy", "codex"]):
+            self.assertEqual(validar.validar_arbol(self.tmp, surfaces=surfaces).skills, 1, surfaces)
+        # What only agy requires (name:) is checked on the shared folder, and only for agy.
+        self._w(".claude/skills/sin-nombre/SKILL.md", '---\ndescription: "Sin nombre: vale para Claude."\n---\nx\n')
+        self.assertTrue(validar.validar_arbol(self.tmp, surfaces=["claude"]).ok)
+        agy = validar.validar_arbol(self.tmp, surfaces=["agy"])
+        self.assertIn("skill_nombre_faltante", {p.codigo for p in agy.errores})
+
     def test_k7_k8_k9_no_false_positives_on_claude_skills_backticks_and_events(self):
         # K7: .claude/skills without name: is valid for claude; backticks with application/json or src/index.ts are prose (K8)
         self._w(
