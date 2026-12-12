@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import shlex
 import shutil
@@ -376,7 +377,8 @@ def _juez_externo(
         if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
             raise ValueError(f"score inválido: {raw_score!r}")
         score = float(raw_score)
-        if score < 0.0 or score > 1.0:
+        # json.loads acepta NaN e Infinity, y con NaN las dos comparaciones dan False (C15).
+        if not math.isfinite(score) or score < 0.0 or score > 1.0:
             raise ValueError(f"score fuera de [0, 1]: {score}")
     except (ValueError, KeyError, TypeError) as err:
         return RolloutResultado(
@@ -394,6 +396,8 @@ def _juez_externo(
         if isinstance(raw_umbral, bool):
             raise ValueError(f"pass_threshold inválido: {raw_umbral!r}")
         umbral = float(raw_umbral)
+        if not math.isfinite(umbral):
+            raise ValueError(f"pass_threshold inválido: {raw_umbral!r}")
     except (TypeError, ValueError) as err:
         return RolloutResultado(
             intento,
@@ -581,6 +585,8 @@ def ejecutar_suite(
                     if isinstance(raw_u, bool):
                         raise ValueError("bool")
                     umbral = float(raw_u)
+                    if not math.isfinite(umbral):
+                        raise ValueError("no finito")
                     status = "pass" if mean_score >= umbral else "fail"
                 except (TypeError, ValueError):
                     mean_score = None
@@ -606,7 +612,10 @@ def ejecutar_suite(
     score_medio = round(sum(valid_means) / len(valid_means), 4) if valid_means else None
     aprobadas = sum(1 for t in resultados if t.status == "pass")
     fallidas = sum(1 for t in resultados if t.status == "fail")
-    errores_tec = sum(1 for t in resultados if t.status == "error")
+    # Una tarea con algún rollout caído cuenta como error técnico aunque los demás den nota: la evaluación quedó
+    # incompleta, y quien la usa (el CLI, la reflexión) tiene que poder rechazarla (C14). La nota sigue siendo la
+    # media de los rollouts que sí la dieron.
+    errores_tec = sum(1 for t in resultados if t.status == "error" or any(r.score is None for r in t.rollouts))
     discrepancias = sum(1 for t in resultados if t.discrepancia)
     dur_total = int((time.monotonic() - t_suite) * 1000)
 
@@ -697,6 +706,9 @@ def formatear_informe(informe: InformeEval, comparacion: Optional[Dict[str, Any]
         marca = "✓" if t.status == "pass" else ("!" if t.status == "error" else "✗")
         ts_sc = "None" if t.mean_score is None else f"{t.mean_score:.2f}"
         disc = " [discrepancia]" if t.discrepancia else ""
+        caidos = [r for r in t.rollouts if r.score is None]
+        if caidos and t.status != "error":
+            disc += f" [{len(caidos)}/{len(t.rollouts)} rollouts con error técnico: {caidos[0].razon}]"
         razon = t.rollouts[0].razon if t.rollouts else ""
         lineas.append(f"  {marca} {t.id:<24} ({t.tipo:<8}) score={ts_sc}{disc} — {razon}")
     lineas.append(
