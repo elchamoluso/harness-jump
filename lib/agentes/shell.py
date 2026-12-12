@@ -431,6 +431,35 @@ def ordenes(linea: str, hondo: int = 0) -> Iterator[List[str]]:
             yield from _con_las_de_dentro(t, hondo)
 
 
+def palabras(linea: str, hondo: int = 0) -> Iterator[str]:
+    """Todas las palabras de una línea, como las verá la shell: las de cada orden (con sus envoltorios y sus VAR=…),
+    las de sus redirecciones y las de lo que corre dentro: $(…), <(…), bash -c, eval, xargs y find -exec."""
+    trozos, _ = tokens(linea)
+    for actual, _, otras in _simples(trozos):
+        for p in actual + otras:
+            yield p
+            if hondo < PROFUNDIDAD:
+                for sub in getattr(p, "subs", ()):
+                    yield from palabras(sub, hondo + 1)
+        t = sin_envoltorios(actual).t
+        if t and hondo < PROFUNDIDAD:
+            yield from _palabras_de_dentro(t, hondo)
+
+
+def _palabras_de_dentro(t: List[str], hondo: int) -> Iterator[str]:
+    if t[0] == "git":
+        t = git_normal(t)
+    sub = subshell(t)
+    if sub is not None:
+        yield from palabras(sub, hondo + 1)
+        return
+    for interior in _interiores(t):
+        yield from interior
+        it = sin_envoltorios(interior).t
+        if it and hondo + 1 < PROFUNDIDAD:
+            yield from _palabras_de_dentro(it, hondo + 1)
+
+
 def _con_las_de_dentro(t: List[str], hondo: int) -> Iterator[List[str]]:
     if t[0] == "git":
         t = git_normal(t)

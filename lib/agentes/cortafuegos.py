@@ -59,12 +59,15 @@ no se reconoce ningún encargo: allí G-3 no deja usar agy.
 
 from __future__ import annotations
 
+import fnmatch
+import glob
 import json
 import os
 import re
 import sys
 import time
-from typing import Any, Iterator, List, Optional, Tuple
+import urllib.parse
+from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
 from . import ledger, maquina, shell
 from .reglas import cargar_reglas
@@ -159,9 +162,127 @@ def _casa_regla(patron: List[Any], tokens: List[str]) -> bool:
     return False
 
 
-def _es_secrets(valor: str) -> bool:
-    casa = os.path.expanduser("~").rstrip("/")
-    return bool(re.match(rf"^(~|\$HOME|\$\{{HOME\}}|{re.escape(casa)})/secrets(/|$)", valor))
+# --- ~/secrets ---------------------------------------------------------------------------------------------------
+# Se mira adónde lleva cada ruta, como la abriría el sistema, y no cómo está escrita: «~/./secrets», «~//secrets»,
+# «~/x/../secrets», un enlace que lleva allí o «file://…» son ~/secrets. Es una barrera contra los despistes, no un
+# sandbox: lo que sale de una variable, de $(…) o del código de un intérprete (python -c…) no se ve.
+CASA_DELANTE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
+OPCION_PEGADA = re.compile(r"^-[A-Za-z0-9]+(?=[/~$])")              # tar -xf/ruta, gcc -I~/ruta
+CAMBIA_CARPETA = re.compile(r"^(-C|-D|--chdir|--directory)$")        # env -C, sudo -D, tar -C, git -C, make -C
+CAMBIA_CARPETA_PEGADA = re.compile(r"^(--chdir|--directory)=(.+)$")
+LLAVES = re.compile(r"\{[^{}]*\}")
+MAX_BASES = 32
+
+
+def _real(ruta: str) -> Optional[str]:
+    """La ruta con los enlaces resueltos, como la abriría el sistema; None si no se puede mirar."""
+    if "\n" in ruta or len(ruta) > 4096:
+        return None
+    try:
+        return os.path.realpath(ruta)
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def _carpetas_secrets() -> List[str]:
+    """~/secrets, tal cual y con los enlaces resueltos (pueden ser la misma)."""
+    lexica = os.path.normpath(os.path.join(os.path.expanduser("~"), "secrets"))
+    return list(dict.fromkeys([lexica, _real(lexica) or lexica]))
+
+
+def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
+    """Las rutas absolutas que puede ser «valor»: con la casa puesta (~, $HOME, ${HOME}), una URL file: abierta y,
+    si es relativa, desde cada carpeta de «bases»."""
+    r = valor
+    if r[:5].lower() == "file:":
+        u = urllib.parse.urlparse(r)
+        if u.netloc not in ("", "localhost"):
+            return []
+        r = urllib.parse.unquote(u.path)
+    r = CASA_DELANTE.sub(lambda _m: os.path.expanduser("~"), r)
+    if r.startswith("~"):
+        r = os.path.expanduser(r)
+        if r.startswith("~"):
+            return []
+    if not r or "\0" in r:
+        return []
+    if r.startswith("/"):
+        return [r]
+    return [os.path.join(b, r) for b in bases if b]
+
+
+def _en_secrets(ruta: str, comodines: bool) -> bool:
+    """¿Está «ruta» (absoluta) en ~/secrets? Sin «.», «..» ni barras repetidas, y con los enlaces resueltos. Con
+    «comodines» (una palabra de la shell), también si sus comodines o sus llaves pueden llevar allí."""
+    secretos = _carpetas_secrets()
+    lexica = "/" + os.path.normpath(ruta).lstrip("/")
+    candidatas = [lexica, _real(ruta)]
+    if any(c and shell.bajo(c, s) for c in candidatas for s in secretos):
+        return True
+    if not comodines or not (shell.COMODIN.search(lexica) or shell.llaves(lexica)):
+        return False
+    patron = [p for p in LLAVES.sub("*", lexica).split("/") if p]
+    for s in secretos:
+        partes = [p for p in s.split("/") if p]
+        if len(patron) >= len(partes) and all(fnmatch.fnmatchcase(a, p) for a, p in zip(partes, patron)):
+            return True
+    if shell.llaves(lexica):
+        return False
+    # ~/enl*/key, con ~/enlace -> ~/secrets: el comodín, hasta su última parte; lo de detrás no cambia adónde lleva.
+    partes = lexica.split("/")
+    ultima = max(i for i, p in enumerate(partes) if shell.COMODIN.search(p))
+    for i, hallada in enumerate(glob.iglob("/".join(partes[:ultima + 1]))):
+        if i >= shell.LIMITE:
+            break
+        real = _real(hallada)
+        if real and any(shell.bajo(real, s) for s in secretos):
+            return True
+    return False
+
+
+def _es_secrets(valor: str, bases: Sequence[str] = (), orden: bool = False) -> bool:
+    """¿Lleva «valor» a ~/secrets o a algo de dentro? Las rutas relativas, desde cada carpeta de «bases». En una
+    palabra de la shell («orden»), también lo que va tras el primer «=» (dd if=…, --file=…) o pegado a una opción
+    corta (-f/…), y adónde llevan sus comodines y sus llaves."""
+    trozos = [valor]
+    if orden:
+        if "=" in valor:
+            trozos.append(valor.split("=", 1)[1])
+        m = OPCION_PEGADA.match(valor)
+        if m:
+            trozos.append(valor[m.end():])
+    return any(_en_secrets(r, orden) for t in trozos for r in _absolutas(t, bases))
+
+
+def _bases(linea: str, palabras: List[str], base: str) -> List[str]:
+    """Las carpetas en que pueden correr las órdenes de una línea: la suya, adónde llevan sus cd y pushd, y lo que
+    dan las opciones que cambian de carpeta (env -C, sudo -D, tar -C, git -C…), en cualquier orden. Sobran, pero así
+    no se escapa ninguna."""
+    bases = [base] if base else []
+    destinos = [w for a, w in zip(palabras, palabras[1:]) if CAMBIA_CARPETA.match(a)]
+    destinos += [m.group(2) for m in map(CAMBIA_CARPETA_PEGADA.match, palabras) if m]
+    cds = [t for t in shell.ordenes(linea) if t and t[0] in ("cd", "pushd")]
+    for _ in range(4):                       # cd a && cd b: la segunda, desde la primera
+        nuevas: List[str] = []
+        for b in bases or [""]:
+            nuevas += [shell.otra_carpeta(t, b) for t in cds]
+            nuevas += [shell.expandir(d, b) or "" for d in destinos]
+        nuevas = list(dict.fromkeys(n for n in nuevas if n and n not in bases))
+        if not nuevas:
+            break
+        bases += nuevas[:max(0, MAX_BASES - len(bases))]
+        if len(bases) >= MAX_BASES:
+            break
+    return bases
+
+
+def _secrets_en_la_linea(linea: str, base: str) -> bool:
+    """¿Llega a ~/secrets alguna palabra de una línea de shell que corre en «base» («» si no se sabe)? Cuentan todas:
+    las de las órdenes, las de las redirecciones (cat < ~/secrets/x) y las asignaciones, también dentro de $(…),
+    bash -c, eval, xargs y find -exec."""
+    palabras = list(shell.palabras(linea))
+    bases = _bases(linea, palabras, base)
+    return any(_es_secrets(p, bases, orden=True) for p in palabras)
 
 
 # --- Los agy de arriba ---------------------------------------------------------------------------------------
@@ -513,15 +634,18 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
     encargo de Claude), además, el alcance."""
     args = _limpio(args) if isinstance(args, dict) else {}
     textos = list(_textos(args))
-    if any(_es_secrets(v.strip()) for _, v in textos):     # una ruta a ~/secrets, en cualquier argumento
+    base = _carpeta_de_la_orden(args, enc or {})
+    # Una ruta a ~/secrets, en cualquier argumento; las relativas, solo en los que son rutas, desde la carpeta.
+    if (base and _en_secrets(base, False)) or any(_es_secrets(v.strip(), (base,) if CLAVE_RUTA.search(k) else ())
+                                                  for k, v in textos):
         return ("deny", POR_QUE_SECRETS)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
+    if any(_secrets_en_la_linea(linea, base) for linea in lineas):
+        return ("deny", POR_QUE_SECRETS)
     reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
     mejor: Optional[Tuple[str, str]] = None
     for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
-        if any(_es_secrets(t) for t in tokens):
-            return ("deny", POR_QUE_SECRETS)
         for patron, decision, por_que, _, _ in reglas_activas:
             d = DECISION.get(decision)
             if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):

@@ -113,6 +113,45 @@ class Cortafuegos(Entorno):
         self.assertIsNone(cortafuegos.decidir("write_to_file", {"TargetFile": "/tmp/n.md",
                                                                 "CodeContent": "nunca leas ~/secrets"}))
 
+    def test_secrets_por_adonde_lleva_la_ruta(self):
+        """C11 (revisión del 12-dic): «~/./secrets» y compañía son ~/secrets. Se mira adónde lleva cada ruta, como
+        la abriría el sistema, y no cómo está escrita."""
+        casa = self.home
+        os.makedirs(f"{casa}/secrets")
+        os.makedirs(f"{casa}/dev/proj")
+        os.symlink(f"{casa}/secrets", f"{casa}/enlace")
+
+        def ver(ruta):
+            return cortafuegos.decidir("view_file", {"AbsolutePath": ruta})
+
+        for ruta in ("~/./secrets/key", f"{casa}/./secrets/key", f"{casa}//secrets/key", f"/{casa}/secrets/key",
+                     f"{casa}/dev/../secrets/key", f"{casa}/enlace/key", f"file://{casa}/./secrets/key"):
+            self.assertEqual(ver(ruta)[0], "deny", ruta)
+        for linea, cwd in (("cat ~/./secrets/key", None), ("cat $HOME/./secrets/key", None),
+                           ('cat "$HOME"/./secrets/key', None), ("cat ~//secrets//key", None),
+                           ("cat ~/enlace/key", None), ("cat ~/enl*/key", None), ("cat ~/secr*/key", None),
+                           ("cat ~/{secrets,x}/key", None), ("dd if=~/secrets/key of=/dev/null", None),
+                           ("tar -xf/tmp/x.tar -C ~ secrets", None), ("tar --directory=~ -cf /tmp/x.tar secrets", None),
+                           ("cat < ~/secrets/key", None), ("echo ok > ~/./secrets/nuevo", None),
+                           ("bash -c 'cat < ~/./secrets/key'", None), ("X=$(cat ~/./secrets/key) && echo $X", None),
+                           ("find /tmp -name x -exec cat ~/./secrets/key ';'", None),
+                           ("cat secrets/key", casa), ("cat ../secrets/key", f"{casa}/dev"),
+                           ("cd ~ && cat secrets/key", None), ("cd ~/dev && cd .. && cat secrets/key", None),
+                           ("env -C ~ cat secrets/key", None), ("ls", f"{casa}/./secrets")):
+            args = {"CommandLine": linea, **({"Cwd": cwd} if cwd else {})}
+            self.assertEqual(cortafuegos.decidir("run_command", args)[0], "deny", (linea, cwd))
+        # Lo de siempre, en la casa y alrededor, sigue sin opinión.
+        for linea, cwd in (('echo "no se lee ~/secrets"', None), ("cat ~/secrets-no/x", None), ("cat ~/*.md", None),
+                           ("ls ~", None), ("ls -la ~/dev/*/", None), ("mkdir -p ~/proj/{src,tests}", None),
+                           ("cp a b", casa), ("echo secretsss > notas.txt", casa), ("grep -r foo .", f"{casa}/dev"),
+                           ("cat ../proj/README.md", f"{casa}/dev/proj"), ("tar -C /tmp -xf x.tar", None),
+                           ("cd /tmp && ls", None), ("cat ~/.bashrc", None)):
+            args = {"CommandLine": linea, **({"Cwd": cwd} if cwd else {})}
+            self.assertIsNone(cortafuegos.decidir("run_command", args), (linea, cwd))
+        self.assertIsNone(ver(f"{casa}/dev/proj/README.md"))
+        self.assertIsNone(cortafuegos.decidir("write_to_file", {"TargetFile": f"{casa}/dev/n.md",
+                                                                "CodeContent": "X=~/./secrets/key"}))
+
     def test_la_salida_del_hook(self):
         def llamada(nombre, **args):
             return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}, "stepIdx": 3}))
