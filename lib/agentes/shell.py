@@ -31,6 +31,8 @@ import urllib.parse
 import zipfile
 from typing import Any, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
+from .largas import LARGAS_DE
+
 REMOTO = "remoto:"            # un destino de scp o rsync en otra máquina
 ARBOL = "arbol:"              # la ruta y todo lo de debajo (rm, mv, chmod, find -delete…)
 ESPECIALES = re.compile(r"^/dev/(null|stdout|stderr|tty)$|^/(dev/fd|proc/self/fd)/\d+$")
@@ -870,10 +872,32 @@ def _arbol(fuente: str, destino: str, base: str) -> Optional[List[str]]:
 
 
 # --- Lo que escribe cada orden ----------------------------------------------------------------------------------
-def opciones(t: Sequence[str], cortas: str = "", largas: Tuple[str, ...] = ()
+class OpcionRara(ValueError):
+    """Una --opción abreviada que encaja con varias: el programa no la acepta, y no se sabe qué quería hacer."""
+
+
+def entera(nombre: str, orden: str) -> str:
+    """La --opción «nombre» de «orden» (o «git <sub>») como la lee el programa: entera, o por un prefijo que solo
+    encaja con una (getopt_long, argp y parse-options lo aceptan: --target-dir es --target-directory). Una que no es de
+    la orden se queda como está; una que encaja con varias lanza OpcionRara."""
+    datos = LARGAS_DE.get(orden)
+    if datos is None or nombre in datos[0]:
+        return nombre
+    encajan = [o for o in datos[0] if o.startswith(nombre)]
+    if len(encajan) > 1:
+        raise OpcionRara(f"{orden} {nombre}: ¿{', '.join(encajan[:4])}…?")
+    return encajan[0] if encajan else nombre
+
+
+def opciones(t: Sequence[str], cortas: str = "", largas: Tuple[str, ...] = (), orden: Optional[str] = None
              ) -> Tuple[List[Tuple[str, Optional[str]]], List[str]]:
     """(opciones [(nombre, valor)], posicionales) de una orden. «cortas»: las letras que llevan valor (pegado o en
-    la palabra siguiente); «largas»: las --opciones que lo llevan en la palabra siguiente (con «=», siempre)."""
+    la palabra siguiente); «largas»: las --opciones que lo llevan en la palabra siguiente (con «=», siempre).
+    «orden» (por defecto, t[0]; «git <sub>» en git): si se saben sus --largas (LARGAS_DE), cada una sale entera,
+    aunque venga abreviada, y lleva valor si la orden lo exige."""
+    orden = orden or (t[0] if t else "")
+    datos = LARGAS_DE.get(orden)
+    con_valor = set(largas) | (datos[1] if datos else set())
     ops: List[Tuple[str, Optional[str]]] = []
     pos: List[str] = []
     i, fin = 1, False
@@ -885,14 +909,15 @@ def opciones(t: Sequence[str], cortas: str = "", largas: Tuple[str, ...] = ()
         elif a == "--":
             fin = True
         elif a.startswith("--"):
-            if "=" in a:
-                nombre, valor = a.split("=", 1)
+            nombre, igual, valor = a.partition("=")
+            nombre = entera(nombre, orden)
+            if igual:
                 ops.append((nombre, valor))
-            elif a in largas:
-                ops.append((a, t[i] if i < len(t) else None))
+            elif nombre in con_valor:
+                ops.append((nombre, t[i] if i < len(t) else None))
                 i += 1
             else:
-                ops.append((a, None))
+                ops.append((nombre, None))
         else:
             for j, c in enumerate(a[1:], 1):
                 if c in cortas:
@@ -950,7 +975,15 @@ GIT_ENLAZA = {"checkout", "switch", "restore", "reset", "merge", "pull", "rebase
 
 def escritos(t: List[str], base: str) -> List[Optional[str]]:
     """Dónde escribiría una orden (ya sin envoltorios): rutas tal cual (sin expandir; «.» es su carpeta), «remoto:…»,
-    «arbol:…» (la ruta y lo de debajo), o None si no se puede saber."""
+    «arbol:…» (la ruta y lo de debajo), o None si no se puede saber (también con una --opción que encaja con
+    varias)."""
+    try:
+        return _escritos(t, base)
+    except OpcionRara:
+        return [None]
+
+
+def _escritos(t: List[str], base: str) -> List[Optional[str]]:
     o = t[0]
     if o in INCIERTOS:
         return [None]
@@ -1116,6 +1149,7 @@ def _sed(t: List[str]) -> List[Optional[str]]:
             continue
         if a.startswith("--"):
             nombre, igual, valor = a.partition("=")
+            nombre = entera(nombre, "sed")
             if nombre == "--expression":
                 if not igual:
                     valor = t[i] if i < len(t) else ""
@@ -1532,7 +1566,8 @@ def _awk(t: List[str]) -> List[Optional[str]]:
 
 
 def _zip(t: List[str]) -> List[Optional[str]]:
-    if any(a == "-TT" or a.startswith(("-TT", "--unzip-command")) for a in t[1:]):
+    if any(a.startswith("-TT") or (a.startswith("--") and entera(a.partition("=")[0], "zip") == "--unzip-command")
+           for a in t[1:]):
         return [None]
     ops, pos = opciones(t, "bnOtxiPZs", ("--temp-path", "--output-file", "--suffixes", "--exclude", "--include",
                                           "--password", "--compression-method", "--split-size"))
@@ -1630,7 +1665,8 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
 def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, List[Optional[str]]]:
     """(solo lee, otros destinos) de las subórdenes que unas veces listan y otras escriben."""
     if sub == "config":
-        ops, pos = opciones(["config"] + resto, "f", ("--file", "--blob", "--type", "--default", "--comment", "--value"))
+        ops, pos = opciones(["config"] + resto, "f", ("--file", "--blob", "--type", "--default", "--comment",
+                                                      "--value"), orden="git config")
         nombres = {n for n, _ in ops}
         escribe = nombres & {"--add", "--replace-all", "--unset", "--unset-all", "--rename-section",
                              "--remove-section", "-e", "--edit"}
@@ -1650,7 +1686,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         return True, [os.path.join(repo, ".git", "config")]
     if sub == "branch":
         ops, pos = opciones(["branch"] + resto, "", ("--contains", "--no-contains", "--merged", "--no-merged",
-                                                     "--points-at", "--sort", "--format"))
+                                                     "--points-at", "--sort", "--format"), orden="git branch")
         nombres = {n for n, _ in ops}
         listar = {"-l", "--list"}
         return (nombres <= {"-a", "--all", "-r", "--remotes", "-v", "--verbose", "-q", "--quiet", "--show-current",
@@ -1660,13 +1696,13 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
                 and (not pos or bool(nombres & listar))), []
     if sub == "tag":
         ops, pos = opciones(["tag"] + resto, "", ("--sort", "--contains", "--no-contains", "--merged", "--no-merged",
-                                                  "--points-at", "--format"))
+                                                  "--points-at", "--format"), orden="git tag")
         nombres = {n for n, _ in ops if not re.fullmatch(r"-\d", n)}
         listar = {"-l", "--list", "-v", "--verify"}
         return (nombres <= {"-n", "--sort", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at",
                             "--format", "--color", "--column", "--no-column", "-i", "--ignore-case", "--omit-empty"}
                 | listar and (not pos or bool(nombres & listar))), []
-    _, pos = opciones([sub] + resto, "", ("--ref",))
+    _, pos = opciones([sub] + resto, "", ("--ref",), orden="git " + sub)
     primero = pos[0] if pos else ""
     if sub == "remote":
         return (primero in ("show", "get-url") or (not pos and set(resto) <= {"-v", "--verbose"})), []
@@ -1679,7 +1715,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
     if sub == "submodule":
         return primero in ("", "status", "summary"), []
     if sub == "worktree":
-        _, pos2 = opciones(["worktree"] + resto[1:], "bB", ("--reason",))
+        _, pos2 = opciones(["worktree"] + resto[1:], "bB", ("--reason",), orden="git worktree")
         accion = resto[0] if resto else ""
         if accion in ("", "list"):
             return True, []
@@ -1695,7 +1731,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         ops, pos = opciones(["clone"] + resto, "boj", (
             "--branch", "--origin", "--depth", "--shallow-since", "--shallow-exclude", "--reference",
             "--reference-if-able", "--jobs", "--filter", "--bundle-uri", "--server-option", "--revision",
-            "--separate-git-dir"))
+            "--separate-git-dir"), orden="git clone")
         if not pos:
             return False, [None]
         destino = pos[1] if len(pos) > 1 else _git_humano(pos[0])
@@ -1703,7 +1739,7 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
                       + [os.path.join(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"])
     if sub == "init":
         ops, pos = opciones(["init"] + resto, "b", ("--separate-git-dir", "--initial-branch", "--object-format",
-                                                    "--ref-format"))
+                                                    "--ref-format"), orden="git init")
         nombres = {n for n, _ in ops}
         carpeta = os.path.join(repo, pos[0]) if pos else repo
         separada = [os.path.join(repo, v) if v else None for n, v in ops if n == "--separate-git-dir"]
@@ -1715,10 +1751,10 @@ def _git_lee(sub: str, resto: List[str], repo: str, base: str) -> Tuple[bool, Li
         return True, [carpeta] + separada
     if sub == "archive":
         ops, _ = opciones(["archive"] + resto, "o", ("--output", "--format", "--prefix", "--remote", "--add-file",
-                                                     "--add-virtual-file", "--mtime"))
+                                                     "--add-virtual-file", "--mtime"), orden="git archive")
         return True, [os.path.join(repo, v) if v else None for n, v in ops if n in ("-o", "--output")]
     if sub == "format-patch":
-        ops, _ = opciones(["format-patch"] + resto, "o", ("--output-directory",))
+        ops, _ = opciones(["format-patch"] + resto, "o", ("--output-directory",), orden="git format-patch")
         if any(n == "--stdout" for n, _ in ops):
             return True, []
         carpeta = next((v for n, v in reversed(ops) if n in ("-o", "--output-directory")), "")

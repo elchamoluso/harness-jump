@@ -32,7 +32,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox y `EXPERIENCE.md`.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
-   - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`.
+   - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.
    - `codex-shim`: limpia tokens ajenos del host (`AGENTES_NO_SCRUB=1` como escape) y enciende MCP por carpeta dinámicamente (`-c mcp_servers.<nombre>.enabled=true`).
    - `figma-puente`: puente externo ejecutado con canal de credenciales saneado.
 4. **Módulos Opcionales (`modules/`)**

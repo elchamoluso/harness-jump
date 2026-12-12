@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from apoyo import Entorno
-from agentes import cortafuegos, instalar
+from agentes import cortafuegos, instalar, shell
 
 
 def _politica_del_broker():
@@ -831,6 +831,24 @@ class Encargos(Entorno):
                 f"time --out {f}/t ls", f"xargs --arg lista touch {f}/x")
         self.si("env --deb LANG=C ls", "env --null", "timeout --preserve 5 ls", "env --ch=sub touch x",
                 "time --verb ls", "xargs --arg lista ls")
+
+    def test_c10_las_opciones_largas_abreviadas_de_lo_que_escribe(self):
+        """C10 (revisión del 12-dic): getopt_long, argp y parse-options aceptan una --opción abreviada si solo encaja
+        con una (cp --target-dir, tar --crea, git archive --out). Se leen enteras; una que encaja con varias deja la
+        orden en «no se sabe»."""
+        f = self.fuera
+        self.assertEqual(shell.opciones(["cp", "--target-dir", f, "a"]), ([("--target-directory", f)], ["a"]))
+        self.no(f"cp --target-dir={f} a", f"cp --target-dir {f} a", f"mv --targ={f} a", f"install --target-dir {f} a",
+                f"tar --crea --file={f}/x.tar a", f"tar --create --fil={f}/x.tar a", "tar --to-com=cat -xf x.tar",
+                "tar --checkpoint-act=exec=sh -cf x.tar a", f"sort --out={f}/x a", f"sort --temporary-dir={f} a",
+                f"sed --in-pl=bak -e s/a/b/ {f}/z", f"sed --expr=w{f}/z a", f"wget --output-doc={f}/x http://x/",
+                f"git archive --out={f}/x.tar HEAD", f"git clone --sep={f}/g r c", f"git config --fil={f}/x a.b c",
+                "mawk --exe p.awk", "split --filt=cat a", f"rsync -a --log-f={f}/log a b", "cp --s a b")
+        self.si("cp --target-dir=sub a", "tar --crea --file=x.tar a", "sort --out=x a", "sed --in-pl=bak s/a/b/ z",
+                "git archive --out=x.tar HEAD", "cp --rec a b", "mkdir --par x/y", "gzip --keep a",
+                "cp --no-target-dir a b")
+        self.otro_alcance(aprobar="solo-lectura")
+        self.no("cp --target-dir=sub a", "tar --crea --file=x.tar a", "git archive --out=x.tar HEAD")
 
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
