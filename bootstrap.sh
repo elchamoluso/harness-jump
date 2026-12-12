@@ -30,8 +30,10 @@
 #      --brain-template, init solo le añade la Drive que le falte y rellena el Cerebro.
 #   4. install.sh: «agentes» en ~/.local/bin.
 #   5. Los módulos de --modulos, cada uno con su install.sh (skillspector, siempre antes que security-audit).
-#   6. «agentes sincronizar --ensayo» y, si dices que sí (o con --si), «agentes sincronizar».
-#   7. «agentes doctor»: lo que falte, con cómo arreglarlo.
+#   6. Si falta la ficha de la máquina (Cerebro/maquinas/<id>.md), «agentes maquina --escribir». Si ya la hay, no la
+#      toca: las notas a mano y el bloque generado se quedan como están.
+#   7. «agentes sincronizar --ensayo» y, si dices que sí (o con --si), «agentes sincronizar».
+#   8. «agentes doctor»: lo que falte, con cómo arreglarlo.
 #
 # Todo va dentro de main(), que se llama en la última línea: con «curl … | bash», bash lee el script entero antes de
 # empezar, y nada de lo que lanza puede comerse el resto por la entrada estándar (además, todo va con </dev/null).
@@ -224,11 +226,24 @@ main() {
         fi
     done
 
-    # 6. Las reglas globales de los agentes
     if [ ! -f "$DIR/bin/agentes" ] || [ ! -f "$CONF" ]; then
         paso "después, «agentes sincronizar --ensayo» diría qué cambia en las reglas de los agentes, y «agentes doctor» revisaría la instalación"
         return 0
     fi
+
+    # 6. La ficha de esta máquina, solo si falta. Antes de sincronizar, que la lleva a las reglas de los agentes.
+    local ficha=""
+    ficha=$(agentes_ maquina --ruta 2>/dev/null) || ficha=""   # sin Cerebro (o con un clon viejo, sin --ruta), nada
+    if [ -n "$ficha" ] && [ ! -e "$ficha" ]; then
+        if [ "$ENSAYO" = si ]; then
+            paso "escribiría la ficha de esta máquina: $ficha"
+        else
+            paso "agentes maquina --escribir (falta la ficha de esta máquina)"
+            agentes_ maquina --escribir || nota "no pude escribir la ficha; «agentes doctor» dice cómo hacerlo"
+        fi
+    fi
+
+    # 7. Las reglas globales de los agentes
     paso "agentes sincronizar --ensayo"
     if ! agentes_ sincronizar --ensayo; then
         nota "«agentes sincronizar» todavía no puede (arriba, el porqué), así que no escribo nada en tus agentes."
@@ -258,7 +273,7 @@ main() {
         fi
     fi
 
-    # 7. La revisión
+    # 8. La revisión
     paso "agentes doctor"
     if agentes_ doctor; then
         paso "listo"

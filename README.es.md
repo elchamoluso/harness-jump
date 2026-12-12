@@ -69,9 +69,10 @@ agentes sincronizar
 
 `bootstrap.sh` hace toda la instalación de una vez. Clona el repo en `~/dev/harness-jump`, o lo pone al día con un
 avance rápido (solo si está limpio y en `main`; si no, se para sin tocar nada). Crea `maquina.conf` con `agentes init`
-si no la hay, corre `install.sh` y los módulos que pidas, enseña lo que cambiaría `agentes sincronizar` y lo aplica si
-dices que sí, y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el clon y deja tu
-configuración como está.
+si no la hay, corre `install.sh` y los módulos que pidas, y escribe la ficha de la máquina
+(`Cerebro/maquinas/<id>.md`) si falta. Después enseña lo que cambiaría `agentes sincronizar`, lo aplica si dices que sí,
+y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el clon y deja tu configuración y la ficha
+como están.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template

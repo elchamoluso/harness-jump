@@ -69,9 +69,10 @@ agentes sincronizar
 
 `bootstrap.sh` does the whole install in one go. It clones the repo into `~/dev/harness-jump`, or brings it up to date
 with a fast-forward (only if it is clean and on `main`; if not, it stops and touches nothing). It creates
-`maquina.conf` with `agentes init` if there is none, runs `install.sh` and the modules you ask for, shows what
-`agentes sincronizar` would change and applies it if you say yes, and ends with `agentes doctor`. Run it again whenever
-you like: it updates the clone and leaves your configuration as it is.
+`maquina.conf` with `agentes init` if there is none, runs `install.sh` and the modules you ask for, and writes this
+machine's card (`Cerebro/maquinas/<id>.md`) if it is missing. Then it shows what `agentes sincronizar` would change,
+applies it if you say yes, and ends with `agentes doctor`. Run it again whenever you like: it updates the clone and
+leaves your configuration and your machine card as they are.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template

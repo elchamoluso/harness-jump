@@ -40,7 +40,8 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes memoria revisar [--proyecto P] [--arreglar]
                                        índices de memoria contra sus notas (--arreglar: añade las que faltan)
   agentes memoria enlazar [--ensayo]   la memoria de Claude de cada carpeta → la de su proyecto (symlink)
-  agentes maquina [--escribir]         la ficha de esta máquina (con --escribir, en Cerebro/maquinas/<id>.md)
+  agentes maquina [--escribir|--ruta]  la ficha de esta máquina (con --escribir, en Cerebro/maquinas/<id>.md;
+                                       con --ruta, solo dónde va, sin escribir nada)
   agentes sincronizar [--ensayo]       genera las reglas globales de Claude, agy y Codex desde el Cerebro
   agentes iniciar <ruta> [--forzar] [--sin-mcp]
                                        una carpeta de trabajo con su AGENTS.md y su puntero (la crea si no existe)
@@ -111,7 +112,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--proyecto")
         ap.add_argument("--json", action="store_true")
     elif orden == "maquina":
-        ap.add_argument("--escribir", action="store_true", help="actualiza Cerebro/maquinas/<id>.md")
+        g = ap.add_mutually_exclusive_group()
+        g.add_argument("--escribir", action="store_true", help="actualiza Cerebro/maquinas/<id>.md")
+        g.add_argument("--ruta", action="store_true",
+                       help="solo dice dónde va la ficha (sale con 1 si no encuentra el Cerebro); no escribe nada")
     elif orden == "sincronizar":
         ap.add_argument("--ensayo", action="store_true", help="dice qué cambiaría, sin escribir")
     elif orden == "memoria revisar":
@@ -371,7 +375,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(salida)
         return 1 if fallos else 0
     if orden == "maquina":
-        return _maquina(maquina, a.escribir)
+        return _maquina(maquina, a.escribir, a.ruta)
     if orden == "sincronizar":
         return _sincronizar(maquina, a.ensayo)
     if orden.startswith("skill "):
@@ -428,9 +432,15 @@ def _validar_harness_seguro(h_dir: str) -> Optional[str]:
     return None
 
 
-def _maquina(maquina, escribir: bool) -> int:
-    bloque = ficha.generar(maquina)
+def _maquina(maquina, escribir: bool, solo_ruta: bool = False) -> int:
     ruta = ficha.ruta_ficha(maquina)
+    if solo_ruta:            # para scripts como bootstrap.sh: escribirla solo si falta
+        if not ruta or not os.path.isdir(maquina.cerebro or ""):
+            print("agentes: no encuentro la Unidad Cerebro", file=sys.stderr)
+            return 1
+        print(ruta)
+        return 0
+    bloque = ficha.generar(maquina)
     if not escribir:
         print(bloque)
         return 0

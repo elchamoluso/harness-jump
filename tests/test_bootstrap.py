@@ -108,6 +108,9 @@ class Bootstrap(unittest.TestCase):
                     salida.append((os.path.relpath(os.path.join(d, n), self.tmp), st.st_size, st.st_mtime_ns))
         return salida
 
+    def ficha(self):
+        return os.path.join(self.trabajo, "Cerebro", "maquinas", "prueba.md")
+
     def leer(self, ruta):
         with open(ruta, encoding="utf-8") as fh:
             return fh.read()
@@ -123,9 +126,13 @@ class Bootstrap(unittest.TestCase):
         self.assertIn("maquina|prueba\n", conf)
         self.assertIn(f"drive|{self.trabajo}\n", conf)
         self.assertTrue(os.path.isfile(os.path.join(self.trabajo, "Cerebro", "AGENTS.md")))     # --brain-template
-        self.assertTrue(os.path.isfile(os.path.join(self.home, ".claude", "CLAUDE.md")))       # sincronizar, de verdad
+        self.assertTrue(os.path.isfile(self.ficha()))                                           # la ficha que faltaba
+        reglas = self.leer(os.path.join(self.home, ".claude", "CLAUDE.md"))                     # sincronizar, de verdad
+        self.assertIn("«prueba»", reglas)                         # y en la misma pasada ya llevan la ficha
         self.assertIn("agentes sincronizar --ensayo", r.stdout)
         self.assertIn("Instalación:", r.stdout)                                                 # y doctor
+        self.assertNotIn("✗ falta la ficha", r.stdout)                        # el fallo de doctor
+        self.assertNotIn("✗ agy", r.stdout)                       # C34: sin agy, nada de agy que arreglar
         self.assertNotIn("Traceback", r.stdout + r.stderr)
 
     def test_por_una_tuberia_como_curl(self):
@@ -163,6 +170,23 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(self.leer(self.conf), conf)
         self.assertIn("--maquina no se aplica", r.stdout)
         self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
+
+    def test_la_ficha_se_escribe_solo_si_falta(self):
+        self.instalar()
+        # Si ya está, se queda como está: las notas a mano y el bloque generado.
+        with open(self.ficha(), "a", encoding="utf-8") as fh:
+            fh.write("- Una nota a mano.\n")
+        ficha = self.leer(self.ficha())
+        self.assertEqual(self.instalar().returncode, 0)
+        self.assertEqual(self.leer(self.ficha()), ficha)
+        # Si falta, el ensayo dice que la escribiría y no la escribe; la instalación, sí.
+        os.remove(self.ficha())
+        r = self.bootstrap("--ensayo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"escribiría la ficha de esta máquina: {self.ficha()}", r.stdout)
+        self.assertFalse(os.path.exists(self.ficha()))
+        self.instalar()
+        self.assertTrue(os.path.isfile(self.ficha()))
 
     def test_no_toca_un_clon_con_cambios_sin_guardar(self):
         self.instalar()
