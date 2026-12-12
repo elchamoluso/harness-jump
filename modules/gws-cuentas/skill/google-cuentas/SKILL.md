@@ -39,7 +39,9 @@ que iniciar sesión ni cambiar de cuenta.
    - copies credenciales entre espacios (`~/.config/{gws,gcloud,clasp}-<id>`);
    - imprimas tokens o secretos (`gws auth export --unmasked` está bloqueado);
    - ejecutes los binarios reales por su ruta (`~/.local/opt/gws/actual/gws`,
-     `/usr/bin/gcloud`) para saltarte el shim.
+     `/usr/bin/gcloud`) para saltarte el shim;
+   - lances `gcuenta purgar` sin `--ensayo`: borra las credenciales de una cuenta, y lo hace el
+     usuario (a un agente se le niega).
 7. **Ficheros del Drive local:** gws exige que las rutas de `--upload` y `--output` estén
    bajo la carpeta actual. Trabaja desde la carpeta del proyecto con rutas relativas.
 
@@ -51,7 +53,8 @@ normalmente: operan con la cuenta de la carpeta.
 ## Si algo falla (401, 403, invalid_grant, «token expired»)
 
 1. `gcuenta estado` comprueba en vivo gws, gcloud y clasp de la cuenta de la carpeta.
-   `gcuenta estado --todas` comprueba todas.
+   `gcuenta estado --todas` comprueba todas. Si avisa de que gcloud guarda registros en
+   disco, díselo al usuario: apagarlos y borrar los que hay lo decide él.
 2. Si pide reautenticar: `gcuenta login <id> <gws|gcloud|clasp>`. **Necesita al usuario**,
    porque abre el consentimiento de Google en el navegador de esa cuenta.
    - Lánzalo en segundo plano. Luego mira la página con `gcuenta nav <id> snapshot -i` y

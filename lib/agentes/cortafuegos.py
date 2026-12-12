@@ -64,9 +64,10 @@ import os
 import re
 import sys
 import time
-from typing import Any, Iterator, List, Optional, Tuple
+import urllib.parse
+from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
-from . import ledger, maquina, shell
+from . import KIT, PAQUETE, caminos, ledger, maquina, shell
 from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
@@ -74,6 +75,8 @@ DECISION = {"forbidden": "deny", "prompt": "force_ask"}
 FUERZA = {"deny": 2, "force_ask": 1}
 POR_QUE_SECRETS = ("~/secrets no se lee nunca (reglas del Cerebro): la herramienta que necesita un secreto lo lee "
                    "sola. Si hace falta, avisa al usuario.")
+POR_QUE_SECRETS_DUDA = ("No se puede comprobar que esta orden no llegue a ~/secrets ({que}), y ante la duda no se deja. "
+                        "Hazla con rutas más concretas (menos llaves, comodines o cd encadenados), o avisa al usuario.")
 REGISTRO = "~/.cache/agentes/cortafuegos.log"
 
 
@@ -159,9 +162,82 @@ def _casa_regla(patron: List[Any], tokens: List[str]) -> bool:
     return False
 
 
-def _es_secrets(valor: str) -> bool:
-    casa = os.path.expanduser("~").rstrip("/")
-    return bool(re.match(rf"^(~|\$HOME|\$\{{HOME\}}|{re.escape(casa)})/secrets(/|$)", valor))
+# --- ~/secrets ---------------------------------------------------------------------------------------------------
+# Se mira adónde lleva cada ruta, como la abriría el sistema, y no cómo está escrita. En las órdenes lo mira caminos.py
+# (llaves, comodines, enlaces, cd, -C…; ante la duda, se niega). En los demás argumentos (las rutas de view_file y
+# compañía, que no pasan por la shell), la ruta tal cual: «~/./secrets», «~//secrets», «~/x/../secrets», un enlace
+# que lleva allí o «file://…» (con cualquier host) son ~/secrets. Es una barrera contra los despistes, no un sandbox:
+# lo que sale de una variable, de $(…) o del código de un intérprete (python -c…) no se ve.
+CASA_DELANTE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
+
+
+def _real(ruta: str) -> Optional[str]:
+    """La ruta con los enlaces resueltos, como la abriría el sistema; None si no se puede mirar."""
+    if "\n" in ruta or len(ruta) > 4096:
+        return None
+    try:
+        return os.path.realpath(ruta)
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def _carpetas_secrets() -> List[str]:
+    """~/secrets, tal cual y con los enlaces resueltos (pueden ser la misma)."""
+    lexica = os.path.normpath(os.path.join(os.path.expanduser("~"), "secrets"))
+    return list(dict.fromkeys([lexica, _real(lexica) or lexica]))
+
+
+def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
+    """Las rutas absolutas que puede ser «valor»: con la casa puesta (~, $HOME, ${HOME}), una URL file: abierta (sea
+    cual sea su host: curl lee file://otro/ruta como /ruta) y, si es relativa, desde cada carpeta de «bases»."""
+    r = valor
+    if r[:5].lower() == "file:":
+        try:
+            u: Optional[urllib.parse.ParseResult] = urllib.parse.urlparse(r)
+        except ValueError:                   # file://[ y otras URL rotas: se miran como una ruta más (C19)
+            u = None
+        if u is not None:
+            r = urllib.parse.unquote(u.path)
+    r = CASA_DELANTE.sub(lambda _m: os.path.expanduser("~"), r)
+    if r.startswith("~"):
+        r = os.path.expanduser(r)
+        if r.startswith("~"):
+            return []
+    if not r or "\0" in r:
+        return []
+    if r.startswith("/"):
+        return [r]
+    return [os.path.join(b, r) for b in bases if b]
+
+
+def _en_secrets(ruta: str) -> bool:
+    """¿Está «ruta» (absoluta) en ~/secrets? Sin «.», «..» ni barras repetidas, y con los enlaces resueltos."""
+    secretos = _carpetas_secrets()
+    candidatas = ["/" + os.path.normpath(ruta).lstrip("/"), _real(ruta)]
+    return any(c and shell.bajo(c, s) for c in candidatas for s in secretos)
+
+
+def _es_secrets(valor: str, bases: Sequence[str] = ()) -> bool:
+    """¿Lleva «valor» (un argumento que no pasa por la shell) a ~/secrets o a algo de dentro? Las rutas relativas,
+    desde cada carpeta de «bases». Si mirarlo falla, cuenta como que sí: una palabra rara no puede abrir la puerta
+    (C19)."""
+    try:
+        return any(_en_secrets(r) for r in _absolutas(valor, bases))
+    except (ValueError, UnicodeError, OSError):
+        return True
+
+
+def _secrets_en_la_linea(linea: str, base: str) -> Optional[str]:
+    """None si ninguna palabra de una línea de shell que corre en «base» («» si no se sabe) llega a ~/secrets; si
+    llega, o si no se puede saber, el porqué. Cuentan todas: las de las órdenes, las de las redirecciones
+    (cat < ~/secrets/x) y las asignaciones, también dentro de $(…), bash -c, eval, xargs, find -exec y env -S."""
+    try:
+        r = caminos.razon(linea, base)
+    except Exception as e:  # noqa: BLE001 — si mirarla falla, se niega
+        r = f"el cortafuegos falló al mirarla: {type(e).__name__}"
+    if r is None:
+        return None
+    return POR_QUE_SECRETS if r == "secrets" else POR_QUE_SECRETS_DUDA.format(que=r)
 
 
 # --- Los agy de arriba ---------------------------------------------------------------------------------------
@@ -198,7 +274,6 @@ def sin_preguntas(pid: Optional[int] = None, proc: str = "/proc") -> bool:
 ALCANCE = "alcance.json"
 TRABAJOS = "~/.cache/agy-plugin"
 BRAIN = "~/.gemini/antigravity-cli/brain"
-KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 OPCIONES_LOG = ("--log-file", "--log_file", "--cli_log_file")
 APROBAR = {"ordenes", "todo", "solo-lectura"}
 LECTURA = {"read_file", "view_file", "view_files", "view_file_outline", "view_code_item", "list_dir", "find_by_name",
@@ -238,6 +313,7 @@ POR_QUE_WORKFLOW = ("En un encargo de Claude no se lanzan workflows (run_workflo
                     "aprueba, o apúntalo en el informe.")
 POR_QUE_FALLO = ("El cortafuegos falló al mirar esta llamada, y en un encargo de Claude, ante la duda, no se deja. "
                  "Apúntalo en el informe y sigue con lo demás.")
+POR_QUE_SIN_PREGUNTAR = " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo lance él."
 
 
 def _bajo(ruta: str, raiz: str) -> bool:
@@ -256,8 +332,10 @@ def _brain() -> str:
 def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
     """Lo que guarda los controles de agy, que en un encargo no se escribe aunque esté dentro de las raíces."""
     casa = os.path.expanduser("~")
-    rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.join(KIT, "lib"), os.path.join(KIT, "bin"),
+    # El código del cortafuegos: lib/ y bin/ en un clon; con pip o pipx, su entorno entero (el intérprete y el script).
+    rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.dirname(PAQUETE), os.path.join(KIT, "bin"),
              os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin")]
+    rutas += _python_de_antes()
     try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
         with open(os.path.join(proc, str(_padre(apid, proc)), "cmdline"), "rb") as fh:
             for a in (x.decode("utf-8", "replace") for x in fh.read().split(b"\0") if x):
@@ -265,7 +343,32 @@ def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
                     rutas.append(os.path.dirname(os.path.dirname(a)))
     except (OSError, ValueError, IndexError):
         pass
-    return [os.path.realpath(x) for x in rutas]
+    return list(dict.fromkeys([os.path.realpath(x) for x in rutas] + _script_lanzado()))
+
+
+def _python_de_antes() -> List[str]:
+    """Lo que Python carga antes que el cortafuegos (revisión 4 de agy, P1-4): el entorno de pip o pipx; el Python de
+    base si no es el del sistema (pyenv, uv, mise, Homebrew: un sitecustomize.py allí corre antes) y la carpeta de su
+    ejecutable; y cada site-packages de sys.path (el pipx/shared que mete pipx_shared.pth, el del usuario, los de los
+    .pth). Nunca «» ni la carpeta actual."""
+    base = getattr(sys, "base_prefix", sys.prefix)
+    rutas = [sys.prefix] if sys.prefix != base else []
+    ejecutable = os.path.dirname(os.path.realpath(sys.executable)) if sys.executable else ""
+    rutas += [r for r in (base, ejecutable) if r and os.path.realpath(r) not in ("/", "/usr")]
+    rutas += [r for r in sys.path if isinstance(r, str) and os.path.isabs(r)
+              and os.path.basename(r.rstrip("/")) in ("site-packages", "dist-packages")]
+    return rutas
+
+
+def _script_lanzado() -> List[str]:
+    """El script con que se lanzó el cortafuegos (sys.argv[0]), que puede no estar en ~/.local/bin (PIPX_BIN_DIR,
+    pip --user en macOS): el enlace mismo, con su carpeta resuelta (para que no se cambie ni se borre), y adonde
+    lleva."""
+    a0 = sys.argv[0] if sys.argv and isinstance(sys.argv[0], str) else ""
+    if not a0 or a0.startswith("-") or not os.path.isfile(a0):
+        return []
+    a0 = os.path.abspath(a0)
+    return [os.path.join(os.path.realpath(os.path.dirname(a0)), os.path.basename(a0)), os.path.realpath(a0)]
 
 
 def encargo(pid: Optional[int] = None, proc: str = "/proc") -> Optional[dict]:
@@ -513,29 +616,111 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
     encargo de Claude), además, el alcance."""
     args = _limpio(args) if isinstance(args, dict) else {}
     textos = list(_textos(args))
-    if any(_es_secrets(v.strip()) for _, v in textos):     # una ruta a ~/secrets, en cualquier argumento
+    base = _carpeta_de_la_orden(args, enc or {})
+    # Una ruta a ~/secrets, en cualquier argumento; las relativas, solo en los que son rutas, desde la carpeta.
+    if (base and _en_secrets(base)) or any(_es_secrets(v.strip(), (base,) if CLAVE_RUTA.search(k) else ())
+                                           for k, v in textos):
         return ("deny", POR_QUE_SECRETS)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
-    reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
-    mejor: Optional[Tuple[str, str]] = None
-    for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
-        if any(_es_secrets(t) for t in tokens):
-            return ("deny", POR_QUE_SECRETS)
-        for patron, decision, por_que, _, _ in reglas_activas:
-            d = DECISION.get(decision)
-            if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
-                mejor = (d, por_que)
+    for linea in lineas:
+        por_que = _secrets_en_la_linea(linea, base)
+        if por_que:
+            return ("deny", por_que)
+    mejor = _por_reglas(lineas)
     if enc is not None:
         if mejor and mejor[0] == "force_ask":
             mejor = ("deny", mejor[1] + POR_QUE_OK)
         alcance = _por_encargo(nombre, args, textos, enc)
         if alcance and (mejor is None or FUERZA[alcance[0]] > FUERZA[mejor[0]]):
             mejor = alcance
+    # Dentro y fuera de un encargo: si ya se niega por otra cosa, ese porqué es más preciso.
+    if not (mejor and mejor[0] == "deny"):
+        tocada = _instalacion(nombre, args, textos, base, lineas)
+        if tocada:
+            return ("deny", POR_QUE_INSTALACION + f" (querías escribir en {tocada})")
     if mejor and mejor[0] == "force_ask" and sin_preguntar:
-        return ("deny", mejor[1] + " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo "
-                "lance él.")
+        return ("deny", mejor[1] + POR_QUE_SIN_PREGUNTAR)
     return mejor
+
+
+POR_QUE_INSTALACION = ("Eso escribe donde se instalan las skills, los plugins o los MCP de los agentes (o lo del "
+                       "guardián). Una skill se le propone al usuario y la instala él, en su terminal, con «agentes "
+                       "skill instalar <origen>», que antes la escanea con SkillSpector; un plugin o un MCP también se "
+                       "le propone y lo instala él.")
+
+
+def _instalacion(nombre: str, args: dict, textos: List[Tuple[str, str]], base: str,
+                 lineas: Sequence[str]) -> Optional[str]:
+    """La ruta protegida (guardian.rutas_protegidas) en que escribiría la llamada, o None. Vale dentro y fuera de un
+    encargo. Si una orden escribe donde no se sabe (tar -C, unzip -d, "$D"…), basta con que la línea nombre una
+    ruta protegida."""
+    from . import guardian
+    clase = _clase(nombre)
+    if clase == "ordenes":
+        rutas: List[Optional[str]] = []
+        for linea in lineas:
+            destinos = shell.destinos(linea, base)
+            rutas += destinos
+            if None in destinos:
+                rutas += _rutas_nombradas(linea, base)
+    elif clase == "escritura":
+        rutas = [shell.expandir(v, base, False) for k, v in textos if CLAVE_RUTA.search(k)]
+    else:
+        return None
+    for r in rutas:
+        p = guardian.protegida(r)
+        if p:
+            return p
+    return None
+
+
+def _rutas_nombradas(linea: str, base: str) -> List[Optional[str]]:
+    """Las rutas reales de las palabras de una línea (y de lo que va tras el «=» de --opcion=valor)."""
+    salida: List[Optional[str]] = []
+    try:
+        for orden in shell.ordenes(linea):
+            for palabra in orden[1:]:
+                for trozo in {palabra, palabra.split("=", 1)[-1]}:
+                    if trozo and not trozo.startswith("-"):
+                        salida.append(shell.expandir(trozo, base, True))
+    except (shell.ErrorShell, RecursionError, ValueError):
+        pass
+    return salida
+
+
+def _por_reglas(lineas: Sequence[str]) -> Optional[Tuple[str, str]]:
+    """Lo más fuerte que dicen las reglas (reglas.REGLAS y las del Cerebro) de las órdenes de «lineas», o None."""
+    reglas_activas = cargar_reglas(_cerebro_dir(), drive_legible=_drive_legible())
+    mejor: Optional[Tuple[str, str]] = None
+    for tokens in (x for linea in lineas for x in shell.ordenes(linea)):
+        for patron, decision, por_que, _, _ in reglas_activas:
+            d = DECISION.get(decision)
+            if d and _casa_regla(patron, tokens) and (mejor is None or FUERZA[d] > FUERZA[mejor[0]]):
+                mejor = (d, por_que)
+    return mejor
+
+
+def _solo_reglas(nombre: str, args: Any, pid: Optional[int], proc: str) -> Optional[Tuple[str, str]]:
+    """Lo que queda cuando el análisis entero falla fuera de un encargo. Primero ~/secrets, mirado a lo bruto:
+    cualquier «secrets» de la llamada, sin comillas ni barras, se niega (C24). Después, las reglas de las órdenes: un
+    fallo al mirar una palabra no puede dejar pasar el «gws auth login» de la misma línea (C19). Si esto también
+    falla, nada: fuera de un encargo, el hook no bloquea a agy por un error suyo."""
+    try:
+        crudo = json.dumps(args, ensure_ascii=False, default=str)
+    except Exception:  # noqa: BLE001
+        crudo = repr(args)
+    if "secrets" in re.sub(r"[\"'\\]", "", crudo).lower():
+        return ("deny", POR_QUE_SECRETS)
+    try:
+        args = _limpio(args) if isinstance(args, dict) else {}
+        lineas = _lineas(list(_textos(args))) if _clase(nombre) == "ordenes" else []
+        r = _por_reglas(lineas)
+        if r and r[0] == "force_ask" and sin_preguntas(pid, proc):
+            r = ("deny", r[1] + POR_QUE_SIN_PREGUNTAR)
+        return r
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _apuntar(texto: str) -> None:
@@ -552,6 +737,7 @@ def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> s
     """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega."""
     enc = None
     nombre = ""
+    llamada: Any = {}
     try:
         enc = encargo(pid, proc)
         llamada = (json.loads(entrada) if entrada.strip() else {}).get("toolCall") or {}
@@ -562,9 +748,10 @@ def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> s
     except Exception as e:                   # noqa: BLE001 — fuera de un encargo, un fallo aquí no bloquea a agy
         _apuntar(f"error: {type(e).__name__}: {e}")
         ledger.registrar("firewall", "error", agent="agy", target=nombre, detail=f"{type(e).__name__}: {e}"[:160])
-        if enc is None:
-            return ""
-        r = ("deny", POR_QUE_FALLO)
+        if enc is None:                      # solo las reglas de las órdenes, si se pueden mirar (C19)
+            r = _solo_reglas(nombre, llamada.get("args") if isinstance(llamada, dict) else None, pid, proc)
+        else:
+            r = ("deny", POR_QUE_FALLO)
     if not r:
         return ""
     trabajo = f" [encargo {enc.get('trabajo') or '?'}]" if enc else ""

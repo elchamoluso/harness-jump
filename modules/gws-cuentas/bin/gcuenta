@@ -26,7 +26,8 @@ gcuenta — una cuenta Google por carpeta para gws, gcloud y clasp
   gcuenta id [ruta]            solo el id
   gcuenta lista                cuentas y reglas configuradas
   gcuenta env [id]             variables de entorno de la cuenta (para eval)
-  gcuenta estado [id|--todas]  comprueba en vivo gws, gcloud y clasp (y guarda la caché del hook)
+  gcuenta estado [id|--todas]  comprueba en vivo gws, gcloud y clasp (y guarda la caché del hook); avisa si
+                               gcloud guarda registros en disco
   gcuenta login <id> <gws|gcloud|clasp>
                                login con el navegador de esa cuenta; verifica el email antes de guardar
   gcuenta entrar <id>          pestaña para iniciar sesión con esa cuenta en el navegador compartido
@@ -36,6 +37,9 @@ gcuenta — una cuenta Google por carpeta para gws, gcloud y clasp
   gcuenta cerrar               cierra el navegador compartido
   gcuenta hook                 texto para el hook SessionStart de Claude Code (offline)
   gcuenta doctor               revisa la instalación
+  gcuenta purgar <id> [--ensayo]
+                               borra lo que esta máquina guarda de una cuenta (credenciales, registros, caché);
+                               solo tú, en tu terminal, escribiendo su email. --ensayo: dice qué, sin borrar
 
 Para un comando suelto con otra cuenta: GCUENTA=<id> gws …
 EOF
@@ -107,6 +111,7 @@ cmd_env() {
     printf 'export GOOGLE_WORKSPACE_CLI_CONFIG_DIR=%q\n' "$GC_GWS_DIR"
     printf 'export GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file\n'
     printf 'export CLOUDSDK_CONFIG=%q\n' "$GC_GCLOUD_DIR"
+    printf 'export CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true\n'
     printf 'export clasp_config_auth=%q\n' "$GC_CLASP_AUTH"
 }
 
@@ -137,8 +142,21 @@ estado_cuenta() { # estado_cuenta <id> → imprime el resumen y escribe la cach�
         gws_det="falta client_secret.json"
     fi
 
-    local gc_ok=false gc_det="sin login" gc_cuenta="" gc_proy=""
+    local gc_ok=false gc_det="sin login" gc_cuenta="" gc_proy="" gc_reg="" gc_registros="" gc_archivos=0
     if [ -d "$GC_GCLOUD_DIR" ] && [ -x "$GC_GCLOUD_BIN_DIR/gcloud" ]; then
+        # Sin core/disable_file_logging, gcloud guarda en <espacio>/logs cada orden con su salida, y ahí pueden
+        # quedar tokens (pasó en una de las máquinas): se avisa, y apagarlo lo decide el usuario. El shim lo apaga
+        # siempre con la variable, que aquí se quita: lo que se mira es la configuración de la cuenta, la que vale
+        # para un gcloud que no pase por el shim.
+        gc_reg=$(cd "$HOME" && (cuentas_entorno_gcloud; unset CLOUDSDK_CORE_DISABLE_FILE_LOGGING
+            timeout 40 "$GC_GCLOUD_BIN_DIR/gcloud" config get-value core/disable_file_logging 2>/dev/null)) || true
+        case $(minusculas "$gc_reg") in
+            true | 1 | yes | on) gc_registros=apagados ;;
+            *)
+                gc_registros=encendidos
+                gc_archivos=$(($(find "$GC_GCLOUD_DIR/logs" -type f 2>/dev/null | wc -l)))
+                ;;
+        esac
         gc_cuenta=$(cd "$HOME" && (cuentas_entorno_gcloud; timeout 40 "$GC_GCLOUD_BIN_DIR/gcloud" auth list \
             --filter=status:ACTIVE --format='value(account)' 2>/dev/null)) || true
         gc_proy=$(cd "$HOME" && (cuentas_entorno_gcloud; timeout 40 "$GC_GCLOUD_BIN_DIR/gcloud" config get-value \
@@ -175,17 +193,26 @@ estado_cuenta() { # estado_cuenta <id> → imprime el resumen y escribe la cach�
     for marca in "gws:$gws_ok:$gws_det" "gcloud:$gc_ok:$gc_det" "clasp:$cl_ok:$cl_det"; do
         IFS=: read -r h ok det <<<"$marca"
         printf '  %-7s %s  %s\n' "$h" "$([ "$ok" = true ] && printf 'OK' || printf '✗ ')" "$det"
+        if [ "$h" = gcloud ] && [ "$gc_registros" = encendidos ]; then
+            printf '          ⚠  guarda registros en disco (%s archivos en %s/logs), que pueden llevar tokens\n' \
+                "$gc_archivos" "${GC_GCLOUD_DIR/#"$HOME"/\~}"
+            printf '             → apágalos: GCUENTA=%s gcloud config set core/disable_file_logging true\n' "$id"
+            printf '             → y, si quieres, borra los que hay: rm -r %s/logs\n' "${GC_GCLOUD_DIR/#"$HOME"/\~}"
+        fi
     done
 
     preparar_cache
     python3 -I - "$GCUENTAS_CACHE/estado-$id.json" "$id" "${CUENTA_EMAIL[$id]}" \
-        "$gws_ok" "$gws_det" "$gws_scopes" "$gc_ok" "$gc_det" "$gc_proy" "$cl_ok" "$cl_det" <<'PY'
+        "$gws_ok" "$gws_det" "$gws_scopes" "$gc_ok" "$gc_det" "$gc_proy" "$cl_ok" "$cl_det" \
+        "$gc_registros" "$gc_archivos" <<'PY'
 import json, os, sys, time
-(ruta, id_, email, gws_ok, gws_det, gws_scopes, gc_ok, gc_det, gc_proy, cl_ok, cl_det) = sys.argv[1:]
+(ruta, id_, email, gws_ok, gws_det, gws_scopes, gc_ok, gc_det, gc_proy, cl_ok, cl_det, gc_registros,
+ gc_archivos) = sys.argv[1:]
 datos = {
     "fecha": int(time.time()), "id": id_, "email": email,
     "gws": {"ok": gws_ok == "true", "detalle": gws_det, "scopes": int(gws_scopes or 0)},
-    "gcloud": {"ok": gc_ok == "true", "detalle": gc_det, "proyecto": gc_proy},
+    "gcloud": {"ok": gc_ok == "true", "detalle": gc_det, "proyecto": gc_proy,
+               "registros": gc_registros or None, "archivos_de_registro": int(gc_archivos or 0)},
     "clasp": {"ok": cl_ok == "true", "detalle": cl_det},
 }
 tmp = ruta + ".tmp"
@@ -212,6 +239,69 @@ cmd_estado() {
         estado_cuenta "$id" || fallos=$((fallos + 1))
     done
     [ $fallos -eq 0 ]
+}
+
+# ---------------------------------------------------------------- purgar
+# Al dejar una cuenta, lo que esta máquina guarda de ella: sus tres espacios (credenciales, configuración y registros
+# de gws, gcloud y clasp) y su estado en la caché. Nada más: los cepos (~/.config/gws y ~/.config/gcloud), las otras
+# cuentas y la configuración se quedan. Lo de fuera (el acceso en Google, la sesión del navegador) se le dice al
+# usuario. Solo lo hace él, en su terminal, y escribiendo el email de la cuenta.
+
+cmd_purgar() {
+    local id="" ensayo=false a t
+    for a in "$@"; do
+        case $a in
+            --ensayo | -n) ensayo=true ;;
+            -*) die "uso: gcuenta purgar <id> [--ensayo]" ;;
+            *)
+                [ -z "$id" ] || die "uso: gcuenta purgar <id> [--ensayo]"
+                id=$a
+                ;;
+        esac
+    done
+    requiere_cuenta "$id"
+    local -a objetivos=()
+    for t in "$GC_GWS_DIR" "$GC_GCLOUD_DIR" "$GC_CLASP_DIR" "$GCUENTAS_CACHE/estado-$id.json"; do
+        if [ -e "$t" ] || [ -L "$t" ]; then objetivos+=("$t"); fi
+    done
+    if [ ${#objetivos[@]} -eq 0 ]; then
+        info "Esta máquina no guarda nada de «$id» (${CUENTA_EMAIL[$id]})."
+        return 0
+    fi
+    info "Lo que esta máquina guarda de «$id» (${CUENTA_EMAIL[$id]}):"
+    for t in "${objetivos[@]}"; do
+        if [ -L "$t" ]; then
+            info "  ${t/#"$HOME"/\~}  (un enlace a $(readlink -- "$t"): se quita el enlace, no lo de allí)"
+        else
+            info "  ${t/#"$HOME"/\~}  ($(du -sh -- "$t" 2>/dev/null | cut -f1))"
+        fi
+    done
+    if $ensayo; then
+        info "Ensayo: no he borrado nada."
+        return 0
+    fi
+    local agente rc_ag
+    agente=$(cuentas_agente)
+    rc_ag=$?
+    [ $rc_ag -eq 0 ] && die "borrar lo de una cuenta solo lo hace el usuario, en su terminal (lo pide un agente: $agente)"
+    [ $rc_ag -eq 2 ] && [ "${GCUENTAS_HUMANO:-}" != 1 ] &&
+        die "no pude comprobar quién lo pide (/proc); si eres tú: GCUENTAS_HUMANO=1 gcuenta purgar $id"
+    [ "${GCUENTAS_HUMANO:-}" != 1 ] && [ ! -t 0 ] && die "sin una terminal delante no borro nada: lánzalo tú, en la tuya"
+    [ "$id" = "$CUENTA_DEFECTO" ] &&
+        info "Es la cuenta por defecto: en las carpetas sin regla, gws, gcloud y clasp dejarán de ir hasta otro «gcuenta login $id …»."
+    local escrito=""
+    printf 'Para borrarlo, escribe el email de la cuenta (%s): ' "${CUENTA_EMAIL[$id]}" >&2
+    IFS= read -r escrito || true
+    escrito=$(_gc_recortar "$escrito")
+    [ "$(minusculas "$escrito")" = "$(minusculas "${CUENTA_EMAIL[$id]}")" ] || die "no coincide: no borro nada"
+    for t in "${objetivos[@]}"; do
+        rm -rf -- "$t" || die "no pude borrar $t: lo demás está en la lista de arriba"
+    done
+    info "✓ Borrado lo de «$id» en esta máquina. Lo que queda, a mano:"
+    info "  - quitarle el acceso a gws, gcloud y clasp en Google: $(url_con_cuenta "${CUENTA_EMAIL[$id]}" "https://myaccount.google.com/permissions")"
+    info "  - su sesión en el navegador compartido: «Cerrar sesión» en accounts.google.com cierra todas; las demás vuelven con «gcuenta entrar <id>»"
+    info "  - si ya no la vas a usar, su línea «cuenta|$id|…» y sus reglas en $GCUENTAS_CONF"
+    info "  - lo que descargaste con ella en $GC_DESCARGAS"
 }
 
 # ---------------------------------------------------------------- navegador
@@ -772,6 +862,7 @@ main() {
         nav) cmd_nav "$@" ;;
         hook) cmd_hook ;;
         doctor) cmd_doctor ;;
+        purgar) cmd_purgar "$@" ;;
         *)
             uso >&2
             return 2

@@ -20,6 +20,9 @@ se permiten), así que todo lo demás parte de aquí. La configuración vive en
                                            Drive), va a uno local y el de la Drive lo importa con «@<ruta>»
     mcp_claude|manual                      el temporizador no registra solo los MCP de Claude que falten: solo
                                            avisa («agentes mcp claude --aplicar», con el OK del usuario). Defecto: auto
+    sandbox_codex|apagar                   «sincronizar» apaga el sandbox de Codex en su config.toml global
+                                           (sandbox_mode = "danger-full-access"), para cuando no arranca donde se
+                                           trabaja, como en el montaje de la Drive. Defecto: respetar, que no lo toca
 
 Nada de los agentes se escribe dentro de la Drive: otras máquinas leen esos mismos archivos.
 """
@@ -39,7 +42,9 @@ GCUENTAS_CONF = "~/.config/gws-cuentas/cuentas.conf"
 # Dónde montan la Drive entornos ChromeOS conocidos: Crostini shared y ChromeOS native mount.
 MONTAJES_CONOCIDOS = ("/mnt/shared/GoogleDrive", "/mnt/chromeos/GoogleDrive")
 CLAVES = {"maquina", "drive", "compartidas", "mydrive", "cerebro", "dev", "mantenedora", "agentes", "reglas_claude",
-          "mcp_claude"}
+          "mcp_claude", "sandbox_codex"}
+# sandbox_codex: lo que se escribe → lo que significa
+SANDBOX_CODEX = {"respetar": "respetar", "keep": "respetar", "apagar": "apagar", "off": "apagar"}
 NOMBRE_CEREBRO = "Cerebro"
 AGENTES = ("claude", "agy", "codex")
 # Donde vive la Drive aunque maquina.conf no lo diga: montajes Linux/ChromeOS y Drive for Desktop en macOS.
@@ -97,6 +102,7 @@ class Maquina:
     agentes: Tuple[str, ...] = AGENTES  # los que se permiten aquí (G-3)
     reglas_claude: Optional[str] = None
     mcp_claude: str = "auto"            # «manual»: el temporizador no registra MCP, solo avisa
+    sandbox_codex: str = "respetar"     # «apagar»: sincronizar quita el sandbox de Codex (config.toml global)
 
     def permite(self, agente: str) -> bool:
         return agente in self.agentes
@@ -104,6 +110,10 @@ class Maquina:
     @property
     def mcp_auto(self) -> bool:
         return self.mcp_claude != "manual"
+
+    @property
+    def apaga_sandbox_codex(self) -> bool:
+        return self.sandbox_codex == "apagar"
 
     def en_drive(self, ruta: str) -> bool:
         """¿La ruta, o el archivo al que lleva si es un symlink, está dentro de la Drive?"""
@@ -209,6 +219,11 @@ def cargar() -> Maquina:
     if mcp_claude not in ("auto", "manual"):
         errores.append(f"{conf}: «mcp_claude» es auto o manual, no «{mcp_claude}»")
         mcp_claude = "auto"
+    pedido = datos.get("sandbox_codex", "respetar").lower()
+    sandbox_codex = SANDBOX_CODEX.get(pedido)
+    if sandbox_codex is None:
+        errores.append(f"{conf}: «sandbox_codex» es respetar o apagar, no «{pedido}»")
+        sandbox_codex = "respetar"
     drive = expandir(datos.get("drive")) or detectar_drive()
     compartidas = expandir(datos.get("compartidas")) or (os.path.join(drive, "SharedDrives") if drive else None)
     mydrive = expandir(datos.get("mydrive")) or (os.path.join(drive, "MyDrive") if drive else None)
@@ -229,4 +244,5 @@ def cargar() -> Maquina:
         agentes=agentes,
         reglas_claude=expandir(datos.get("reglas_claude")),
         mcp_claude=mcp_claude,
+        sandbox_codex=sandbox_codex,
     )

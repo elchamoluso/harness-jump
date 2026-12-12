@@ -49,20 +49,20 @@ class Vistas(Entorno):
         self.assertIn(("AGENTS.md", "cortado"), ins.vista_agy(niveles, ruta, None)[ruta])
 
     def test_agy_con_git_sube_hasta_la_raiz_del_repo(self):
-        ctesp = self.u("Study", "05-Program")
-        os.makedirs(os.path.join(ctesp, ".git"))
+        programa = self.u("Study", "05-Program")
+        os.makedirs(os.path.join(programa, ".git"))
         ruta, niveles = self.cadena("Study", "05-Program", "2o-ano")
-        v = ins.vista_agy(niveles, ruta, ctesp)
-        self.assertEqual(v[ctesp], [("AGENTS.md", "carga")])
+        v = ins.vista_agy(niveles, ruta, programa)
+        self.assertEqual(v[programa], [("AGENTS.md", "carga")])
         self.assertIn(("AGENTS.md", "no"), v[self.u("Study")])
 
     def test_codex_limite_acumulado(self):
-        ctesp = self.u("Study", "05-Program")
+        programa = self.u("Study", "05-Program")
         ruta, niveles = self.cadena("Study", "05-Program")
         # Con la raíz del repo en Study, el AGENTS.md grande de arriba se come el límite.
         v = ins.vista_codex(niveles, ruta, self.u("Study"), max_bytes=1000)
         self.assertEqual(v[self.u("Study")], [("AGENTS.md", "cortado")])
-        self.assertEqual(v[ctesp], [("AGENTS.md", "fuera")])
+        self.assertEqual(v[programa], [("AGENTS.md", "fuera")])
 
     def test_codex_lee_claude_md_si_se_lo_dicen(self):
         ruta, niveles = self.cadena("Organization", "02-teams", "team-a")

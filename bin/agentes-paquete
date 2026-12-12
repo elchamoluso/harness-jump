@@ -1,0 +1,28 @@
+#!/bin/sh
+# agentes-paquete — el «agentes» que instalan pip y pipx: pyproject.toml lo pone con ese nombre en el bin del entorno
+# (shared-scripts). Arranca harness-jump con «python -I», como bin/agentes en un clon: así Python no carga nada del
+# PYTHONPATH, de la carpeta actual ni del site del usuario (un sitecustomize.py, un json.py…) antes que el
+# cortafuegos (C29). El lanzador que escribe pip para un [project.scripts] no puede: su Python arranca sin -I, y el
+# site ya ha corrido cuando llega a su primera línea.
+#
+# El Python es el del entorno donde se instaló, el que está junto a este archivo. Se siguen los enlaces (pipx enlaza
+# ~/.local/bin/agentes hasta aquí) sin «readlink -f», que el macOS de antes de la 12.3 no tiene, y con un PATH fijo,
+# para que no cuente un «readlink» de la carpeta actual. sys.argv[0] sigue siendo este archivo, como con el lanzador
+# de pip: el cortafuegos protege el script con que se lanzó.
+p=$0
+case $p in */*) ;; *) p=./$p ;; esac
+n=0
+while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+    l=$(PATH=/usr/bin:/bin readlink "$p") || break
+    case $l in /*) p=$l ;; *) p=${p%/*}/$l ;; esac
+    n=$((n + 1))
+done
+d=${p%/*}
+for py in "$d/python3" "$d/python"; do
+    if [ -x "$py" ]; then
+        exec "$py" -I -c 'import sys; sys.argv[:2] = sys.argv[1:2]; from agentes.cli import main; sys.exit(main())' \
+            "$0" "$@"
+    fi
+done
+printf 'agentes: no encuentro el Python de su entorno junto a %s\n' "$p" >&2
+exit 127

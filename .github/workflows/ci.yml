@@ -35,5 +35,74 @@ jobs:
         run: |
           bash modules/gws-cuentas/tests/resolver.sh
           bash modules/gws-cuentas/tests/shim.sh
+          bash modules/gws-cuentas/tests/gcuenta.sh
           bash modules/graphify-global/tests/resolver.sh
           bash modules/graphify-global/tests/shim.sh
+      - uses: actions/setup-node@v4
+        if: matrix.python-version == '3.11'
+        with:
+          node-version: "20"
+      - name: Optional module suite (rutas-jump)
+        if: matrix.python-version == '3.11'
+        run: |
+          # zsh, so the syntax suite also checks the scripts the way macOS loads them
+          command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
+          bash modules/rutas-jump/tests/ejecutar.sh
+      - name: Optional module suite (skillspector, with a fake uv)
+        if: matrix.python-version == '3.11'
+        run: bash modules/skillspector/tests/instalar.sh
+      - name: Optional module suite (security-audit, with a fake agentes, git and node)
+        if: matrix.python-version == '3.11'
+        run: bash modules/security-audit/tests/instalar.sh
+
+  guardian:
+    # The skill guardian end to end, with the real SkillSpector: install.sh pins it, then real.sh scans and installs
+    # the two fixture skills in a temporary HOME, and the security-audit module fetches its pinned commit from GitHub
+    # and is held back until that version is accepted. Needs PyPI, api.osv.dev and github.com.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv (pinned)
+        run: python -m pip install --disable-pip-version-check "uv==0.12.23"
+      - name: Install SkillSpector with the module
+        run: bash modules/skillspector/install.sh
+      - name: The guardian with the real scanner
+        run: bash modules/skillspector/tests/real.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: security-audit through the guardian
+        run: bash modules/security-audit/tests/real.sh
+
+  package:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build the sdist, and the wheel from the sdist
+        run: |
+          python -m pip install --disable-pip-version-check build
+          python -m build --outdir dist .
+      - name: Install the wheel in a clean venv and use it like a newcomer
+        run: |
+          python -m venv "$RUNNER_TEMP/paquete"
+          "$RUNNER_TEMP/paquete/bin/pip" install --disable-pip-version-check dist/*.whl
+          bash tests/paquete.sh "$RUNNER_TEMP/paquete/bin/agentes"
+      - name: Install it with pipx too, and use it through the link pipx makes
+        # The runner's pipx (1.16, pip backend) wants pip 26.1 or later in its shared environment, and that pip needs
+        # Python 3.10 or later: there, pipx cannot install anything for 3.9. The step above still installs it on 3.9.
+        if: matrix.python-version != '3.9'
+        run: |
+          export PIPX_HOME="$RUNNER_TEMP/pipx" PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
+          pipx --version
+          pipx install --python "$(command -v python)" dist/*.whl
+          bash tests/paquete.sh "$PIPX_BIN_DIR/agentes"

@@ -23,12 +23,14 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
                                        crea ~/.config/agentes/maquina.conf y opcionalmente templates/brain
   agentes demo [--output DIR] [--keep] ejecuta una demo offline completa en sandbox sin credenciales
   agentes surfaces [--json]            tabla declarativa (SurfaceSpec) de los CLIs soportados
-  agentes validar [ruta] [--surface S] [--strict] [--json]
+  agentes validar [ruta] [--surface S] [--strict] [--arreglar] [--json]
                                        valida hooks, skills, scripts y subagentes declarativos
   agentes eval [suite] [--harness DIR] [--rollouts N] [--save F] [--compare B] [--tag T] [--json]
                                        evalúa conducta y guardrails (fallo técnico = None)
-  agentes reflexionar [--harness DIR] [--eval-suite S] [--mode parallel|sequential] [--aplicar] [--json]
-                                       bucle Propose -> Probe -> Compose y EXPERIENCE.md
+  agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated|sequential] [--aplicar] [--json]
+                                       bucle Propose -> Probe -> Compose y EXPERIENCE.md: solo adopta lo
+                                       que la suite mide como mejora; sale con 1 si hubo propuestas y
+                                       ninguna mejoró
   agentes ledger [--last N] [--kind K] [--agent A] [--since TS] [--summary] [--json]
                                        consulta el ledger de ejecuciones, bloqueos y costes
   agentes env-exec [--channel CH] [--keep VAR] -- <cmd...>
@@ -48,7 +50,18 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes mcp [ruta]                   qué MCP valen en esa carpeta y si los tiene cada agente
   agentes mcp claude [--aplicar]       dónde le falta a Claude registrar un MCP de su alcance (y lo registra)
   agentes hook claude|agy|codex        el contexto de inicio de sesión (lo lanzan los hooks de cada agente)
-  agentes doctor                       revisa la instalación en esta máquina
+  agentes doctor [--json]              revisa la instalación en esta máquina y dice cómo arreglar cada fallo
+  agentes skill escanear <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--json]
+                                       escanea una skill con SkillSpector (carpeta o https://…), sin instalarla
+  agentes skill instalar <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--forzar]
+                                       la escanea y, si pasa, la instala para Claude, Codex y agy
+                                       (solo el usuario; --forzar, además, en su terminal)
+  agentes skill revisar [nombre…] [--informe F.md] [--paralelo N] [--de-nuevo]
+                                       escanea las skills que ya hay (las de Claude, sus plugins, Codex y agy)
+  agentes skill aceptar <nombre>       deja pasar una skill instalada que no pasó (solo el usuario, en su terminal)
+  agentes skill quitar <nombre>        quita una skill que instaló el guardián, de Claude, Codex y agy (solo el usuario)
+  agentes skill reglas                 las «permissions.deny» del guardián para Claude, en JSON (para ponerlas a
+                                       mano si tu ~/.claude/settings.json está en la Drive)
   agentes version
 """
 
@@ -74,8 +87,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     orden = "contexto"
     if argv and argv[0] in ("contexto", "revisar", "doctor", "version", "maquina", "sincronizar", "memoria", "mcp",
                             "iniciar", "mantener", "init", "demo", "surfaces", "validar", "ledger", "eval",
-                            "reflexionar"):
+                            "reflexionar", "skill"):
         orden = argv.pop(0)
+    if orden == "skill":
+        if not argv or argv[0] not in ("escanear", "instalar", "revisar", "aceptar", "quitar", "reglas"):
+            print("uso: agentes skill escanear|instalar|revisar|aceptar|quitar|reglas …", file=sys.stderr)
+            return 2
+        orden = "skill " + argv.pop(0)
     if orden == "mcp" and argv and argv[0] == "claude":
         orden = "mcp claude"
         argv.pop(0)
@@ -112,23 +130,29 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif orden == "mcp claude":
         ap.add_argument("--aplicar", action="store_true", help="registra los que faltan (sin esto, solo informa)")
     elif orden == "init":
-        ap.add_argument("--drive", help="ruta raíz de Google Drive")
+        ap.add_argument("--drive", help="la raíz de Google Drive o una carpeta local (sus subcarpetas son los proyectos)")
         ap.add_argument("--maquina", help="identificador de esta máquina")
         ap.add_argument("--dev", default="~/dev", help="carpeta raíz de repos locales")
         ap.add_argument("--agentes", help="lista separada por comas de CLIs permitidos (claude,agy,codex)")
         ap.add_argument("--mantenedora", action="store_true", help="marca esta máquina como mantenedora de Drive")
-        ap.add_argument("--brain-template", action="store_true", help="copia templates/brain/ a <drive>/SharedDrives/Cerebro")
+        ap.add_argument("--brain-template", action="store_true",
+                        help="copia templates/brain/ al Cerebro: <drive>/SharedDrives/Cerebro o, con una carpeta local, "
+                             "<carpeta>/Cerebro")
         ap.add_argument("--force", action="store_true", help="sobrescribe maquina.conf si ya existe")
     elif orden == "demo":
         ap.add_argument("--output", help="carpeta donde dejar el sandbox de demo")
         ap.add_argument("--keep", action="store_true", help="conserva la carpeta temporal al terminar")
     elif orden == "surfaces":
         ap.add_argument("--json", action="store_true")
+    elif orden == "doctor":
+        ap.add_argument("--json", action="store_true", help="la misma comprobación, en JSON (con el remedio de cada fallo)")
     elif orden == "validar":
         ap.add_argument("ruta", nargs="?", default=None)
-        ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, opencode, all)")
+        ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, all)")
         ap.add_argument("--strict", action="store_true", help="falla también con avisos")
         ap.add_argument("--json", action="store_true")
+        ap.add_argument("--arreglar", action="store_true",
+                        help="añade al AGENTS.md de la raíz una línea por cada skill sin disparador claro (enseña el diff)")
     elif orden == "ledger":
         ap.add_argument("--last", type=int, default=20)
         ap.add_argument("--kind", default=None)
@@ -150,11 +174,32 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--eval-report", default=None)
         ap.add_argument("--handoffs", default=None)
         ap.add_argument("--eval-suite", default=None)
-        ap.add_argument("--mode", choices=("parallel", "sequential"), default="parallel")
+        ap.add_argument("--mode", choices=("isolated", "sequential", "parallel"), default="isolated",
+                        help="isolated: cada propuesta sola contra la base, una detrás de otra («parallel» es su "
+                             "nombre antiguo: nunca corrió en paralelo); sequential: cada una sobre las ya adoptadas")
         ap.add_argument("--rollouts", type=int, default=1)
         ap.add_argument("--aplicar", action="store_true")
         ap.add_argument("--experience-out", default=None)
         ap.add_argument("--json", action="store_true")
+    elif orden in ("skill escanear", "skill instalar"):
+        ap.add_argument("origen", help="una carpeta con SKILL.md, o un repositorio por https (GitHub: también /tree/…)")
+        ap.add_argument("--skill", help="cuál, si el origen trae varias (por su nombre)")
+        ap.add_argument("--ruta", help="la carpeta de la skill dentro del origen")
+        ap.add_argument("--ref", help="la rama, la etiqueta o el commit (solo con git)")
+        ap.add_argument("--llm", action="store_true",
+                        help="añade el análisis con LLM, con el CLI de Claude (claude_cli); más lento")
+        if orden == "skill escanear":
+            ap.add_argument("--json", action="store_true")
+        else:
+            ap.add_argument("--forzar", action="store_true",
+                            help="instálala aunque no pase (solo el usuario, en su terminal, escribiendo el nombre)")
+    elif orden == "skill revisar":
+        ap.add_argument("nombres", nargs="*", help="solo estas (por defecto, todas)")
+        ap.add_argument("--informe", help="deja un informe en Markdown en esta ruta")
+        ap.add_argument("--paralelo", type=int, default=2, help="escaneos a la vez (por defecto, 2)")
+        ap.add_argument("--de-nuevo", action="store_true", help="también las que ya tienen veredicto")
+    elif orden in ("skill aceptar", "skill quitar"):
+        ap.add_argument("nombre")
     a = ap.parse_args(argv)
 
     if orden == "version":
@@ -182,6 +227,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"agentes validar: «{objetivo}» no es una carpeta", file=sys.stderr)
             return 2
         supr = [s.strip() for s in a.surface.split(",") if s.strip()] if a.surface else None
+        if a.arreglar:
+            try:
+                nuevo, diff = validar.arreglar_triggers(os.path.expanduser(objetivo), surfaces=supr)
+            except KeyError as err:
+                print(f"agentes validar: {err}", file=sys.stderr)
+                return 2
+            if nuevo is None and diff:
+                print(f"agentes validar --arreglar: {diff}", file=sys.stderr)
+                return 1
+            # Con --json, stdout es solo el JSON: el diff y lo que se escribió van a stderr.
+            aviso = sys.stderr if a.json else sys.stdout
+            if nuevo is not None:
+                print(diff, end="" if diff.endswith("\n") else "\n", file=aviso)
+                print(f"→ escrito {bonita(validar.escribir_triggers(os.path.expanduser(objetivo), nuevo))}\n",
+                      file=aviso)
+            else:
+                print("agentes validar --arreglar: no hay skills sin disparador; nada que cambiar\n", file=aviso)
         try:
             res = validar.validar_arbol(objetivo, surfaces=supr)
         except KeyError as err:
@@ -251,22 +313,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not os.path.isdir(h_dir):
             print(f"agentes reflexionar: «{h_dir}» no es una carpeta", file=sys.stderr)
             return 2
-        inf_ref = reflexionar.reflexionar(
-            harness_dir=h_dir,
-            ledger_path=a.ledger_path,
-            eval_report=a.eval_report,
-            handoffs_dir=a.handoffs,
-            eval_suite=a.eval_suite,
-            modo=a.mode,
-            rollouts=a.rollouts,
-            aplicar=a.aplicar,
-            experience_out=a.experience_out,
-        )
+        if a.eval_suite:
+            try:
+                evaluar.cargar_suite(a.eval_suite)    # que una suite mala se diga ya, haya propuestas que medir o no
+            except (OSError, ValueError) as err:
+                print(f"agentes reflexionar: --eval-suite: {err}", file=sys.stderr)
+                return 2
+        try:
+            inf_ref = reflexionar.reflexionar(
+                harness_dir=h_dir,
+                ledger_path=a.ledger_path,
+                eval_report=a.eval_report,
+                handoffs_dir=a.handoffs,
+                eval_suite=a.eval_suite,
+                modo=a.mode,
+                rollouts=a.rollouts,
+                aplicar=a.aplicar,
+                experience_out=a.experience_out,
+            )
+        except (OSError, ValueError) as err:          # como «agentes eval»: un mensaje, no la traza de Python
+            print(f"agentes reflexionar: {err}", file=sys.stderr)
+            return 2
         if a.json:
             print(json.dumps(inf_ref.a_json(), ensure_ascii=False, indent=2))
         else:
             print(reflexionar.formatear_reflexion(inf_ref))
-        return 0
+        # Como puerta de CI: falla si hubo algo que probar y nada mejoró una medida.
+        return 1 if inf_ref.propuestas and not inf_ref.promovidas else 0
     if orden == "init":
         res = onboarding.init_maquina(
             drive=a.drive,
@@ -277,7 +350,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             brain_template=a.brain_template,
             force=a.force,
         )
-        accion = "escrita" if res["wrote_conf"] else "ya existía (usa --force para sobrescribir)"
+        if res["wrote_conf"]:
+            accion = "escrita"
+        elif res["drive_added"]:
+            accion = "ya existía, sin Drive: le añadí la que encontré"
+        else:
+            accion = "ya existía (usa --force para sobrescribir)"
         print(f"✓ configuración {accion}: {bonita(res['conf_path'])}")
         print(f"  máquina: {res['maquina']} · drive: {res['drive'] or 'no detectada'}")
         if res["brain_files"]:
@@ -285,13 +363,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     maquina = cargar()
     if orden == "doctor":
-        salida, fallos = doctor.texto(doctor.comprobar(maquina))
-        print(salida)
+        secciones = doctor.comprobar(maquina)
+        salida, fallos = doctor.texto(secciones)
+        if a.json:
+            print(json.dumps(doctor.a_json(secciones), ensure_ascii=False, indent=2))
+        else:
+            print(salida)
         return 1 if fallos else 0
     if orden == "maquina":
         return _maquina(maquina, a.escribir)
     if orden == "sincronizar":
         return _sincronizar(maquina, a.ensayo)
+    if orden.startswith("skill "):
+        return _skill(maquina, orden, a)
     if orden == "memoria revisar":
         return _memoria_revisar(maquina, a.proyecto, a.arreglar)
     if orden == "memoria enlazar":
@@ -369,9 +453,66 @@ def _maquina(maquina, escribir: bool) -> int:
     return 0
 
 
+def _por_repartir(maquina) -> List[tuple]:
+    """(nombre, carpeta) de las skills que se reparten a Codex y agy en esta máquina."""
+    from . import codex
+    salida = {}
+    if maquina.permite("agy"):
+        salida.update({n: c for n, (c, _) in instalar.skills_agy_deseadas(maquina).items()})
+    if maquina.permite("codex") and codex.real():
+        salida.update(codex.skills_deseadas())
+    return sorted(salida.items())
+
+
+def _repartir(maquina) -> List[str]:
+    """Lo de «agentes sincronizar» que reparte las skills, nada más: tras instalar una, que la vean Codex y agy."""
+    from . import codex
+    cambios = []
+    if maquina.permite("codex") and codex.real():
+        cambios.append(codex.planear_skills())
+    if maquina.permite("agy"):
+        cambios.append(instalar.skills_agy(maquina))
+    lineas = []
+    for c in (c for c in cambios if c):
+        que, ruta, aplicar = c
+        try:
+            aplicar()
+            lineas.append(f"✓ {que} ({bonita(ruta)})")
+        except (OSError, RuntimeError) as e:
+            lineas.append(f"✗ {que}: {e} (repítelo con «agentes sincronizar»)")
+    return lineas
+
+
+def _skill(maquina, orden: str, a) -> int:
+    from . import guardian
+    try:
+        if orden == "skill escanear":
+            return guardian.escanear(a.origen, ref=a.ref, ruta=a.ruta, skill=a.skill, llm=a.llm, como_json=a.json)
+        if orden == "skill instalar":
+            return guardian.instalar(a.origen, ref=a.ref, ruta=a.ruta, skill=a.skill, llm=a.llm, forzar=a.forzar,
+                                     repartir=lambda: _repartir(maquina))
+        if orden == "skill revisar":
+            return guardian.revisar(a.nombres or None, informe_md=a.informe, paralelo=a.paralelo, de_nuevo=a.de_nuevo)
+        if orden == "skill aceptar":
+            return guardian.aceptar(a.nombre)
+        if orden == "skill quitar":
+            return guardian.quitar(a.nombre, repartir=lambda: _repartir(maquina))
+        print(json.dumps({"permissions": {"deny": guardian.reglas_claude()}}, indent=2, ensure_ascii=False))
+        return 0
+    except guardian.Error as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 2
+
+
 def _sincronizar(maquina, ensayo: bool) -> int:
     t0 = time.monotonic()
     fallos = 0
+    from . import guardian
+    try:
+        guardian.antes_de_repartir(_por_repartir(maquina), ensayo=ensayo)
+    except (OSError, guardian.Error) as e:     # el guardián no para la sincronización: lo nuevo, sin escanear, espera
+        print(f"✗ guardián: {e}")
+        fallos += 1
     for que, ruta, aplicar in instalar.planear(maquina):
         if ensayo:
             print(f"~ {que} ({bonita(ruta)})")
@@ -383,6 +524,9 @@ def _sincronizar(maquina, ensayo: bool) -> int:
             fallos += 1
             continue
         print(f"✓ {que} ({bonita(ruta)})")
+    from . import codex
+    if maquina.permite("codex") and codex.real() and codex.sin_tomllib():
+        print(f"⚠ Codex: {codex.sin_tomllib()}")       # sin esto saldría 0 sin decir que no lo ha tocado
     for c in generar.planear(maquina):
         bytes_ = len(c.despues.encode("utf-8"))
         if c.error:

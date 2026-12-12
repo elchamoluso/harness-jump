@@ -61,7 +61,54 @@ REGLAS_DEFECTO: List[Regla] = [
     ),
 ]
 
-REGLAS: List[Regla] = list(REGLAS_DEFECTO)
+# Instalar skills, plugins o MCP: ningún agente lo hace por su cuenta (plan del 12-dic-2026). Las skills entran por
+# «agentes skill instalar», que las escanea antes (guardian.py) y solo lanza el usuario; los plugins y los MCP también
+# los instala él. Valen
+# siempre, también con una rules.json del Cerebro que sustituya las de fábrica: son una barrera, no una opción. Lo
+# mismo, para Claude Code, en «permissions.deny» (guardian.reglas_claude); y escribir en las carpetas donde viven
+# lo para el cortafuegos de agy (guardian.rutas_protegidas).
+POR_QUE_INSTALAR = ("Los agentes no instalan skills, plugins ni MCP por su cuenta. Una skill se le propone al usuario "
+                    "(con el informe de «agentes skill escanear») y la instala él, en su terminal, con «agentes skill "
+                    "instalar <origen>», que antes la escanea con SkillSpector; un plugin o un MCP también se le "
+                    "propone y lo instala él.")
+SKILLS_NPX = ["skills", "skills@latest"]
+REGLAS_INSTALACION: List[Regla] = [
+    (["npx", SKILLS_NPX], "forbidden", POR_QUE_INSTALAR,
+     ["npx skills add vercel-labs/agent-skills", "npx skills@latest add owner/repo -g"], ["npx prettier --check ."]),
+    (["npx", ["-y", "--yes"], SKILLS_NPX], "forbidden", POR_QUE_INSTALAR,
+     ["npx -y skills add owner/repo"], ["npx -y prettier ."]),
+    (["bunx", SKILLS_NPX], "forbidden", POR_QUE_INSTALAR, ["bunx skills add owner/repo"], ["bunx prettier ."]),
+    (["pnpx", SKILLS_NPX], "forbidden", POR_QUE_INSTALAR, ["pnpx skills add owner/repo"], ["pnpx prettier ."]),
+    (["pnpm", "dlx", SKILLS_NPX], "forbidden", POR_QUE_INSTALAR, ["pnpm dlx skills add owner/repo"],
+     ["pnpm dlx prettier ."]),
+    (["claude", ["plugin", "plugins"], ["install", "enable", "update"]], "forbidden", POR_QUE_INSTALAR,
+     ["claude plugin install figma@claude-plugins-official", "claude plugins enable x@y"], ["claude plugin list"]),
+    (["claude", ["plugin", "plugins"], "marketplace", ["add", "update"]], "forbidden", POR_QUE_INSTALAR,
+     ["claude plugin marketplace add anthropics/skills"], ["claude plugin marketplace list"]),
+    (["claude", "mcp", ["add", "add-json", "add-from-claude-desktop"]], "forbidden", POR_QUE_INSTALAR,
+     ["claude mcp add fs -- npx -y server", "claude mcp add-json x {}"], ["claude mcp list"]),
+    (["codex", "mcp", "add"], "forbidden", POR_QUE_INSTALAR, ["codex mcp add fs -- npx -y server"],
+     ["codex mcp list"]),
+    (["codex", "plugin", "add"], "forbidden", POR_QUE_INSTALAR, ["codex plugin add x"], ["codex plugin list"]),
+    (["codex", "plugin", "marketplace", ["add", "upgrade"]], "forbidden", POR_QUE_INSTALAR,
+     ["codex plugin marketplace add owner/repo"], ["codex plugin marketplace list"]),
+    (["agy", ["plugin", "plugins"], ["install", "import", "enable"]], "forbidden", POR_QUE_INSTALAR,
+     ["agy plugin install x@y", "agy plugins import claude"], ["agy plugin list"]),
+    (["agy", "mcp", ["add", "enable"]], "forbidden", POR_QUE_INSTALAR, ["agy mcp add fs npx -y server"],
+     ["agy mcp list"]),
+]
+
+
+def con_instalacion(reglas: List[Regla]) -> List[Regla]:
+    """Las reglas, con las de instalación siempre (sin repetirlas)."""
+    salida = list(reglas)
+    for r in REGLAS_INSTALACION:
+        if not any(r[0] == x[0] and r[1] == x[1] for x in salida):
+            salida.append(r)
+    return salida
+
+
+REGLAS: List[Regla] = con_instalacion(REGLAS_DEFECTO)
 
 # Copia local de la última rules.json del Cerebro que se pudo leer (AGENTES_RULES_COPIA la cambia).
 COPIA_DEFECTO = "~/.cache/agentes/rules.json"
@@ -97,7 +144,14 @@ def ruta_rules_json(cerebro: Optional[str] = None) -> Optional[str]:
 
 
 def cargar_reglas_seguro(cerebro: Optional[str] = None) -> Optional[List[Regla]]:
-    """Como `cargar_reglas`, pero devuelve `None` si Drive/Cerebro o rules.json existe pero no se deja leer."""
+    """Como `cargar_reglas`, pero devuelve `None` si Drive/Cerebro o rules.json existe pero no se deja leer. Lleva
+    siempre las de instalación."""
+    r = _cargar_reglas_seguro(cerebro)
+    return None if r is None else con_instalacion(r)
+
+
+def _cargar_reglas_seguro(cerebro: Optional[str] = None) -> Optional[List[Regla]]:
+    """La de arriba, sin las de instalación."""
     env_path = os.environ.get("AGENTES_RULES_JSON")
     if env_path:
         ruta = os.path.expanduser(env_path)
@@ -133,18 +187,21 @@ def ruta_copia() -> str:
 
 
 def _guardar_copia(texto: str) -> None:
-    ruta = ruta_copia()
+    """Deja en la copia local la rules.json que se acaba de leer. La copia es una ayuda: nada de lo que pase aquí
+    impide que valgan las reglas leídas (C7: una copia con bytes que no eran UTF-8 tumbaba la carga, y fuera de un
+    encargo el cortafuegos no decidía nada)."""
     try:
-        with open(ruta, encoding="utf-8") as fh:
-            if fh.read() == texto:
-                return
-    except OSError:
-        pass
-    try:
+        ruta = ruta_copia()
+        try:
+            with open(ruta, encoding="utf-8") as fh:
+                if fh.read() == texto:
+                    return
+        except (OSError, ValueError):        # no está, o no se deja leer (UnicodeDecodeError): se rehace
+            pass
         from .runmark import atomic_write_text  # aquí: runmark carga maquina al escribir
 
         atomic_write_text(ruta, texto, mode=0o600)
-    except Exception:  # noqa: BLE001 — la copia es una ayuda; si no se puede guardar, las reglas valen igual
+    except Exception:  # noqa: BLE001
         pass
 
 
@@ -153,7 +210,8 @@ def cargar_copia() -> Optional[List[Regla]]:
     ruta = ruta_copia()
     if not os.path.isfile(ruta):
         return None
-    return _leer_reglas_archivo(ruta)
+    r = _leer_reglas_archivo(ruta)
+    return None if r is None else con_instalacion(r)
 
 
 def _leer_reglas_archivo(ruta: str, guardar_copia: bool = False) -> Optional[List[Regla]]:
@@ -189,4 +247,4 @@ def cargar_reglas(cerebro: Optional[str] = None, drive_legible: bool = True) -> 
         cargadas = cargar_reglas_seguro(cerebro)
         if cargadas is None:
             cargadas = cargar_copia()
-    return list(REGLAS_DEFECTO) if cargadas is None else cargadas
+    return con_instalacion(REGLAS_DEFECTO) if cargadas is None else con_instalacion(cargadas)

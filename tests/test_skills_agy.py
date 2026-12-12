@@ -66,6 +66,30 @@ class SkillsAgy(Entorno):
         with open(os.path.join(seo, "SKILL.md"), encoding="utf-8") as fh:
             self.assertTrue(fh.read().endswith("más\n"))
 
+    def test_c17_la_copia_lleva_sus_recursos(self):
+        """C17: la copia de una skill sin «name:» se quedaba sin scripts/, references/… y sus rutas relativas fallaban."""
+        origen = os.path.join(self.home, ".claude", "plugins", "cache", "genericos", "searchfit-seo", "1.0.0",
+                              "skills", "seo-audit")
+        escribir(os.path.join(origen, "scripts", "auditar.py"), "print('ok')\n")
+        escribir(os.path.join(origen, "references", "guia.md"), "# guía\n")
+        escribir(os.path.join(origen, "plantilla.txt"), "x\n")
+        instalar.skills_agy(self.maquina)[2]()
+        seo = os.path.join(self.curada, "seo-audit")
+        self.assertFalse(os.path.islink(seo))
+        self.assertEqual(sorted(os.listdir(seo)),
+                         sorted([".agentes", "SKILL.md", "plantilla.txt", "references", "scripts"]))
+        self.assertEqual(os.readlink(os.path.join(seo, "scripts")), os.path.join(origen, "scripts"))
+        with open(os.path.join(seo, "scripts", "auditar.py"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "print('ok')\n")
+        self.assertIsNone(instalar.skills_agy(self.maquina))              # al día: nada que hacer
+        escribir(os.path.join(origen, "assets", "logo.svg"), "<svg/>\n")     # uno nuevo en el original
+        shutil.rmtree(os.path.join(origen, "references"))                  # y otro que desaparece
+        cambio = instalar.skills_agy(self.maquina)
+        self.assertIsNotNone(cambio)
+        cambio[2]()
+        self.assertEqual(sorted(os.listdir(seo)), sorted([".agentes", "SKILL.md", "assets", "plantilla.txt", "scripts"]))
+        self.assertIsNone(instalar.skills_agy(self.maquina))
+
     def test_cuando_figma_admita_a_agy_vuelven_las_de_figma(self):
         escribir(self.u("Cerebro", "mcp.json"), json.dumps({"servidores": {
             "figma": {"url": "https://mcp.figma.com/mcp", "alcance": ["*"], "agentes": ["codex", "agy"]}}}))

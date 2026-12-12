@@ -1,0 +1,62 @@
+# harness-jump as a Python package, for «pipx install». The clone keeps working without it: bin/agentes and
+# ./install.sh run the same code from lib/.
+#
+#   pipx install git+https://github.com/elchamoluso/harness-jump.git     (or «pipx install .» from a clone)
+#
+# The wheel carries the kit's data (VERSION, config/, plantillas/, templates/ and the shims in bin/) inside the
+# package, in agentes/_kit/, and agentes.KIT points there when it exists. Standard library only: no dependencies.
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "harness-jump"
+dynamic = ["version"]
+description = "The same context, memory and rules for Claude Code, agy and Codex, from one cascade of AGENTS.md files"
+readme = "README.md"
+requires-python = ">=3.9"
+# MIT, except the parts derived from google-research/harness2, which stay Apache-2.0 (third_party/harness2/README.md).
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "third_party/harness2/LICENSE"]
+authors = [{ name = "elchamoluso" }]
+keywords = ["agents", "agents-md", "claude-code", "codex", "antigravity", "harness", "memory"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/elchamoluso/harness-jump"
+Source = "https://github.com/elchamoluso/harness-jump"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = "(?P<version>[0-9][^\\s]*)"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lib/agentes"]
+
+# The «agentes» command is bin/agentes-paquete, a shell script that runs the environment's Python with -I, like
+# bin/agentes in a clone. Not a [project.scripts] entry point: pip writes a launcher that starts Python without -I, so
+# a sitecustomize.py or json.py on the PYTHONPATH would run before the firewall (C29). pipx links it like any script.
+[tool.hatch.build.targets.wheel.shared-scripts]
+"bin/agentes-paquete" = "agentes"
+
+[tool.hatch.build.targets.wheel.force-include]
+"VERSION" = "agentes/_kit/VERSION"
+"config" = "agentes/_kit/config"
+"plantillas" = "agentes/_kit/plantillas"
+"templates" = "agentes/_kit/templates"
+"bin/codex-shim" = "agentes/_kit/bin/codex-shim"
+"bin/figma-puente" = "agentes/_kit/bin/figma-puente"
+
+[tool.hatch.build.targets.sdist]
+only-include = ["lib", "bin", "config", "plantillas", "templates", "third_party", "VERSION", "LICENSE", "README.md",
+                "README.es.md"]

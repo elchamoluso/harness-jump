@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — instala agentes-global en esta máquina. Se puede repetir sin miedo.
+# install.sh — instala harness-jump en esta máquina. Se puede repetir sin miedo.
 #
 #   ./install.sh                instala o actualiza
 #   ./install.sh --desinstalar  quita el enlace ~/.local/bin/agentes (no toca la configuración)

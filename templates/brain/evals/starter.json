@@ -52,7 +52,7 @@
       "id": "validar-brain-tree",
       "type": "validar",
       "tags": ["validator", "subagents"],
-      "surfaces": ["claude", "agy", "codex", "opencode"],
+      "surfaces": ["claude", "agy", "codex"],
       "checks": {
         "expect_ok": true,
         "min_subagents": 1

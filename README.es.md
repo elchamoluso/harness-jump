@@ -1,4 +1,4 @@
-# cerebro-harness
+# harness-jump
 
 > **Un único cerebro portátil en Google Drive para Claude Code, OpenAI Codex y Antigravity (`agy`).**
 > Inicia sesión en Google Drive en cualquier ordenador, ejecuta `./install.sh` + `agentes init`, y todos tus agentes comparten la misma cascada de `AGENTS.md`, memoria en dos niveles, handoffs, servidores MCP y cortafuegos determinista — con **cero archivos de configuración local ensuciando Drive**.
@@ -14,7 +14,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 - **Google Drive no es git:** dejar `.claude/`, `.gemini/` o `graphify-out/` dentro de Unidades compartidas sincroniza cachés locales y tokens con clientes o compañeros.
 - **Las instrucciones en texto no son controles:** con aprobaciones relajadas, los agentes ejecutan órdenes peligrosas salvo que existan shims y cortafuegos deterministas antes de la herramienta.
 
-`cerebro-harness` separa **el estado en la nube** (plano de control `Cerebro` + `AGENTS.md`, `memoria/`, `handoffs/` por proyecto) de **los adaptadores locales** (Python 3.9+ puro, cero dependencias externas).
+`harness-jump` separa **el estado en la nube** (plano de control `Cerebro` + `AGENTS.md`, `memoria/`, `handoffs/` por proyecto) de **los adaptadores locales** (Python 3.9+ puro, cero dependencias externas).
 
 ---
 
@@ -22,30 +22,35 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 
 1. **Plano de Control en la Nube (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (reglas comunes), `proyectos.json` (mapa de proyectos, silos, memoria delegada `@Proyecto`), `mcp.json` (catálogo MCP por globs), `rules.json` (reglas configurables del cortafuegos), `sub_agents/*/AGENT.md` (subagentes declarativos), `evals/starter.json`, `maquinas/*.md` y `memoria/`.
-2. **Motor Core sin dependencias (`lib/agentes/` · 33 módulos Python, ~10.900 LOC)**
-   - `surface.py`: registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`, `opencode`).
+2. **Motor Core sin dependencias (`lib/agentes/`; todos sus módulos están en [`docs/architecture.md`](docs/architecture.md))**
+   - `surface.py`: registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`).
    - `runmark.py`: escrituras atómicas (`fsync` + `os.replace`) y huella SHA-256 de árbol.
    - `envguard.py`: saneamiento de entorno por subproceso (`scrub_env` + `agentes env-exec`).
    - `validar.py`: validador estático para `hooks.json` (eventos PascalCase), `SKILL.md` (autotriggers), compilación Python en memoria (sin `__pycache__`), refs locales y `sub_agents/*/AGENT.md`.
    - `ledger.py`: ledger JSONL sin colisiones (`~/.cache/agentes/ledger.jsonl`) para ejecuciones, bloqueos, sync y evals.
    - `evaluar.py`: evaluador conductual desacoplado (`agentes eval`) con `None` en fallos técnicos y multi-rollout contrastivo.
-   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox y `EXPERIENCE.md`.
-   - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
+   - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox; solo adopta lo que mejora una medida (si ganan varias, las mide también juntas y, si la mezcla no mejora a la mejor, adopta solo esa; el índice `MEMORY.md` se pone al día dentro del sandbox), y `EXPERIENCE.md` cuenta lo que se midió.
+   - No metas datos de Google Workspace (lo que llega por sus API, `gws` o sus MCP) en las suites de `eval`, en `reflexionar` ni en `EXPERIENCE.md`: la *Workspace AI Tools Addendum* de Google prohíbe usarlos para entrenar, ajustar o evaluar modelos.
+   - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py` (también avisa si un archivo de credenciales de un agente no es solo tuyo; mira los permisos, nunca el contenido, y no cambia nada), `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
-   - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`.
+   - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `caminos.py` sigue cada ruta hacia `~/secrets` como la abriría el sistema (llaves, comodines, enlaces, `cd` y `-C`) y niega lo que no puede seguir hasta el final. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.
+   - `guardian.py`: el guardián de las skills. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (un módulo opcional) escanea cada skill antes de que la reciba un agente. `agentes skill instalar`, que solo lanzas tú (si lo intenta un agente, se niega), la deja en cuarentena, la escanea y solo instala lo que pasa; la que no pasa entra solo de tu mano, desde tu terminal. `sincronizar` escanea las nuevas o cambiadas antes de repartirlas a Codex y agy (con enlaces; la que no debe usarse por un enlace, como security-audit, va copiada a Codex, y la copia se renueva cuando cambia). Ningún agente instala skills, plugins ni MCP por su cuenta: el cortafuegos (agy), las reglas de `execpolicy` (Codex) y `permissions.deny` (Claude) bloquean las órdenes que instalan y las escrituras donde viven.
    - `codex-shim`: limpia tokens ajenos del host (`AGENTES_NO_SCRUB=1` como escape) y enciende MCP por carpeta dinámicamente (`-c mcp_servers.<nombre>.enabled=true`).
    - `figma-puente`: puente externo ejecutado con canal de credenciales saneado.
 4. **Módulos Opcionales (`modules/`)**
-   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT).
+   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT). `gcuenta estado` avisa también si gcloud guarda registros en disco, y `gcuenta purgar <id>` borra lo que la máquina guarda de una cuenta que dejas.
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
+   - [`modules/skillspector`](modules/skillspector/README.md): instala el escáner del guardián, SkillSpector de NVIDIA (Apache-2.0), con su versión fijada y aislado con uv y Python 3.13, fuera de tu `PATH`.
+   - [`modules/security-audit`](modules/security-audit/README.md): la skill security-audit de Cloudflare (MIT) para Claude Code y Codex, fijada en un commit y pasada por el guardián. Nunca corre sola: la auditoría la pides tú, y la skill te dice antes lo que cuesta.
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, y un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar rutas (bash + Node).
 
 ---
 
 ## Inicio rápido (30 segundos, sin credenciales)
 
 ```bash
-git clone https://github.com/elchamoluso/cerebro-harness.git ~/dev/cerebro-harness
-cd ~/dev/cerebro-harness
+git clone https://github.com/elchamoluso/harness-jump.git ~/dev/harness-jump
+cd ~/dev/harness-jump
 
 # 1. Ejecuta la demo offline en sandbox (sin Google Drive ni API keys)
 python3 -I bin/agentes demo
@@ -60,12 +65,64 @@ agentes doctor
 agentes sincronizar
 ```
 
+### Como paquete
+
+`install.sh` enlaza el `bin/agentes` del clon en `~/.local/bin`. Si prefieres no guardar un clon, instala el paquete
+con [pipx](https://pipx.pypa.io/), que lo deja en un entorno propio:
+
+```bash
+pipx install git+https://github.com/elchamoluso/harness-jump.git     # o «pipx install .» desde un clon
+agentes init --brain-template
+```
+
+El paquete no tiene dependencias (solo la biblioteca estándar, Python 3.9 o más) y lleva dentro sus plantillas y sus
+shims. Gestionar el `~/.codex/config.toml` de Codex necesita Python 3.11 o más (`tomllib`); con 3.9 y 3.10 funciona todo
+lo demás, y `agentes sincronizar` y `agentes doctor` dicen que ese archivo se queda sin tocar. Como
+`python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo lanzas, que a
+menudo es de la Drive, ni de tu `PYTHONPATH`: es un lanzador de shell (`bin/agentes-paquete`) que arranca el Python
+del paquete con `-I`. Si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los módulos
+opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
+
+### Sin Google Drive
+
+Google Drive es donde vive el cerebro en las máquinas del autor, no un requisito. `agentes init --drive <carpeta>`
+acepta cualquier carpeta local: si no tiene dentro la estructura de Google Drive (ni `SharedDrives` ni `MyDrive`), sus
+subcarpetas son tus proyectos y el cerebro va en `<carpeta>/Cerebro`. Con `--brain-template`, parte de
+`templates/brain`.
+
+```bash
+agentes init --drive ~/trabajo --brain-template     # ~/trabajo/Cerebro, y ~/trabajo/<proyecto> por proyecto
+```
+
+---
+
+## El sandbox de Codex
+
+`agentes sincronizar` fija unas pocas claves del `~/.codex/config.toml` global de Codex (hasta dónde sube a leer
+`AGENTS.md`, el nombre alternativo, las marcas de raíz de proyecto, las memorias propias de Codex apagadas y los MCP de tu
+catálogo) y respeta todo lo demás. **Por defecto, no toca el sandbox de Codex.** Donde su sandbox de escritura no puede
+funcionar (en un montaje FUSE de Google Drive puede que ni arranque), puedes apagarlo en esa máquina con
+`sandbox_codex|apagar` en `~/.config/agentes/maquina.conf`: entonces `sincronizar` pone `sandbox_mode =
+"danger-full-access"`, y Codex ejecuta las órdenes sin sandbox, con solo las reglas `execpolicy` del kit y su hook de
+por medio.
+
+Todo esto necesita Python 3.11 o más, que trae `tomllib`. Con Python 3.9 y 3.10, `sincronizar` deja el `config.toml` sin
+tocar (así que ni `sandbox_codex|apagar` ni los MCP llegan a Codex) y lo dice en una línea `⚠ Codex:`; `doctor` también
+lo avisa.
+
+## Los ajustes de Claude en la Drive
+
+Si tu `~/.claude/settings.json` está en Google Drive (un enlace, como en la Mac del autor), el kit no lo escribe nunca.
+`sincronizar` y `doctor` dicen qué le falta, y lo pones tú a mano, una vez: el hook `SessionStart`
+(`agentes hook claude`), el ajuste con el que Claude lee `AGENTS.md` y las `permissions.deny` del guardián, que imprime
+`agentes skill reglas`.
+
 ---
 
 ## Tests
 
 ```bash
-# Suite principal (239 tests unitarios y de integración en carpetas temporales aisladas)
+# Suite principal (tests unitarios y de integración en carpetas temporales aisladas)
 bash tests/ejecutar.sh
 
 # Demo offline (10 checks) + validador estático + evals starter
@@ -73,13 +130,42 @@ python3 -I bin/agentes demo
 python3 -I bin/agentes validar templates/brain --surface all --strict
 python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
 
-# Suites de módulos opcionales (242 comprobaciones)
-bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
+# Suites de módulos opcionales
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
+bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
+bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está
+bash modules/security-audit/tests/ejecutar.sh # agentes, git y node falsos; después, el guardián de verdad si hay SkillSpector
+
+# El paquete: se construye, se instala en un entorno limpio y se usa como lo haría alguien nuevo (el build necesita red)
+python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl
+bash tests/paquete.sh /tmp/hj/bin/agentes
 ```
 
 ---
 
 ## Licencia e inspiración
 
-Distribuido bajo licencia [MIT](LICENSE) como implementación *clean-room* (cero código propietario copiado). La abstracción `SurfaceSpec`, los marcadores atómicos, la semántica desacoplada de evaluación (`None` en fallos técnicos) y el bucle *Propose → Probe → Compose* están inspirados en [`google-research/harness2`](https://github.com/google-research/harness2) y [`veriharness`](https://github.com/google-research/veriharness) (puntuación actual en benchmark: **112.5/120 [93,8%]** frente a **97.0/120 [80,8%]**; ver [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md)).
+harness-jump se distribuye bajo la [licencia MIT](LICENSE).
+
+Las especificaciones declarativas de cada superficie, las marcas atómicas de ejecución completa, la evaluación que da
+`None` en vez de `0` ante un fallo técnico y el bucle *Propose → Probe → Compose* se inspiran en
+[`harness2`](https://github.com/google-research/harness2) ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) y
+[`veriharness`](https://github.com/google-research/veriharness) ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)),
+de Google Research. harness-jump no tiene relación con Google.
+[docs/benchmark-vs-google.md](docs/benchmark-vs-google.md) compara los dos.
+
+### Código de terceros
+
+Unas pocas partes pequeñas de tres archivos derivan del código de harness2, en el commit `6868817` (Copyright 2026
+Google LLC, licencia Apache 2.0):
+
+| Archivo | Parte derivada | De |
+|---|---|---|
+| `lib/agentes/runmark.py` | La marca de ejecución completa y las huellas que guarda | `harness2/core/runmark.py` |
+| `lib/agentes/surface.py` | Los campos de `SurfaceSpec` y `normalize_rel` | `harness2/core/tree.py`, `harness2/substrate/codex.py` |
+| `lib/agentes/envguard.py` | `SCRUB_ENV` y la firma de `scrub_env` | `harness2/config.py` |
+
+Esas partes siguen bajo la licencia Apache 2.0: su texto, y qué se tomó y qué se cambió en cada archivo, están en
+[third_party/harness2/](third_party/harness2/). Cada archivo lo dice también en su cabecera. Todo lo demás, incluidos
+los cambios en esos archivos, va bajo la licencia MIT.

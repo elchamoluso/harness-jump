@@ -287,6 +287,8 @@ cuentas_entorno_gws() {
 
 cuentas_entorno_gcloud() {
     export CLOUDSDK_CONFIG=$GC_GCLOUD_DIR
+    # Sin esto, gcloud (y gsutil y bq) guarda en <espacio>/logs cada orden con su salida, y ahí pueden quedar tokens.
+    export CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true
     # Variables que pisarían la cuenta, el proyecto o las credenciales del espacio.
     unset CLOUDSDK_ACTIVE_CONFIG_NAME CLOUDSDK_CORE_ACCOUNT CLOUDSDK_CORE_PROJECT \
         CLOUDSDK_AUTH_ACCESS_TOKEN_FILE CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE \

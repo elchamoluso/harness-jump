@@ -73,6 +73,37 @@ class Hook(Entorno):
         self.assertIn("léelos enteros con `cat`", texto)
         self.assertIn("Study/AGENTS.md", texto)
 
+    def test_c18_codex_recibe_el_override_de_arriba(self):
+        """C18: Codex lee AGENTS.override.md antes que AGENTS.md; el hook le daba el AGENTS.md que el override tapa, y
+        nada en una carpeta que solo tenía el override."""
+        escribir(self.u("Study", "04-Track", "AGENTS.override.md"), "# Track override\nmanda esta\n")
+        escribir(os.path.join(self.ufcd, "AGENTS.override.md"), "# Solo override\n")
+        ficha = os.path.join(self.ufcd, "2026-10-12-ficha")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/AGENTS.override.md", texto)
+        self.assertIn("manda esta", texto)
+        self.assertNotIn("### Study/04-Track/AGENTS.md", texto)
+        self.assertIn("### Study/04-Track/1001 - Course One/AGENTS.override.md", texto)
+        self.assertIn("# Solo override", texto)
+        self.assertIn("### Study/AGENTS.md", texto)                         # sin override: el AGENTS.md
+        # Un override vacío no cuenta (Codex se salta los vacíos): vuelve el AGENTS.md, y el override ya no sale.
+        escribir(self.u("Study", "04-Track", "AGENTS.override.md"), "")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/AGENTS.md", texto)
+        self.assertNotIn("### Study/04-Track/AGENTS.override.md", texto)
+        # Sin AGENTS.md ni override, Codex lee sus project_doc_fallback_filenames (codex.py pone CLAUDE.md): el hook
+        # da el mismo (revisión 2 de agy: el test no tenía config.toml y no lo probaba).
+        os.remove(os.path.join(self.ufcd, "AGENTS.override.md"))
+        escribir(os.path.join(self.ufcd, "CLAUDE.md"), "# Notas del curso\nlas de CLAUDE.md\n")
+        config = os.path.join(os.environ["CODEX_HOME"], "config.toml")
+        escribir(config, 'project_doc_fallback_filenames = ["CLAUDE.md"]\n')
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/1001 - Course One/CLAUDE.md", texto)
+        self.assertIn("las de CLAUDE.md", texto)
+        escribir(config, "")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertNotIn("las de CLAUDE.md", texto)
+
     def test_reanudar_es_corto(self):
         texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd, "source": "resume"})))
         self.assertNotIn("# Memoria", texto)
@@ -130,7 +161,8 @@ class Instalar(Entorno):
 
     def test_aplica_y_es_idempotente(self):
         cambios = instalar.planear()
-        self.assertEqual(len(cambios), 5)          # hook y modo AGENTS.md de Claude; hook, skills y figma-puente de agy
+        self.assertEqual(len(cambios), 6)          # hook, modo AGENTS.md y reglas del guardián de Claude; hook,
+                                                   # skills y figma-puente de agy
         for _, _, aplicar in cambios:
             aplicar()
         self.assertEqual(instalar.planear(), [])
@@ -148,4 +180,4 @@ class Instalar(Entorno):
         self.assertIn(os.path.join(self.home, ".local", "share", "agentes", "skills-agy"), entradas)   # la curada
         self.assertNotIn(os.path.join(self.home, ".claude", "skills"), entradas)
         with open(os.path.join(self.home, ".gemini", "config", "hooks.json"), encoding="utf-8") as fh:
-            self.assertIn("agentes-global", json.load(fh))
+            self.assertIn("harness-jump", json.load(fh))

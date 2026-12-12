@@ -1,7 +1,7 @@
 """Decoupled behavioral evaluation (`agentes eval`) with strict None-on-technical-error semantics.
 
-Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/judge.py`)
-and VeriHarness (`veriharness` multi-rollout discrepancy detection):
+Inspired by the ideas of Google Research's harness2 (`harness2/core/judge.py`) and veriharness
+(multi-rollout discrepancy detection); no code taken from them:
 - Every rollout returns a score in `[0.0, 1.0]` or `None` on any technical error (timeout,
   missing executable, crashed judge, invalid JSON, out-of-range score). Technical failures
   never collapse to `0.0`, keeping metrics unbiased.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import shlex
 import shutil
@@ -376,7 +377,8 @@ def _juez_externo(
         if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
             raise ValueError(f"score inválido: {raw_score!r}")
         score = float(raw_score)
-        if score < 0.0 or score > 1.0:
+        # json.loads acepta NaN e Infinity, y con NaN las dos comparaciones dan False (C15).
+        if not math.isfinite(score) or score < 0.0 or score > 1.0:
             raise ValueError(f"score fuera de [0, 1]: {score}")
     except (ValueError, KeyError, TypeError) as err:
         return RolloutResultado(
@@ -394,6 +396,8 @@ def _juez_externo(
         if isinstance(raw_umbral, bool):
             raise ValueError(f"pass_threshold inválido: {raw_umbral!r}")
         umbral = float(raw_umbral)
+        if not math.isfinite(umbral):
+            raise ValueError(f"pass_threshold inválido: {raw_umbral!r}")
     except (TypeError, ValueError) as err:
         return RolloutResultado(
             intento,
@@ -543,8 +547,12 @@ def ejecutar_suite(
     rollouts: int = 1,
     tag: Optional[str] = None,
     registrar_ledger: bool = True,
+    reglas: Optional[str] = None,
 ) -> InformeEval:
-    """Run an evaluation suite against `harness_dir`, returning an `InformeEval`."""
+    """Run an evaluation suite against `harness_dir`, returning an `InformeEval`.
+
+    The firewall tasks use the harness's rules.json unless AGENTES_RULES_JSON is set; «reglas» forces a rules file
+    even then (the reflector measures its sandbox's rules, not the global ones)."""
     t_suite = time.monotonic()
     nombre, tareas_spec = cargar_suite(suite_path)
     if tag:
@@ -555,8 +563,8 @@ def ejecutar_suite(
     n_rollouts = max(1, int(rollouts))
 
     prev_rules = os.environ.get("AGENTES_RULES_JSON")
-    reglas_locales = os.path.join(h_dir, "rules.json")
-    cambio_rules = prev_rules is None and os.path.isfile(reglas_locales)
+    reglas_locales = reglas or os.path.join(h_dir, "rules.json")
+    cambio_rules = (reglas is not None or prev_rules is None) and os.path.isfile(reglas_locales)
     if cambio_rules:
         os.environ["AGENTES_RULES_JSON"] = reglas_locales
 
@@ -581,6 +589,8 @@ def ejecutar_suite(
                     if isinstance(raw_u, bool):
                         raise ValueError("bool")
                     umbral = float(raw_u)
+                    if not math.isfinite(umbral):
+                        raise ValueError("no finito")
                     status = "pass" if mean_score >= umbral else "fail"
                 except (TypeError, ValueError):
                     mean_score = None
@@ -600,13 +610,19 @@ def ejecutar_suite(
             )
     finally:
         if cambio_rules:
-            os.environ.pop("AGENTES_RULES_JSON", None)
+            if prev_rules is None:
+                os.environ.pop("AGENTES_RULES_JSON", None)
+            else:
+                os.environ["AGENTES_RULES_JSON"] = prev_rules
 
     valid_means = [t.mean_score for t in resultados if t.mean_score is not None]
     score_medio = round(sum(valid_means) / len(valid_means), 4) if valid_means else None
     aprobadas = sum(1 for t in resultados if t.status == "pass")
     fallidas = sum(1 for t in resultados if t.status == "fail")
-    errores_tec = sum(1 for t in resultados if t.status == "error")
+    # Una tarea con algún rollout caído cuenta como error técnico aunque los demás den nota: la evaluación quedó
+    # incompleta, y quien la usa (el CLI, la reflexión) tiene que poder rechazarla (C14). La nota sigue siendo la
+    # media de los rollouts que sí la dieron.
+    errores_tec = sum(1 for t in resultados if t.status == "error" or any(r.score is None for r in t.rollouts))
     discrepancias = sum(1 for t in resultados if t.discrepancia)
     dur_total = int((time.monotonic() - t_suite) * 1000)
 
@@ -697,6 +713,9 @@ def formatear_informe(informe: InformeEval, comparacion: Optional[Dict[str, Any]
         marca = "✓" if t.status == "pass" else ("!" if t.status == "error" else "✗")
         ts_sc = "None" if t.mean_score is None else f"{t.mean_score:.2f}"
         disc = " [discrepancia]" if t.discrepancia else ""
+        caidos = [r for r in t.rollouts if r.score is None]
+        if caidos and t.status != "error":
+            disc += f" [{len(caidos)}/{len(t.rollouts)} rollouts con error técnico: {caidos[0].razon}]"
         razon = t.rollouts[0].razon if t.rollouts else ""
         lineas.append(f"  {marca} {t.id:<24} ({t.tipo:<8}) score={ts_sc}{disc} — {razon}")
     lineas.append(

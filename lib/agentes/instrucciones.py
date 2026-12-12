@@ -149,6 +149,19 @@ def vista_agy(niveles: Sequence[Nivel], ruta: str, git: Optional[str], por_hook:
     return v
 
 
+def archivo_codex(n: Nivel, alternativos: Sequence[str] = ()) -> Optional[Tuple[str, int]]:
+    """El archivo que lee Codex en la carpeta de «n», uno por nivel, con su tamaño: AGENTS.override.md, AGENTS.md o el
+    primero de project_doc_fallback_filenames, el primero que no esté vacío. None si no hay ninguno."""
+    for nombre, t in (("AGENTS.override.md", n.override), ("AGENTS.md", n.agents)):
+        if t is not None and t > 0:
+            return nombre, t
+    for alt in alternativos:
+        t = tamano(os.path.join(n.dir, alt))
+        if t:
+            return alt, t
+    return None
+
+
 def vista_codex(niveles: Sequence[Nivel], ruta: str, raiz: Optional[str], max_bytes: int = LIMITE_CODEX,
                 alternativos: Sequence[str] = (), por_hook: bool = False) -> Vista:
     """«raiz» es la raíz de proyecto de Codex (raiz_codex); None: solo la carpeta."""
@@ -157,17 +170,7 @@ def vista_codex(niveles: Sequence[Nivel], ruta: str, raiz: Optional[str], max_by
     usado = 0
     for n in niveles:
         alcanza = _bajo(n.dir, desde) and _bajo(ruta, n.dir)
-        candidato: Optional[Tuple[str, int]] = None
-        for nombre, t in (("AGENTS.override.md", n.override), ("AGENTS.md", n.agents)):
-            if t is not None and t > 0:
-                candidato = (nombre, t)
-                break
-        if candidato is None:
-            for alt in alternativos:
-                t = tamano(os.path.join(n.dir, alt))
-                if t:
-                    candidato = (alt, t)
-                    break
+        candidato = archivo_codex(n, alternativos)
         extra = [("CLAUDE.md", "no")] if (n.claude is not None and not n.claude_puntero and
                                           (candidato is None or candidato[0] != "CLAUDE.md")) else []
         if candidato is None:

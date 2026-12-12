@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# figma-puente — Figma para agy a través de Codex o de Claude (agentes-global: ~/.local/bin/figma-puente apunta
+# figma-puente — Figma para agy a través de Codex o de Claude (harness-jump: ~/.local/bin/figma-puente apunta
 # aquí). agy no entra en el MCP de Figma: Figma solo deja registrarse a los clientes de su catálogo y Antigravity
 # no está (google-antigravity/antigravity-cli#496). Codex y Claude sí, con la cuenta de Figma de cada carpeta y
 # con las skills de Figma, así que agy les pasa la tarea y recibe lo que han hecho.

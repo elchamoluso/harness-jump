@@ -1,6 +1,12 @@
+# Portions of this file (the SurfaceSpec fields name to hook_events and subagent_requires_mode, and
+# normalize_rel) are derived from harness2/core/tree.py and harness2/substrate/codex.py in
+# google-research/harness2 (https://github.com/google-research/harness2, commit 6868817),
+# Copyright 2026 Google LLC, licensed under the Apache License, Version 2.0
+# (third_party/harness2/LICENSE). Changed in 2026 for harness-jump: fields of its own, and its own
+# surfaces and values for Claude Code, agy and Codex.
 """Declarative SurfaceSpec registry for supported agent CLIs.
 
-Inspired by Google Research's Harness2 SurfaceSpec (`harness2/core/tree.py`), all per-CLI
+Derived in part from Google Research's harness2 (see the header above): all per-CLI
 differences (instruction paths, byte caps, skill directory rules, hook events, MCP limits) live
 as immutable data so shared generation, hook injection, and validation logic runs once.
 """
@@ -32,6 +38,8 @@ class SurfaceSpec:
     subagent_dir: str = "sub_agents"
     subagent_requires_mode: bool = False
     global_rules_file: str = ""
+    always_on_default_max: Optional[int] = None   # el tope si nadie lo sube (Codex: 32 KiB sin project_doc_max_bytes)
+    always_on_cascade: bool = False               # True: el tope es de la suma de los AGENTS.md hasta la carpeta
 
 
 CLAUDE_SURFACE = SurfaceSpec(
@@ -77,6 +85,8 @@ CODEX_SURFACE = SurfaceSpec(
     subagent_dir="sub_agents",
     subagent_requires_mode=False,
     global_rules_file="~/.codex/AGENTS.md",
+    always_on_default_max=32 * 1024,
+    always_on_cascade=True,
 )
 
 AGY_SURFACE = SurfaceSpec(
@@ -99,31 +109,10 @@ AGY_SURFACE = SurfaceSpec(
     global_rules_file="~/.gemini/AGENTS.md",
 )
 
-OPENCODE_SURFACE = SurfaceSpec(
-    name="opencode",
-    always_on=("AGENTS.md", "systemprompt.md"),
-    always_on_max=24_000,
-    always_on_cap_reason="Every always-on token competes with the agent output budget.",
-    skill_dir=".opencode/skills",
-    skill_name_rule="must_match",
-    hooks_file=None,
-    hook_events=frozenset(),
-    hook_max_chars=24_000,
-    hook_multi_chunk=False,
-    mcp_tool_name_max=None,
-    supports_folder_mcp=False,
-    supports_native_memory_symlink=False,
-    project_root_markers=(".git",),
-    subagent_dir="sub_agents",
-    subagent_requires_mode=True,
-    global_rules_file="~/.config/opencode/AGENTS.md",
-)
-
 SURFACES: Dict[str, SurfaceSpec] = {
     "claude": CLAUDE_SURFACE,
     "codex": CODEX_SURFACE,
     "agy": AGY_SURFACE,
-    "opencode": OPENCODE_SURFACE,
 }
 
 ACTIVE_CLI_SURFACES: Tuple[str, ...] = ("claude", "agy", "codex")
@@ -139,7 +128,7 @@ def get_surface(name: str) -> SurfaceSpec:
 
 def list_surfaces() -> List[SurfaceSpec]:
     """Return all registered SurfaceSpecs in deterministic order."""
-    return [SURFACES[k] for k in ("claude", "agy", "codex", "opencode")]
+    return [SURFACES[k] for k in ("claude", "agy", "codex")]
 
 
 def normalize_rel(rel: str) -> str:

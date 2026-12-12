@@ -1,7 +1,7 @@
 """Los hooks y las skills de cada agente, en su configuración (lo llama «agentes sincronizar»).
 
 - Claude: el hook SessionStart «agentes hook claude» en ~/.claude/settings.json, sin tocar los demás.
-- agy: ~/.gemini/config/hooks.json (hook con nombre «agentes-global») y ~/.gemini/config/skills.json, que
+- agy: ~/.gemini/config/hooks.json (hook con nombre «harness-jump») y ~/.gemini/config/skills.json, que
   apunta a una carpeta curada (DIR_SKILLS_AGY) con un enlace por skill global: su cupo de skills es fijo y no
   caben todas. Las skills de cada proyecto no van aquí: se las da el hook de inicio, para que no salgan en
   otros proyectos.
@@ -32,7 +32,8 @@ from .util import leer_texto, listar
 
 ORDEN = {"claude": "~/.local/bin/agentes hook claude", "agy": "~/.local/bin/agentes hook agy",
          "codex": "~/.local/bin/agentes hook codex"}
-NOMBRE_HOOK_AGY = "agentes-global"
+NOMBRE_HOOK_AGY = "harness-jump"
+NOMBRES_HOOK_AGY_ANTES = ("agentes-global",)    # el del núcleo antes del cambio de nombre: sale al sincronizar
 ORDEN_CORTAFUEGOS = "~/.local/bin/agentes cortafuegos agy"
 
 
@@ -75,7 +76,7 @@ def _cambio_settings_claude(que: str, falta: Callable[[dict], bool], poner: Call
     if maquina is not None and maquina.en_drive(ruta):
         def no_en_la_drive():
             raise RuntimeError(f"está en la Drive ({os.path.realpath(ruta)}) y el kit no escribe ahí: se pone a mano, "
-                               "una vez (README, «Otras máquinas»)")
+                               "una vez (README.es.md, «Los ajustes de Claude en la Drive»)")
         return (que, ruta, no_en_la_drive)
 
     def aplicar():
@@ -114,6 +115,29 @@ def modo_agents_md_claude(maquina=None) -> Optional[Cambio]:
                                    maquina)
 
 
+def permisos_claude(maquina=None) -> Optional[Cambio]:
+    """Las «permissions.deny» del guardián en ~/.claude/settings.json: Claude no instala skills, plugins ni MCP por su
+    cuenta, ni escribe donde viven; son las mismas reglas que el cortafuegos de agy y las de Codex (guardian.py). Se
+    añaden las que falten; las que hubiera se quedan. Claude Code las respeta también con los permisos saltados."""
+    from . import guardian
+    deseadas = guardian.reglas_claude()
+
+    def falta(datos):
+        perm = datos.get("permissions") if isinstance(datos.get("permissions"), dict) else {}
+        deny = perm.get("deny") if isinstance(perm.get("deny"), list) else []
+        return any(r not in deny for r in deseadas)
+
+    def poner(datos):
+        if not isinstance(datos.get("permissions"), dict):
+            datos["permissions"] = {}
+        if not isinstance(datos["permissions"].get("deny"), list):
+            datos["permissions"]["deny"] = []
+        deny = datos["permissions"]["deny"]
+        deny.extend(r for r in deseadas if r not in deny)
+    return _cambio_settings_claude(f"Claude: {len(deseadas)} reglas «deny» del guardián (no instala skills, plugins "
+                                   "ni MCP por su cuenta)", falta, poner, maquina)
+
+
 def hooks_agy() -> Optional[Cambio]:
     """El SessionStart (el contexto de la carpeta) y el PreToolUse, el cortafuegos con las reglas de Codex más
     ~/secrets (cortafuegos.py), que agy respeta también con --dangerously-skip-permissions."""
@@ -122,8 +146,11 @@ def hooks_agy() -> Optional[Cambio]:
     deseado = {"SessionStart": [{"type": "command", "command": ORDEN["agy"], "timeout": 30}],
                "PreToolUse": [{"matcher": "*", "hooks": [
                    {"type": "command", "command": ORDEN_CORTAFUEGOS, "timeout": 10}]}]}
-    if datos.get(NOMBRE_HOOK_AGY) == deseado:
+    viejos = [n for n in NOMBRES_HOOK_AGY_ANTES if n in datos]
+    if datos.get(NOMBRE_HOOK_AGY) == deseado and not viejos:
         return None
+    for n in viejos:                # con los dos, agy pasaría cada llamada dos veces por el cortafuegos
+        del datos[n]
     datos[NOMBRE_HOOK_AGY] = deseado
     return ("agy: hooks SessionStart «agentes hook agy» y PreToolUse «agentes cortafuegos agy»", ruta,
             lambda: _escribir_json(ruta, datos))
@@ -168,6 +195,7 @@ PLANTILLAS_GWS = ("recipe-", "persona-", "gws-modelarmor")       # las genérica
 SOLO_CLAUDE = {"academy-guide", "brand-guidelines", "claude-api", "discernment-nudge", "skill-creator",
                "web-artifacts-builder"}
 PLUGINS_SOLO_CLAUDE = {"pdf-viewer@genericos"}                    # usa el MCP de PDF de Claude
+SIN_AGY = {"security-audit"}          # Cloudflare no la probó en agy (modules/security-audit): Claude y Codex
 # Las de Figma piden su MCP (use_figma…), que no acepta a agy: el trabajo en Figma lo hace el puente con Codex o
 # Claude, que sí las tienen. Vuelven solas cuando el catálogo le dé a agy un MCP de Figma (figma_en_agy).
 PLUGINS_FIGMA = {"figma@claude-plugins-official", "skills-for-figma@skills-for-figma", "bridge-ds@bridge-ds-local"}
@@ -203,7 +231,8 @@ def skills_agy_deseadas(maquina) -> Dict[str, Tuple[str, Optional[str]]]:
             continue
         for e in sorted(listar(raiz), key=lambda e: e.name):
             n = e.name
-            if (n.startswith(".") or n == "synced" or n.startswith(PLANTILLAS_GWS) or n in SOLO_CLAUDE or n in salida
+            if (n.startswith(".") or n == "synced" or n.startswith(PLANTILLAS_GWS) or n in SOLO_CLAUDE or n in SIN_AGY
+                    or n in salida
                     or (ident is None and n in FIGMA_SUELTAS and not con_figma)):
                 continue
             texto = leer_texto(os.path.join(e.path, "SKILL.md"))
@@ -223,24 +252,35 @@ def _quitar(ruta: str) -> None:
         os.remove(ruta)
 
 
+def _recursos(carpeta: str) -> Dict[str, str]:
+    """Lo que trae una skill además de su SKILL.md (scripts/, references/, assets/…): nombre → ruta."""
+    return {e.name: e.path for e in listar(carpeta) if e.name not in ("SKILL.md", MARCA_COPIA)}
+
+
+def _recursos_al_dia(copia: str, origen: str) -> bool:
+    """¿La copia tiene un enlace por cada recurso de la skill de origen, y nada más?"""
+    quiere, hay = _recursos(origen), _recursos(copia)
+    return set(hay) == set(quiere) and all(os.path.islink(hay[n]) and os.readlink(hay[n]) == quiere[n] for n in quiere)
+
+
 def _plan_curada(curada: str, deseadas: Dict[str, Tuple[str, Optional[str]]]):
     """Qué enlazar, qué copiar (las que no traen «name:») y qué quitar. Solo se toca lo del kit (enlaces y
     carpetas con su marca): lo que haya puesto otro en la carpeta se queda."""
     enlazar: Dict[str, str] = {}
-    copiar: Dict[str, str] = {}
+    copiar: Dict[str, Tuple[str, str]] = {}
     for n, (objetivo, texto) in deseadas.items():
         p = os.path.join(curada, n)
         if texto is None:
             al_dia = os.path.islink(p) and os.readlink(p) == objetivo
         else:
             al_dia = (not os.path.islink(p) and os.path.isfile(os.path.join(p, MARCA_COPIA))
-                      and leer_texto(os.path.join(p, "SKILL.md")) == texto)
+                      and leer_texto(os.path.join(p, "SKILL.md")) == texto and _recursos_al_dia(p, objetivo))
         if al_dia or (os.path.lexists(p) and not _es_nuestra(p)):
             continue
         if texto is None:
             enlazar[n] = objetivo
         else:
-            copiar[n] = texto
+            copiar[n] = (objetivo, texto)
     quitar = sorted(e.name for e in listar(curada) if e.name not in deseadas and _es_nuestra(e.path))
     return enlazar, copiar, quitar
 
@@ -251,7 +291,9 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
     ruta = os.path.join(dir_gemini(), "config", "skills.json")
     gestion = os.path.join(dir_gemini(), "config", ".agentes-skills.json")
     curada = os.path.expanduser(DIR_SKILLS_AGY)
-    deseadas = skills_agy_deseadas(maquina)
+    from . import guardian                    # las que no pasan, y las nuevas sin escanear, no se reparten
+    deseadas = {n: v for n, v in skills_agy_deseadas(maquina).items()
+                if guardian.permitida(v[0], os.path.lexists(os.path.join(curada, n)))}
     enlazar, copiar, quitar = _plan_curada(curada, deseadas)
     datos = _leer_json(ruta) or {}
     antes = set((_leer_json(gestion) or {}).get("entries", []))
@@ -270,7 +312,7 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
             if os.path.lexists(p):
                 _quitar(p)
             os.symlink(objetivo, p)
-        for n, texto in copiar.items():
+        for n, (objetivo, texto) in copiar.items():
             p = os.path.join(curada, n)
             if os.path.islink(p):
                 os.remove(p)
@@ -278,8 +320,17 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
             atomic_write_text(os.path.join(p, "SKILL.md"), texto)
             atomic_write_text(
                 os.path.join(p, MARCA_COPIA),
-                "Copia de agentes-global con «name:» puesto: se rehace sola. No la edites.\n",
+                "Copia de harness-jump con «name:» puesto: se rehace sola. No la edites.\n",
             )
+            # Sus recursos (scripts/, references/, assets/…), enlazados: lo que la skill cita con rutas relativas
+            # sigue estando a su lado, y lo que cambie en el original se ve sin rehacer la copia (C17).
+            quiere = _recursos(objetivo)
+            for nombre, ruta_hay in _recursos(p).items():
+                if not (os.path.islink(ruta_hay) and os.readlink(ruta_hay) == quiere.get(nombre)):
+                    _quitar(ruta_hay)
+            for nombre, destino in quiere.items():
+                if not os.path.lexists(os.path.join(p, nombre)):
+                    os.symlink(destino, os.path.join(p, nombre))
         _escribir_json(ruta, datos)
         _escribir_json(gestion, {"entries": [curada]})
     return (f"agy: {len(deseadas)} skills en su carpeta curada ({DIR_SKILLS_AGY}), "
@@ -306,7 +357,7 @@ def puente_figma() -> Optional[Cambio]:
 
 
 SERVICIO = """[Unit]
-Description=agentes-global: AGENTS.md, memoria, MCP y reglas al día («agentes mantener»)
+Description=harness-jump: AGENTS.md, memoria, MCP y reglas al día («agentes mantener»)
 
 [Service]
 Type=oneshot
@@ -315,7 +366,7 @@ ExecStart=%h/.local/bin/agentes mantener
 Nice=10
 """
 TEMPORIZADOR = """[Unit]
-Description=agentes-global: «agentes mantener» cada 2 horas y al arrancar
+Description=harness-jump: «agentes mantener» cada 2 horas y al arrancar
 
 [Timer]
 OnBootSec=5min
@@ -336,7 +387,8 @@ def _systemctl(*args: str) -> subprocess.CompletedProcess:
                           stdin=subprocess.DEVNULL)
 
 
-ETIQUETA_LAUNCHD = "com.agentes-global.mantener"
+ETIQUETA_LAUNCHD = "com.harness-jump.mantener"
+ETIQUETAS_LAUNCHD_ANTES = ("com.agentes-global.mantener",)     # la de antes del cambio de nombre: sale
 
 
 def dir_launchd() -> str:
@@ -387,10 +439,18 @@ def _temporizador_launchd() -> Optional[Cambio]:
     texto = plist_launchd()
     dominio = f"gui/{os.getuid()}"
     cargado = _launchctl("print", f"{dominio}/{ETIQUETA_LAUNCHD}").returncode == 0
-    if _leer(ruta) == texto and cargado:
+    viejas = [(e, os.path.join(dir_launchd(), e + ".plist")) for e in ETIQUETAS_LAUNCHD_ANTES]
+    viejas = [(e, r, _launchctl("print", f"{dominio}/{e}").returncode == 0) for e, r in viejas]
+    viejas = [(e, r, c) for e, r, c in viejas if c or os.path.lexists(r)]
+    if _leer(ruta) == texto and cargado and not viejas:
         return None
 
     def aplicar():
+        for e, r, c in viejas:      # con los dos, «agentes mantener» correría dos veces
+            if c:
+                _launchctl("bootout", f"{dominio}/{e}")
+            if os.path.lexists(r):
+                os.remove(r)
         os.makedirs(dir_launchd(), exist_ok=True)
         os.makedirs(os.path.expanduser("~/.cache/agentes"), exist_ok=True)
         atomic_write_text(ruta, texto)
@@ -437,12 +497,13 @@ def planear(maquina=None) -> List[Cambio]:
     maquina = maquina or cargar()
     agy = ([hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()]
            if maquina.permite("agy") and os.path.isdir(dir_gemini()) else [])
-    return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina)] + agy if c]
+    return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])
 
 
 def estado() -> Dict[str, bool]:
     return {"hook_claude": hooks_claude() is None, "modo_claude": modo_agents_md_claude() is None,
+            "permisos_claude": permisos_claude() is None,
             "hook_agy": hooks_agy() is None, "skills_agy": skills_agy() is None,
             "puente_figma": puente_figma() is None, "temporizador": temporizador() is None}

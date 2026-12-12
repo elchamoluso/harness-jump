@@ -1,6 +1,6 @@
 """Execution, firewall, sync, and evaluation JSONL ledger (`~/.cache/agentes/ledger.jsonl`).
 
-Clean-room append-only observability log with collision-free IDs, optional best-effort
+Append-only observability log with collision-free IDs, optional best-effort
 `fcntl.flock` locking, tolerant line-by-line parsing, and summary aggregation for CLI
 reporting (`agentes ledger`).
 """
@@ -13,6 +13,8 @@ import json
 import os
 import secrets
 from typing import Any, Dict, List, Optional
+
+from . import secretos
 
 try:
     import fcntl
@@ -55,7 +57,24 @@ def registrar(
     ruta: Optional[str] = None,
     silencioso: bool = True,
 ) -> Optional[Dict[str, Any]]:
-    """Append one structured event to the JSONL ledger and return the recorded dict."""
+    """Append one structured event to the JSONL ledger and return the recorded dict. Con «silencioso» (por defecto)
+    no lanza nunca: un evento que no se puede guardar, o un ledger en el que no se puede escribir, dan None."""
+    try:
+        return _registrar(kind, action, agent=agent, project=project, target=target, detail=detail,
+                          duration_ms=duration_ms, tokens_in=tokens_in, tokens_out=tokens_out, cost_usd=cost_usd,
+                          harness_fp=harness_fp, extra=extra, ruta=ruta)
+    except Exception:  # noqa: BLE001
+        if not silencioso:
+            raise
+        return None
+
+
+def _registrar(kind: str, action: str, *, agent: str, project: str, target: str, detail: str,
+               duration_ms: Optional[int], tokens_in: Optional[int], tokens_out: Optional[int],
+               cost_usd: Optional[float], harness_fp: str, extra: Optional[Dict[str, Any]],
+               ruta: Optional[str]) -> Dict[str, Any]:
+    """registrar() sin la red: montar el evento, tacharlo y pasarlo a JSON también pueden fallar (un valor que JSON
+    no admite, un número que no lo es), así que todo va dentro del try de registrar()."""
     evento: Dict[str, Any] = {
         "v": 1,
         "id": nuevo_id(),
@@ -82,31 +101,28 @@ def registrar(
         evento["harness_fp"] = str(harness_fp)
     if extra:
         evento["extra"] = dict(extra)
+    # Un detalle puede traer la orden bloqueada o el texto de una excepción: un secreto no se guarda nunca.
+    evento = secretos.tachar_todo(evento)
 
     destino = ruta_ledger(ruta)
     linea = json.dumps(evento, ensure_ascii=True, separators=(",", ":")) + "\n"
-    try:
-        os.makedirs(os.path.dirname(destino), exist_ok=True)
-        with open(destino, "a", encoding="utf-8", errors="backslashreplace") as fh:
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with open(destino, "a", encoding="utf-8", errors="backslashreplace") as fh:
+        if fcntl is not None:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            except OSError:
+                pass
+        try:
+            fh.write(linea)
+            fh.flush()
+        finally:
             if fcntl is not None:
                 try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
                 except OSError:
                     pass
-            try:
-                fh.write(linea)
-                fh.flush()
-            finally:
-                if fcntl is not None:
-                    try:
-                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                    except OSError:
-                        pass
-        return evento
-    except Exception:  # noqa: BLE001
-        if not silencioso:
-            raise
-        return None
+    return evento
 
 
 def leer(

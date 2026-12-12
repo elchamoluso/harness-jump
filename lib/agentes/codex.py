@@ -1,7 +1,9 @@
-"""Codex en esta máquina (fase 5): su config.toml, su hook, sus reglas, sus skills y su shim.
+"""Codex en esta máquina: su config.toml, su hook, sus reglas, sus skills y su shim.
 
-Codex vive en ~/.local/opt/codex (npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex) y
-~/.local/bin/codex es el shim del kit (bin/codex-shim). Comprobado en el código de Codex 0.163:
+El kit busca el Codex de verdad en AGENTES_CODEX_PREFIJO, si se da; si no, en ~/.local/opt/codex
+(npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex), luego donde lo deja npm con el prefijo ~/.local y
+después en el PATH (npm -g, Homebrew…), sin contar su propio shim. ~/.local/bin/codex es el shim del kit
+(bin/codex-shim). Comprobado en el código de Codex 0.163:
 
 - AGENTS.md: carga los de la carpeta y los de arriba hasta su raíz de proyecto, que es la carpeta más
   cercana con alguna marca de `project_root_markers`. Con «memoria/MEMORY.md» (y `.claude/memory/MEMORY.md`) como
@@ -10,8 +12,9 @@ Codex vive en ~/.local/opt/codex (npm i -g @openai/codex@<versión> --prefix ~/.
 - Confianza: va por la carpeta exacta o la raíz git. Codex confía solo en una carpeta nueva al abrirla si el
   sandbox le deja escribir en ella (o no hay sandbox), así que aquí no se preconfía nada.
 - Sandbox: el de escritura (bwrap) crea y borra .git, .agents, .codex y .aws en cada carpeta escribible en cada
-  comando, y en la raíz del montaje de la Drive ni arranca. Por eso Codex va sin sandbox, como Claude y como
-  abren los lanzadores: protegen las reglas y las aprobaciones.
+  comando, y en la raíz del montaje de la Drive ni arranca. Una máquina así puede pedir con «sandbox_codex|apagar»
+  (maquina.conf) que Codex vaya sin sandbox, como Claude y como abren los lanzadores: entonces protegen las reglas y
+  las aprobaciones. Sin esa línea, el kit no toca el sandbox de nadie.
 - Hooks: ~/.codex/hooks.json. Cada hook hay que confiarlo una vez con /hooks: Codex guarda su huella en
   config.toml (`hooks.state`) y, si el hook cambia, deja de lanzarlo hasta que se confíe otra vez. Por eso
   el del kit no cambia. `additionalContextLimit` es el tope, en tokens, de lo que añade (2.500 por defecto;
@@ -32,6 +35,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -50,9 +54,10 @@ MAX_BYTES_DOCS = get_surface("codex").always_on_max or (256 * 1024)
 ARCHIVO_REGLAS = "agentes.rules"
 CABECERA_CONFIG = [
     "config.toml de Codex: lo escriben Codex (la confianza en las carpetas, los hooks confiados, el",
-    "modelo…) y el usuario. «agentes sincronizar» (agentes-global) solo fija project_doc_max_bytes,",
-    "project_doc_fallback_filenames, project_root_markers, sandbox_mode,",
-    "sandbox_workspace_write.network_access y features.memories, y respeta todo lo demás.",
+    "modelo…) y el usuario. «agentes sincronizar» (harness-jump) solo fija project_doc_max_bytes,",
+    "project_doc_fallback_filenames, project_root_markers, features.memories y los mcp_servers de su",
+    "catálogo; y sandbox_mode y sandbox_workspace_write si la máquina lo pide (sandbox_codex|apagar).",
+    "Respeta todo lo demás.",
 ]
 QUITAR = object()                 # en gestionadas(): una clave que puso una versión anterior del kit
 
@@ -65,19 +70,75 @@ def prefijo() -> str:
     return os.environ.get("AGENTES_CODEX_PREFIJO") or os.path.expanduser("~/.local/opt/codex")
 
 
-def real() -> Optional[str]:
-    """El Codex de verdad (el lanzador de npm), o None si no está instalado en esta máquina."""
+def es_un_shim(ruta: str) -> bool:
+    """¿Es «ruta» el shim de un kit (este u otro) y no Codex? Así el shim nunca se lanza a sí mismo."""
+    return os.path.basename(os.path.realpath(ruta)) == "codex-shim"
+
+
+def _ejecutable(ruta: str) -> bool:
+    return os.path.isfile(ruta) and os.access(ruta, os.X_OK)
+
+
+def npm_local() -> str:
+    """Donde deja Codex «npm i -g @openai/codex» con el prefijo ~/.local: su enlace ~/.local/bin/codex lleva aquí, y es
+    el sitio del shim (C30)."""
+    return os.path.expanduser("~/.local/lib/node_modules/@openai/codex/bin/codex.js")
+
+
+def _en_el_path(salvo: Optional[str] = None) -> Optional[str]:
+    fuera = os.path.realpath(os.path.dirname(salvo)) if salvo else None
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        # Solo rutas absolutas: una entrada vacía, «.» o relativa es la carpeta actual (o una de debajo), y un «codex»
+        # de ahí no cuenta nunca.
+        if not os.path.isabs(d):
+            continue
+        if fuera and os.path.realpath(d) == fuera:
+            continue
+        b = os.path.join(d, "codex")
+        if _ejecutable(b) and not es_un_shim(b):
+            return b
+    return None
+
+
+def real(salvo: Optional[str] = None) -> Optional[str]:
+    """El Codex de verdad, o None si no está en esta máquina: en AGENTES_CODEX_PREFIJO si se da; si no, en
+    ~/.local/opt/codex, luego el de npm con el prefijo ~/.local y luego en el PATH, sin contar ningún shim
+    (bin/codex-shim busca en el mismo orden). Con «salvo», el que lanzaría el shim si estuviera en esa ruta: la
+    carpeta de «salvo» no cuenta en el PATH."""
     b = os.path.join(prefijo(), "bin", "codex")
-    return b if os.path.exists(b) else None
+    if _ejecutable(b):
+        return b
+    if os.environ.get("AGENTES_CODEX_PREFIJO"):
+        return None
+    if _ejecutable(npm_local()):
+        return npm_local()
+    return _en_el_path(salvo)
 
 
 def version() -> Optional[str]:
-    try:
-        with open(os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json"),
-                  encoding="utf-8") as fh:
-            return json.load(fh).get("version")
-    except (OSError, ValueError):
+    """La versión del Codex de verdad: la de su package.json de npm o, si no lo hay, la de «codex --version»."""
+    b = real()
+    if not b:
         return None
+    # Primero, el package.json del Codex que se lanza (…/node_modules/@openai/codex/bin/codex.js). El del prefijo,
+    # solo si el que se lanza es el del prefijo: si viene del PATH, uno viejo que quedara allí diría otra versión.
+    candidatos: List[str] = []
+    partes = os.path.realpath(b).split(os.sep)
+    for i in range(len(partes) - 2):
+        if partes[i:i + 3] == ["node_modules", "@openai", "codex"]:
+            candidatos.append(os.sep.join(partes[:i + 3] + ["package.json"]))
+    if b == os.path.join(prefijo(), "bin", "codex"):
+        candidatos.append(os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json"))
+    for c in candidatos:
+        try:
+            with open(c, encoding="utf-8") as fh:
+                v = json.load(fh).get("version")
+            if v:
+                return v
+        except (OSError, ValueError, AttributeError):
+            continue
+    from . import versiones
+    return versiones.preguntar(b)
 
 
 DIR_SKILLS_ANTES = "~/.agents/skills"     # donde las enlazaba el kit hasta el 2026-10-20
@@ -142,13 +203,14 @@ def gestionadas(maquina: Maquina, mapa, cat: Optional[dict]) -> Dict[Tuple[str, 
         ("project_doc_max_bytes",): MAX_BYTES_DOCS,
         ("project_doc_fallback_filenames",): ["CLAUDE.md"],
         ("project_root_markers",): marcadores(mapa),
-        # Sin sandbox (ver arriba). Así Codex escribe la memoria del proyecto y el Cerebro, fuera de la carpeta,
-        # y confía solo en cada carpeta nueva al abrirla.
-        ("sandbox_mode",): "danger-full-access",
-        ("sandbox_workspace_write", "writable_roots"): QUITAR,
-        ("sandbox_workspace_write", "network_access"): True,   # para gws, si se pide el sandbox a mano
         ("features", "memories"): False,     # la memoria es la del protocolo
     }
+    if maquina.apaga_sandbox_codex:
+        # Sin sandbox (ver arriba), solo si la máquina lo pide. Así Codex escribe la memoria del proyecto y el
+        # Cerebro, fuera de la carpeta, y confía solo en cada carpeta nueva al abrirla.
+        g[("sandbox_mode",)] = "danger-full-access"
+        g[("sandbox_workspace_write", "writable_roots")] = QUITAR
+        g[("sandbox_workspace_write", "network_access")] = True   # para gws, si se pide el sandbox a mano
     # Los MCP del catálogo, apagados (salvo los globales): el shim enciende los de cada carpeta. Sin catálogo
     # legible no se sabe qué sobra, así que se quedan como están.
     if cat is not None:
@@ -329,7 +391,7 @@ def _starlark(v: Any) -> str:
 
 def texto_reglas(reglas: Optional[List[Any]] = None) -> str:
     reglas = cargar_reglas() if reglas is None else reglas
-    s = ["# GENERADO por «agentes sincronizar» (agentes-global): no lo edites aquí, se edita en el Cerebro.",
+    s = ["# GENERADO por «agentes sincronizar» (harness-jump): no lo edites aquí, se edita en el Cerebro.",
          "# Las prohibiciones del Cerebro (AGENTS.md, «Nunca») y el deny de Claude, como reglas de Codex.",
          "# Con las aprobaciones apagadas, «prompt» también bloquea. Son una red, no un muro: un comando con",
          "# redirecciones, variables o $(…) no se parte en trozos y no casa.", ""]
@@ -405,6 +467,12 @@ def planear_reglas(validar: bool = True, cerebro: Optional[str] = None,
 
 # ---------------------------------------------------------------------- skills
 
+# Las que Codex recibe copiadas, no enlazadas. security-audit (modules/security-audit) avisa cuando se llega a su carpeta
+# por un enlace, y su README la instala con «cp -rL». La copia se renueva cuando cambia la de Claude o cuando alguien la
+# toca (por la huella del guardián, que no depende de la carpeta), y se va cuando se va la de Claude.
+COPIAS = {"security-audit"}
+
+
 def skills_deseadas() -> Dict[str, str]:
     """nombre → carpeta de cada skill global: las de usuario de Claude y las de sus plugins de usuario
     activos (las mismas que ve agy). Fuera las sincronizadas de claude.ai (synced/), que son de Claude."""
@@ -424,6 +492,7 @@ def _plan_skills():
     gestion = os.path.join(home_codex(), ".agentes-skills.json")
     registro = _leer_json(gestion) or {}
     antes: Dict[str, str] = registro.get("enlaces") or {}
+    copias_antes: Dict[str, Dict[str, str]] = registro.get("copias") or {}
     # Si el registro es de otra carpeta (sin «dir», la de antes), esos enlaces se mudan: se quitan de allí los que
     # siguen siendo nuestros (mismo destino) y aquí se crean todos.
     donde = os.path.expanduser(registro.get("dir") or DIR_SKILLS_ANTES)
@@ -432,11 +501,32 @@ def _plan_skills():
         mudar = sorted(n for n, o in antes.items()
                        if os.path.islink(os.path.join(donde, n)) and os.readlink(os.path.join(donde, n)) == o)
         antes = {}
-    deseadas = skills_deseadas()
+    from . import guardian                    # las que no pasan, y las nuevas sin escanear, no se reparten
+    ya = registro.get("enlaces") or {}
+    deseadas = {n: o for n, o in skills_deseadas().items() if guardian.permitida(o, n in ya or n in copias_antes)}
     crear: Dict[str, str] = {}
+    copiar: Dict[str, str] = {}
+    copias: Dict[str, Dict[str, str]] = {}
     ocupadas: List[str] = []
     for nombre, objetivo in deseadas.items():
         p = os.path.join(destino, nombre)
+        if nombre in COPIAS:
+            nuestra = nombre in copias_antes or (os.path.islink(p) and nombre in antes)
+            if os.path.lexists(p) and not nuestra:
+                ocupadas.append(nombre)
+                continue
+            try:
+                h = guardian.huella(objetivo)
+                al_dia = (os.path.isdir(p) and not os.path.islink(p)
+                          and (copias_antes.get(nombre) or {}).get("huella") == h and guardian.huella(p) == h)
+            except (guardian.Error, OSError):     # no se puede leer: la copia que hubiera se queda como está
+                if nombre in copias_antes:
+                    copias[nombre] = copias_antes[nombre]
+                continue
+            copias[nombre] = {"origen": objetivo, "huella": h}
+            if not al_dia:
+                copiar[nombre] = objetivo
+            continue
         if os.path.islink(p):
             if os.readlink(p) == objetivo:
                 continue
@@ -450,31 +540,58 @@ def _plan_skills():
             crear[nombre] = objetivo
     quitar = [n for n, o in antes.items() if n not in deseadas
               and os.path.islink(os.path.join(destino, n)) and os.readlink(os.path.join(destino, n)) == o]
-    final = {n: o for n, o in deseadas.items() if n not in ocupadas}
-    return destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar
+    quitar_copias = [n for n in copias_antes if n not in copias and os.path.isdir(os.path.join(destino, n))
+                     and not os.path.islink(os.path.join(destino, n))]
+    final = {n: o for n, o in deseadas.items() if n not in ocupadas and n not in COPIAS}
+    return (destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar, copias_antes, copiar,
+            copias, quitar_copias)
+
+
+def _apartar(p: str) -> None:
+    """Quita una carpeta de skill (o un enlace) sin dejarla a medias: primero la aparta y después la borra."""
+    if os.path.islink(p):
+        os.remove(p)
+    elif os.path.lexists(p):
+        vieja = os.path.join(os.path.dirname(p), f".{os.path.basename(p)}.agentes-vieja")
+        shutil.rmtree(vieja, ignore_errors=True)
+        os.rename(p, vieja)
+        shutil.rmtree(vieja, ignore_errors=True)
 
 
 def planear_skills() -> Optional[Cambio]:
-    destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar = _plan_skills()
-    if not crear and not quitar and not mudar and final == antes and registro.get("dir") == destino:
+    (destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar, copias_antes, copiar, copias,
+     quitar_copias) = _plan_skills()
+    if (not crear and not quitar and not mudar and not copiar and not quitar_copias and final == antes
+            and copias == copias_antes and registro.get("dir") == destino):
         return None
 
     def aplicar():
+        from . import guardian
         os.makedirs(destino, exist_ok=True)
         for nombre, objetivo in crear.items():
             p = os.path.join(destino, nombre)
             if os.path.islink(p):
                 os.remove(p)
             os.symlink(objetivo, p)
+        for nombre, objetivo in copiar.items():
+            p = os.path.join(destino, nombre)
+            nueva = os.path.join(destino, f".{nombre}.agentes-nueva")
+            shutil.rmtree(nueva, ignore_errors=True)
+            guardian.copiar(objetivo, nueva, raiz=objetivo)   # resuelta y sin salir de ella, como la instala el guardián
+            _apartar(p)
+            os.rename(nueva, p)
         for nombre in quitar:
             os.remove(os.path.join(destino, nombre))
+        for nombre in quitar_copias:
+            _apartar(os.path.join(destino, nombre))
         for nombre in mudar:
             os.remove(os.path.join(donde, nombre))
-        _escribir_json(gestion, {"dir": destino, "enlaces": final})
+        _escribir_json(gestion, {"dir": destino, "enlaces": final, "copias": copias})
     extra = f"; {len(ocupadas)} ya ocupadas por otras: {', '.join(ocupadas)}" if ocupadas else ""
     extra += f"; {len(mudar)} se mudan desde {DIR_SKILLS_ANTES}" if mudar else ""
-    return (f"Codex: {len(final)} skills globales en {bonita(destino)} (+{len(crear)} −{len(quitar)}{extra})",
-            destino, aplicar)
+    extra += f"; copiadas, no enlazadas: {', '.join(sorted(copias))}" if copias else ""
+    return (f"Codex: {len(final) + len(copias)} skills globales en {bonita(destino)} "
+            f"(+{len(crear) + len(copiar)} −{len(quitar) + len(quitar_copias)}{extra})", destino, aplicar)
 
 
 # ---------------------------------------------------------------------- shim
@@ -487,6 +604,20 @@ def planear_shim() -> Optional[Cambio]:
     if os.path.exists(enlace) and not os.path.islink(enlace):
         return ("Codex: ~/.local/bin/codex es un archivo de verdad; no lo piso", enlace,
                 _falla("~/.local/bin/codex no es un symlink: muévelo y repite"))
+    # Un enlace a un Codex de verdad se cambia por el shim solo si el shim lanzaría después ese mismo Codex. Si no,
+    # «codex» dejaría de arrancar (127) o cambiaría de versión sin avisar (C30).
+    if os.path.islink(enlace) and _ejecutable(enlace) and not es_un_shim(enlace):
+        antes = os.path.realpath(enlace)
+        luego = real(salvo=enlace)
+        if not luego or os.path.realpath(luego) != antes:
+            instalar = f"npm i -g @openai/codex --prefix {bonita(prefijo())}"
+            if luego:
+                por_que = f"lleva a {bonita(antes)}, y el shim lanzaría otro: {bonita(luego)}"
+            else:
+                por_que = f"lleva a {bonita(antes)}, y el shim no lanzaría ningún Codex"
+            return ("Codex: ~/.local/bin/codex lleva a un Codex que el shim no lanzaría; no lo piso", enlace,
+                    _falla(f"~/.local/bin/codex {por_que}. Instala Codex con «{instalar}», o deja en el PATH el "
+                           "que quieras, y repite"))
 
     def aplicar():
         os.makedirs(os.path.dirname(enlace), exist_ok=True)
@@ -509,10 +640,20 @@ def planear(maquina: Maquina) -> List[Cambio]:
                         planear_reglas(cerebro=maquina.cerebro, maquina=maquina), planear_skills()) if c]
 
 
-def estado(maquina: Maquina) -> Dict[str, bool]:
+def sin_tomllib() -> Optional[str]:
+    """El aviso de que el kit no gestiona config.toml en este Python (sin tomllib, antes de 3.11), o None."""
+    if toml_simple.disponible():
+        return None
+    return (f"Python {sys.version.split()[0]} no trae tomllib: el kit no gestiona ~/.codex/config.toml "
+            "(sandbox_codex, project_doc_max_bytes ni los MCP de Codex); usa Python 3.11 o más")
+
+
+def estado(maquina: Maquina) -> Dict[str, Optional[bool]]:
+    """¿Está al día cada parte? None en «config» si este Python no puede leer el config.toml (no se sabe)."""
     from .proyectos import Mapa
     mapa = Mapa(maquina)
-    return {"shim": planear_shim() is None, "config": planear_config(maquina, mapa) is None,
+    config = (planear_config(maquina, mapa) is None) if toml_simple.disponible() else None
+    return {"shim": planear_shim() is None, "config": config,
             "mcp": planear_tsv(maquina) is None, "hook": planear_hooks() is None,
             "reglas": planear_reglas(validar=False, cerebro=maquina.cerebro, maquina=maquina) is None,
             "skills": planear_skills() is None}

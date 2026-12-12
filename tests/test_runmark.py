@@ -74,6 +74,81 @@ class Runmark(unittest.TestCase):
         fp2 = runmark.tree_fingerprint(tree_dir)
         self.assertNotEqual(fp1, fp2)
 
+    def test_c8_a_tree_under_cache_or_local_is_fingerprinted(self):
+        """C8: the exclusions apply inside the tree, not to its ancestors (~/.cache, ~/.local/share…)."""
+        for padre in (".cache", os.path.join(".local", "share"), ".config"):
+            tree_dir = os.path.join(self.tmp, padre, "harness")
+            runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# v1\n")
+            runmark.atomic_write_text(os.path.join(tree_dir, ".cache", "ruido"), "x")
+            fp1 = runmark.tree_fingerprint(tree_dir)
+            self.assertNotEqual(fp1, runmark.tree_fingerprint(os.path.join(self.tmp, "vacio-que-no-hay")), padre)
+            runmark.atomic_write_text(os.path.join(tree_dir, ".cache", "ruido"), "y")     # dentro: ruido
+            self.assertEqual(fp1, runmark.tree_fingerprint(tree_dir), padre)
+            runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# v2\n")
+            self.assertNotEqual(fp1, runmark.tree_fingerprint(tree_dir), padre)
+            self.assertNotEqual(runmark.inputs_fingerprint("p", tree_dir), runmark.inputs_fingerprint("p", None))
+
+    def test_c16_symlinks_out_of_the_tree_are_not_read(self):
+        """C16: a symlink that leaves the tree, or leads into ~/secrets, is hashed by where it points: never read."""
+        home = os.path.join(self.tmp, "home")
+        tree_dir = os.path.join(self.tmp, "tree")
+        runmark.atomic_write_text(os.path.join(home, "secrets", "key"), "s1")
+        runmark.atomic_write_text(os.path.join(self.tmp, "fuera", "x.md"), "f1")
+        runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# Root\n")
+        runmark.atomic_write_text(os.path.join(tree_dir, "docs", "guia.md"), "g1")
+        os.symlink(os.path.join(home, "secrets", "key"), os.path.join(tree_dir, "key"))
+        os.symlink(os.path.join(self.tmp, "fuera", "x.md"), os.path.join(tree_dir, "x.md"))
+        os.symlink(os.path.join(tree_dir, "docs", "guia.md"), os.path.join(tree_dir, "guia.md"))
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            leidos = []
+            leer = runmark.Path.read_bytes
+
+            def espia(p):
+                leidos.append(os.path.realpath(p))
+                return leer(p)
+
+            with mock.patch.object(runmark.Path, "read_bytes", espia):
+                fp1 = runmark.tree_fingerprint(tree_dir)
+            self.assertNotIn(os.path.join(home, "secrets", "key"), leidos)
+            self.assertNotIn(os.path.join(self.tmp, "fuera", "x.md"), leidos)
+            self.assertIn(os.path.join(tree_dir, "docs", "guia.md"), leidos)         # dentro del árbol: sí
+            runmark.atomic_write_text(os.path.join(home, "secrets", "key"), "s2")
+            runmark.atomic_write_text(os.path.join(self.tmp, "fuera", "x.md"), "f2")
+            self.assertEqual(fp1, runmark.tree_fingerprint(tree_dir))
+            runmark.atomic_write_text(os.path.join(tree_dir, "docs", "guia.md"), "g2")
+            self.assertNotEqual(fp1, runmark.tree_fingerprint(tree_dir))
+            # Un árbol dentro de ~/secrets no se lee: da la huella de uno vacío.
+            runmark.atomic_write_text(os.path.join(home, "secrets", "harness", "AGENTS.md"), "# x\n")
+            os.makedirs(os.path.join(self.tmp, "vacio"))
+            leidos.clear()
+            with mock.patch.object(runmark.Path, "read_bytes", espia):
+                dentro = runmark.tree_fingerprint(os.path.join(home, "secrets", "harness"))
+            self.assertEqual(dentro, runmark.tree_fingerprint(os.path.join(self.tmp, "vacio")))
+            self.assertEqual(leidos, [])
+
+    def test_c23_an_internal_symlink_to_a_fifo_is_not_read(self):
+        """C23: a symlink inside the tree that ends in a FIFO (or a device) is hashed by where it points; reading it
+        would block until a writer appears, and the fingerprint comes before any rollout timeout."""
+        tree_dir = os.path.join(self.tmp, "tree")
+        runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# Root\n")
+        os.mkfifo(os.path.join(tree_dir, "tuberia"))
+        os.symlink("tuberia", os.path.join(tree_dir, "enlace"))
+        leidos = []
+        leer = runmark.Path.read_bytes
+
+        def espia(p):
+            leidos.append(os.path.realpath(p))
+            if not os.path.isfile(os.path.realpath(p)):
+                raise AssertionError(f"read_bytes de algo que no es un archivo: {p}")   # sin esto, se colgaría
+            return leer(p)
+
+        with mock.patch.object(runmark.Path, "read_bytes", espia):
+            fp1 = runmark.tree_fingerprint(tree_dir)
+        self.assertEqual(leidos, [os.path.join(tree_dir, "AGENTS.md")])
+        os.remove(os.path.join(tree_dir, "enlace"))
+        os.symlink("otra", os.path.join(tree_dir, "enlace"))              # adónde apunta, cuenta
+        self.assertNotEqual(fp1, runmark.tree_fingerprint(tree_dir))
+
     def test_mark_complete_and_invalidation(self):
         tree_dir = os.path.join(self.tmp, "harness")
         run_dir = os.path.join(self.tmp, "run1")

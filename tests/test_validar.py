@@ -1,5 +1,6 @@
 """Tests for `validar.py`: hooks, skills, autotrigger, Python syntax check, script refs, and subagents."""
 
+import dataclasses
 import json
 import os
 import shutil
@@ -53,7 +54,7 @@ class ValidarTest(unittest.TestCase):
             ".gemini/config/hooks.json",
             json.dumps(
                 {
-                    "agentes-global": {
+                    "harness-jump": {
                         "SessionStart": [{"type": "command", "command": "agentes hook agy", "timeout": 30}],
                         "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "agentes cortafuegos agy"}]}],
                     }
@@ -133,8 +134,9 @@ class ValidarTest(unittest.TestCase):
         self.assertIn("subagente_sin_cuerpo", codigos_claude)
         self.assertNotIn("subagente_sin_mode", codigos_claude)
 
-        ps_opencode, _ = validar.check_subagents(sub_dir, surface.get_surface("opencode"))
-        self.assertIn("subagente_sin_mode", {p.codigo for p in ps_opencode})
+        con_mode = dataclasses.replace(surface.get_surface("claude"), subagent_requires_mode=True)
+        ps_con_mode, _ = validar.check_subagents(sub_dir, con_mode)
+        self.assertIn("subagente_sin_mode", {p.codigo for p in ps_con_mode})
 
         specs = validar.descubrir_subagentes(self.tmp)
         self.assertEqual([s.nombre for s in specs], ["wrong-name", "no-mode", "reviewer"])
@@ -171,6 +173,20 @@ class ValidarTest(unittest.TestCase):
         )
         self.assertEqual(r_strict.returncode, 1)
         self.assertIn("skill_sin_trigger", r_strict.stdout)
+
+    def test_c9_a_linked_skills_folder_keeps_its_surface(self):
+        """C9: with .gemini/skills linked to .claude/skills, agy still sees and checks the skills; they count once."""
+        self._w(".claude/skills/mi-skill/SKILL.md",
+                '---\nname: mi-skill\ndescription: "Una skill de prueba para las dos superficies."\n---\nCuerpo.\n')
+        os.makedirs(os.path.join(self.tmp, ".gemini"))
+        os.symlink(os.path.join(self.tmp, ".claude", "skills"), os.path.join(self.tmp, ".gemini", "skills"))
+        for surfaces in (["agy"], ["claude"], ["claude", "agy", "codex"]):
+            self.assertEqual(validar.validar_arbol(self.tmp, surfaces=surfaces).skills, 1, surfaces)
+        # What only agy requires (name:) is checked on the shared folder, and only for agy.
+        self._w(".claude/skills/sin-nombre/SKILL.md", '---\ndescription: "Sin nombre: vale para Claude."\n---\nx\n')
+        self.assertTrue(validar.validar_arbol(self.tmp, surfaces=["claude"]).ok)
+        agy = validar.validar_arbol(self.tmp, surfaces=["agy"])
+        self.assertIn("skill_nombre_faltante", {p.codigo for p in agy.errores})
 
     def test_k7_k8_k9_no_false_positives_on_claude_skills_backticks_and_events(self):
         # K7: .claude/skills without name: is valid for claude; backticks with application/json or src/index.ts are prose (K8)

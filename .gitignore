@@ -7,3 +7,6 @@ runs/
 *.bak-*
 .pytest_cache/
 graphify-out/
+dist/
+build/
+*.egg-info/

@@ -66,10 +66,10 @@ class Resolver(Entorno):
                 self.assertEqual(self.mapa().resolver(ruta).proyecto.nombre, "Cerebro")
 
     def test_git_en_la_drive(self):
-        ctesp = self.u("Study", "05-Program")
-        os.makedirs(os.path.join(ctesp, ".git"))
-        os.makedirs(os.path.join(ctesp, "2o-ano"))
-        self.assertEqual(raiz_git(os.path.join(ctesp, "2o-ano")), ctesp)
+        programa = self.u("Study", "05-Program")
+        os.makedirs(os.path.join(programa, ".git"))
+        os.makedirs(os.path.join(programa, "2o-ano"))
+        self.assertEqual(raiz_git(os.path.join(programa, "2o-ano")), programa)
 
     def test_material(self):
         m = self.mapa()

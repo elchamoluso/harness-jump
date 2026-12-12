@@ -79,7 +79,7 @@ class EnlacesClaude(Entorno):
 
     def test_proyecto_por_el_nombre_aunque_la_carpeta_se_renombrara(self):
         m = self.mapa()
-        vieja = claude.nombre_proyecto(self.u("Study", "02-Instituto-Biblico-ALT-ORG", "Nivel 1"))
+        vieja = claude.nombre_proyecto(self.u("Study", "02-Escuela-Musica-ALT-ORG", "Nivel 1"))
         self.assertEqual(memoria.proyecto_de_carpeta_claude(vieja, m).nombre, "Study")
         self.assertEqual(memoria.proyecto_de_carpeta_claude(claude.nombre_proyecto(self.home), m).nombre, "Cerebro")
         repo = claude.nombre_proyecto(os.path.join(self.home, "dev", "study", "study-cli"))

@@ -1,6 +1,6 @@
 """Static deep validator for hooks, skills, scripts, and declarative subagents.
 
-Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/tree.py`):
+Inspired by the ideas of Google Research's harness2 (`harness2/core/tree.py`); no code taken from it:
 validates `hooks.json` schemas and PascalCase event names against `SurfaceSpec`, checks `SKILL.md`
 frontmatter and autotrigger coverage, compiles Python scripts in-memory without writing
 `__pycache__` (safe on 9p Drive mounts), verifies local script/file references, and enforces the
@@ -16,7 +16,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import surface
+from . import runmark, secretos, surface
 from .surface import SurfaceSpec
 from .util import leer_texto, listar, real
 
@@ -34,9 +34,8 @@ _SKILL_DIR_SURFACE = {
     ".claude/skills": "claude",
     ".gemini/skills": "agy",
     ".codex/skills": "codex",
-    ".opencode/skills": "opencode",
 }
-_SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills", ".opencode/skills")
+_SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills")
 
 
 @dataclass
@@ -459,6 +458,209 @@ def check_subagents(subagents_dir: str, spec: SurfaceSpec) -> Tuple[List[Problem
     return problemas, cuenta
 
 
+# Lo que el harness carga en los agentes o guarda como memoria: ahí no puede haber un secreto.
+_DIRS_SECRETOS = ("memoria", "memory", ".claude/memory", "sub_agents", "maquinas") + _SKILL_DIRS_CANDIDATOS
+# La configuración del Cerebro: mcp.json es donde más fácil acaba un token o una cabecera Bearer.
+_CONFIG_SECRETOS = tuple(f"{n}{ext}" for n in ("mcp", "rules", "proyectos", "projects")
+                         for ext in (".json", ".example.json"))
+_EXT_SECRETOS = (".md", ".json", ".jsonl", ".txt", ".toml", ".yaml", ".yml", ".sh", ".py", ".env", ".conf", ".cfg", ".ini")
+_TOPE_ARCHIVOS_SECRETOS = 2000
+_TOPE_CARPETAS_CASCADA = 5000
+_TOPE_BYTES_SECRETOS = 512 * 1024
+
+
+def _archivos_del_harness(raiz: str, extra: Iterable[str] = ()) -> List[str]:
+    """Los AGENTS.md y CLAUDE.md de todo el árbol, la configuración (mcp.json, rules.json, proyectos.json), los hooks,
+    y los archivos de texto de la memoria, las fichas de las máquinas, las skills y los subagentes. Con un tope que
+    corta todos los recorridos: en una Drive montada, cada primera lectura cuesta. Lo que siempre se carga va antes."""
+    # Solo los que existen cuentan para el tope.
+    archivos = [a for a in [os.path.join(raiz, f) for f in ("AGENTS.md", "CLAUDE.md") + _CONFIG_SECRETOS] + list(extra)
+                if os.path.isfile(a)]
+
+    def lleno() -> bool:
+        return len(archivos) >= _TOPE_ARCHIVOS_SECRETOS
+
+    vistas = 0
+    for dirpath, dirnames, filenames in os.walk(raiz, followlinks=False):
+        if lleno() or vistas >= _TOPE_CARPETAS_CASCADA:
+            break
+        dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith((".", "_")))
+        vistas += 1
+        if dirpath != raiz:
+            archivos += [os.path.join(dirpath, f) for f in ("AGENTS.md", "CLAUDE.md") if f in filenames]
+    for rel in _DIRS_SECRETOS:
+        base = os.path.join(raiz, rel)
+        if lleno():
+            break
+        if not os.path.isdir(base) or os.path.islink(base):
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith("."))
+            archivos += [os.path.join(dirpath, fn) for fn in sorted(filenames) if fn.lower().endswith(_EXT_SECRETOS)]
+            if lleno():
+                break
+    vistos: Set[str] = set()
+    salida: List[str] = []
+    for a in archivos[:_TOPE_ARCHIVOS_SECRETOS]:
+        r = real(a)
+        if r not in vistos and os.path.isfile(a) and not os.path.islink(a):
+            vistos.add(r)
+            salida.append(a)
+    return salida
+
+
+def check_secretos(raiz: str, extra: Iterable[str] = ()) -> List[Problema]:
+    """Un aviso por archivo del harness que parece llevar un secreto (sin repetir el secreto en el mensaje)."""
+    problemas: List[Problema] = []
+    for ruta in _archivos_del_harness(raiz, extra):
+        try:
+            if os.path.getsize(ruta) > _TOPE_BYTES_SECRETOS:
+                continue
+        except OSError:
+            continue
+        hallados = secretos.buscar(leer_texto(ruta) or "")
+        if hallados:
+            problemas.append(Problema("aviso", "secreto_en_archivo", ruta,
+                                      f"parece haber un secreto: {secretos.resumen(hallados)}. Sácalo del harness, "
+                                      "guárdalo en un gestor de secretos y cámbialo"))
+    return problemas
+
+
+def _agents_del_arbol(raiz: str) -> List[Tuple[str, int]]:
+    """(carpeta relativa, bytes de su AGENTS.md) de cada AGENTS.md del árbol, de arriba abajo. Solo stat: en una Drive
+    montada, listar es barato y leer no."""
+    salida: List[Tuple[str, int]] = []
+    vistas = 0
+    for dirpath, dirnames, filenames in os.walk(raiz, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith((".", "_")))
+        vistas += 1
+        if "AGENTS.md" in filenames:
+            try:
+                salida.append((os.path.relpath(dirpath, raiz), os.path.getsize(os.path.join(dirpath, "AGENTS.md"))))
+            except OSError:
+                pass
+        if vistas >= _TOPE_CARPETAS_CASCADA:
+            break
+    return salida
+
+
+def _cascadas(agents: List[Tuple[str, int]]) -> Dict[str, int]:
+    """Lo que suman los AGENTS.md de la raíz hasta cada carpeta que tiene uno: lo que Codex carga allí."""
+    tamanos = dict(agents)
+    salida: Dict[str, int] = {}
+    for rel, _ in agents:
+        partes = [] if rel == "." else rel.split(os.sep)
+        salida[rel] = sum(tamanos.get(os.path.join(*partes[:i]) if i else ".", 0) for i in range(len(partes) + 1))
+    return salida
+
+
+def check_always_on(raiz: str, specs: List[SurfaceSpec]) -> List[Problema]:
+    """Que ningún CLI corte en silencio las reglas que carga siempre, y que no haya un AGENTS.md vacío."""
+    problemas: List[Problema] = []
+    agents = _agents_del_arbol(raiz)
+    cascadas = _cascadas(agents)
+    for rel, n in agents:
+        ruta = os.path.join(raiz, rel, "AGENTS.md") if rel != "." else os.path.join(raiz, "AGENTS.md")
+        nivel = "error" if rel == "." else "aviso"
+        if n < 512:
+            texto = leer_texto(ruta)
+            if texto is None:
+                problemas.append(Problema(nivel, "agents_ilegible", ruta,
+                                          "AGENTS.md no se puede leer: los agentes tampoco recibirán sus reglas. Mira "
+                                          "sus permisos"))
+            elif not texto.strip():
+                problemas.append(Problema(nivel, "agents_vacio", ruta,
+                                          "AGENTS.md vacío: los agentes no reciben ninguna regla de aquí"))
+        for spec in specs:
+            if not spec.always_on_max or "AGENTS.md" not in spec.always_on:
+                continue
+            if spec.always_on_cascade:
+                total = cascadas[rel]
+                que = f"los AGENTS.md de la raíz hasta aquí suman {total:,} bytes"
+            else:
+                total = n
+                que = f"este AGENTS.md tiene {total:,} bytes"
+            if total > spec.always_on_max:
+                problemas.append(Problema("error", "tope_superado", ruta,
+                                          f"{que}: {spec.name} corta a partir de {spec.always_on_max:,} "
+                                          f"({spec.always_on_cap_reason})", spec.name))
+            elif spec.always_on_default_max and total > spec.always_on_default_max:
+                problemas.append(Problema("aviso", "tope_por_defecto", ruta,
+                                          f"{que}: {spec.name} corta a partir de {spec.always_on_default_max:,} si no se "
+                                          f"sube su tope («agentes sincronizar» lo sube a {spec.always_on_max:,})",
+                                          spec.name))
+    return problemas
+
+
+INICIO_SKILLS = "<!-- agentes:skills -->"
+FIN_SKILLS = "<!-- /agentes:skills -->"
+
+
+def _skills_sin_trigger(raiz: str, specs: List[SurfaceSpec]) -> List[Tuple[str, str, str]]:
+    """(nombre, ruta relativa del SKILL.md, descripción) de cada skill que validar marca con skill_sin_trigger."""
+    res = validar_arbol(raiz, surfaces=[s.name for s in specs])
+    salida: List[Tuple[str, str, str]] = []
+    vistos: Set[str] = set()
+    for p in res.problemas:
+        if p.codigo != "skill_sin_trigger" or p.ruta in vistos:
+            continue
+        vistos.add(p.ruta)
+        fm, _ = parse_frontmatter(leer_texto(p.ruta) or "")
+        nombre = os.path.basename(os.path.dirname(p.ruta))
+        salida.append((nombre, os.path.relpath(p.ruta, raiz), ((fm or {}).get("description") or "").strip()))
+    return salida
+
+
+def arreglar_triggers(raiz: str, surfaces: Optional[Iterable[str]] = None) -> Tuple[Optional[str], str]:
+    """El AGENTS.md de la raíz con una línea para cada skill sin disparador claro, en un bloque propio
+    (<!-- agentes:skills -->). Devuelve (texto nuevo, diff); texto None si no hay nada que hacer o si no cabe.
+    No escribe: lo hace quien lo llama, después de enseñar el diff."""
+    import difflib
+    specs = _specs_para(surfaces)
+    faltan = _skills_sin_trigger(raiz, specs)
+    if not faltan:
+        return None, ""
+    ruta = os.path.join(raiz, "AGENTS.md")
+    actual = leer_texto(ruta) or ""
+    marcas = (actual.count(INICIO_SKILLS), actual.count(FIN_SKILLS))
+    if marcas not in ((0, 0), (1, 1)) or (marcas == (1, 1) and actual.index(FIN_SKILLS) < actual.index(INICIO_SKILLS)):
+        # Editado a mano: el bloque no se sabe dónde empieza o acaba. Mejor no tocarlo que romper el AGENTS.md.
+        return None, (f"los marcadores {INICIO_SKILLS} y {FIN_SKILLS} de AGENTS.md están descolocados (tiene que haber "
+                      f"uno de cada, y el de apertura antes): arréglalos a mano y vuelve a lanzarlo")
+    lineas_nuevas = [f"- `{n}` ({r}): {d or 'sin descripción; di en su SKILL.md cuándo usarla'}" for n, r, d in faltan]
+    if marcas == (1, 1):
+        antes, resto = actual.split(INICIO_SKILLS, 1)
+        dentro, despues = resto.split(FIN_SKILLS, 1)
+        dentro = dentro.rstrip("\n") + "\n" + "\n".join(lineas_nuevas) + "\n"
+        nuevo = antes + INICIO_SKILLS + dentro + FIN_SKILLS + despues
+    else:
+        bloque = (f"{INICIO_SKILLS}\n## Skills de este árbol\n\nÁbrelas cuando la tarea encaje con lo que dicen:\n\n"
+                  + "\n".join(lineas_nuevas) + f"\n{FIN_SKILLS}\n")
+        nuevo = (actual.rstrip("\n") + "\n\n" if actual.strip() else "") + bloque
+    diff = "".join(difflib.unified_diff(actual.splitlines(True), nuevo.splitlines(True), "AGENTS.md", "AGENTS.md"))
+    bytes_nuevos = len(nuevo.encode("utf-8"))
+    crece = bytes_nuevos - len(actual.encode("utf-8"))
+    # El de la raíz está en todas las cascadas: la más larga crece lo mismo que él.
+    cascada = max(list(_cascadas(_agents_del_arbol(raiz)).values()) + [0]) + crece
+    for spec in specs:
+        if not spec.always_on_max or "AGENTS.md" not in spec.always_on:
+            continue
+        if spec.always_on_cascade:
+            total, que = cascada, f"la cascada de AGENTS.md más larga pasaría a {cascada:,} bytes"
+        else:
+            total, que = bytes_nuevos, f"AGENTS.md pasaría a {bytes_nuevos:,} bytes"
+        if total > spec.always_on_max:
+            return None, (f"no cabe: {que} y {spec.name} corta a partir de {spec.always_on_max:,}. Acorta las reglas "
+                          f"o mejora la descripción de esas skills\n" + diff)
+    return nuevo, diff
+
+
+def escribir_triggers(raiz: str, nuevo: str) -> str:
+    ruta = os.path.join(raiz, "AGENTS.md")
+    runmark.atomic_write_text(ruta, nuevo)
+    return ruta
+
+
 def _specs_para(surfaces: Optional[Iterable[str]]) -> List[SurfaceSpec]:
     if not surfaces:
         return [surface.get_surface(n) for n in surface.ACTIVE_CLI_SURFACES]
@@ -477,15 +679,19 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
     always_on_parts = [leer_texto(os.path.join(raiz, f)) or "" for f in ("AGENTS.md", "CLAUDE.md")]
     always_on_text = "\n".join(p for p in always_on_parts if p)
 
-    vistos_skills: Set[str] = set()
-    skills_dirs: List[Tuple[str, Optional[str]]] = []
+    # (carpeta, superficie dueña o None si es de todas, carpeta real). Una carpeta enlazada a otra (.gemini/skills ->
+    # .claude/skills) sigue siendo de su superficie: se quitan las repetidas por carpeta real y dueña, no solo por
+    # carpeta real (C9).
+    vistos_skills: Set[Tuple[str, Optional[str]]] = set()
+    skills_dirs: List[Tuple[str, Optional[str], str]] = []
     for rel in _SKILL_DIRS_CANDIDATOS:
         cand = os.path.join(raiz, rel)
         if os.path.isdir(cand):
             rc = real(cand)
-            if rc not in vistos_skills:
-                vistos_skills.add(rc)
-                skills_dirs.append((cand, _SKILL_DIR_SURFACE.get(rel)))
+            owner = _SKILL_DIR_SURFACE.get(rel)
+            if (rc, owner) not in vistos_skills:
+                vistos_skills.add((rc, owner))
+                skills_dirs.append((cand, owner, rc))
 
     sub_dir = os.path.join(raiz, "sub_agents")
     vistos_problemas: Set[Tuple[str, str, str, str, str]] = set()
@@ -502,12 +708,14 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
     sub_contados = False
 
     for spec in specs:
-        for sd, owner in skills_dirs:
-            if owner is not None and owner != spec.name:
+        miradas: Set[str] = set()          # cada carpeta real, una vez por superficie
+        for sd, owner, rc in skills_dirs:
+            if (owner is not None and owner != spec.name) or rc in miradas:
                 continue
+            miradas.add(rc)
             ps, n = check_skills(sd, spec, always_on_text=always_on_text)
-            if sd not in skills_contados:
-                skills_contados.add(sd)
+            if rc not in skills_contados:  # y sus skills se cuentan una vez
+                skills_contados.add(rc)
                 res.skills += n
             agregar(ps)
 
@@ -525,6 +733,8 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
                 res.hooks += 1
                 agregar(check_hooks(hk, spec))
 
+    agregar(check_always_on(raiz, specs))
+    agregar(check_secretos(raiz, [hk for hk, _ in sorted(hooks_vistos)]))
     return res
 
 

@@ -41,7 +41,8 @@ class ReglasJson(Entorno):
         )
         os.environ["AGENTES_RULES_JSON"] = self.rules_file
         cargadas = reglas.cargar_reglas()
-        self.assertEqual(len(cargadas), len(reglas.REGLAS_DEFECTO) + 1)
+        # las de fábrica, la nueva y las de instalación, que van siempre
+        self.assertEqual(len(cargadas), len(reglas.REGLAS_DEFECTO) + 1 + len(reglas.REGLAS_INSTALACION))
         self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "deploy-prod now"})[0], "deny")
         self.assertEqual(cortafuegos.decidir("run_command", {"CommandLine": "git push"})[0], "force_ask")
 
@@ -65,10 +66,12 @@ class ReglasJson(Entorno):
         )
         os.environ.pop("AGENTES_RULES_JSON", None)
         cargadas = reglas.cargar_reglas(self.u("Cerebro"))
-        self.assertEqual(len(cargadas), 1)
+        # la suya sustituye las de fábrica, pero las de instalación siguen: son una barrera, no una opción
+        self.assertEqual(len(cargadas), 1 + len(reglas.REGLAS_INSTALACION))
         txt = codex.texto_reglas(cargadas)
         self.assertIn('pattern = ["custom-tool", "send"]', txt)
         self.assertNotIn('pattern = ["git", "push"]', txt)
+        self.assertIn('pattern = ["claude", "mcp", ["add", "add-json", "add-from-claude-desktop"]]', txt)
 
     def test_k12_drive_caida_o_ilegible_no_degrada_reglas_codex(self):
         from unittest import mock

@@ -11,10 +11,10 @@ todos juntos                            → ~/.graphify/global-graph.json
 
 Los agentes lo usan sin que se lo pidas: al empezar la sesión, un hook dice si la carpeta tiene grafo,
 cuántos nodos tiene y cómo consultarlo. En Claude es el hook SessionStart (`grafo hook`); agy y Codex lo
-reciben dentro del hook de agentes-global. Desde el 2026-10-17 **no hay avisos antes de cada herramienta**:
+reciben dentro del hook de harness-jump. Desde el 2026-10-17 **no hay avisos antes de cada herramienta**:
 el «MANDATORY: run graphify query» antes de cada Read, Grep o búsqueda le hacía dar pasos de más al modelo,
 y en la Drive el grafo no cubre PDF ni Google Docs. Las reglas de uso están en las reglas comunes del
-Cerebro (`Cerebro/AGENTS.md`, kit agentes-global).
+Cerebro (`Cerebro/AGENTS.md`, núcleo de harness-jump).
 
 ## Por qué no basta con graphify tal cual
 

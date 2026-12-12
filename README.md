@@ -14,7 +14,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 - **Cloud Drive is not a git repo:** dropping `.claude/`, `.gemini/`, or `graphify-out/` inside Shared Drives syncs local caches and machine-specific tokens to teammates and clients.
 - **Prompt rules are not controls:** under relaxed approvals, agents execute risky commands unless enforced by deterministic shims and shell-level pre-tool guards.
 
-`cerebro-harness` splits **cloud state** (`Cerebro` control plane + per-project `AGENTS.md`, `memoria/`, `handoffs/`) from **local runtime adapters** (pure Python 3.9+ stdlib, zero external dependencies).
+`harness-jump` splits **cloud state** (`Cerebro` control plane + per-project `AGENTS.md`, `memoria/`, `handoffs/`) from **local runtime adapters** (pure Python 3.9+ stdlib, zero external dependencies).
 
 ---
 
@@ -22,30 +22,35 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 
 1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `maquinas/*.md`, and `memoria/`.
-2. **Zero-Dependency Core Engine (`lib/agentes/` · 33 Python modules, ~10.900 LOC)**
-   - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`, `opencode`).
+2. **Zero-Dependency Core Engine (`lib/agentes/`; every module is listed in [`docs/architecture.md`](docs/architecture.md))**
+   - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`).
    - `runmark.py`: atomic writes (`fsync` + `os.replace`) and SHA-256 tree fingerprinting.
    - `envguard.py`: subprocess credential scrubbing (`scrub_env` + `agentes env-exec`).
    - `validar.py`: static validator for `hooks.json` schemas/PascalCase events, `SKILL.md` autotriggers, in-memory Python syntax checks (without `__pycache__`), script refs, and `sub_agents/*/AGENT.md`.
    - `ledger.py`: collision-free JSONL execution, firewall, sync, and eval traceability (`~/.cache/agentes/ledger.jsonl`).
    - `evaluar.py`: decoupled behavioral evaluator (`agentes eval`) with strict `None` on technical errors and multi-rollout discrepancy detection.
-   - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification and `EXPERIENCE.md`.
+   - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification; only measured improvements are adopted, and `EXPERIENCE.md` says what was measured.
+   - Keep Google Workspace data (anything read through its APIs, `gws` or its MCP servers) out of eval suites, `reflexionar` runs and `EXPERIENCE.md`: Google's Workspace AI Tools Addendum forbids using it to train, fine-tune or evaluate models.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Deterministic Shields & Shims (`~/.local/bin/`)**
-   - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks.
+   - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks. `caminos.py` follows each path to `~/secrets` the way the system would open it (braces, globs, symlinks, `cd` and `-C`) and refuses what it can't follow to the end. `largas.py` (written by `scripts/largas.py` from each tool's `--help`) lists every long option, so an abbreviation such as `cp --target-dir` reads as the tool reads it.
+   - `guardian.py`: the skill guardian. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (an optional module) scans every skill before an agent gets it. `agentes skill instalar`, which only you run (an agent that tries is refused), puts it in quarantine, scans it and installs only what passes; a skill that fails goes in only by your hand, from your own terminal. `sincronizar` scans new or changed skills before mirroring them to Codex and agy (as links; a skill that must not be reached through a link, such as security-audit, gets its own copy in Codex, renewed when it changes). No agent installs skills, plugins or MCP servers by itself: the firewall (agy), the `execpolicy` rules (Codex) and `permissions.deny` (Claude) block the install commands and the writes where they live.
    - `codex-shim`: scrubs foreign provider tokens by default (`AGENTES_NO_SCRUB=1` opt-out) and enables folder-scoped MCPs dynamically (`-c mcp_servers.<name>.enabled=true`).
    - `figma-puente`: delegates external MCP calls cleanly with scrubbed environment channels.
 4. **Optional Modules (`modules/`)**
-   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT).
+   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT). `gcuenta estado` also warns when gcloud keeps logs on disk, and `gcuenta purgar <id>` deletes what the machine keeps of an account you drop.
    - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
+   - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH` (docs in Spanish).
+   - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first (docs in Spanish).
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy paths (bash + Node; docs in Spanish).
 
 ---
 
 ## Quickstart (30 seconds, zero credentials)
 
 ```bash
-git clone https://github.com/elchamoluso/cerebro-harness.git ~/dev/cerebro-harness
-cd ~/dev/cerebro-harness
+git clone https://github.com/elchamoluso/harness-jump.git ~/dev/harness-jump
+cd ~/dev/harness-jump
 
 # 1. Run the offline sandbox demo (no Google Drive or API keys required)
 python3 -I bin/agentes demo
@@ -60,6 +65,34 @@ agentes doctor
 agentes sincronizar
 ```
 
+### Install it as a package
+
+`install.sh` links the clone's `bin/agentes` into `~/.local/bin`. If you would rather not keep a clone, install the
+package with [pipx](https://pipx.pypa.io/), which keeps it in an environment of its own:
+
+```bash
+pipx install git+https://github.com/elchamoluso/harness-jump.git     # or «pipx install .» from a clone
+agentes init --brain-template
+```
+
+The package has no dependencies (standard library only, Python 3.9+) and carries its templates and shims inside.
+Managing Codex's `~/.codex/config.toml` needs Python 3.11+ (`tomllib`); on 3.9 and 3.10 the rest works, and
+`agentes sincronizar` and `agentes doctor` say that file was left alone.
+Like `python3 -I bin/agentes`, the `agentes` command pipx makes never imports anything from the folder you run it
+in, which is often a Drive folder, or from your `PYTHONPATH`: it is a small shell launcher (`bin/agentes-paquete`)
+that starts the package's Python with `-I`. If you call the module directly, keep the `-I`: `python3 -I -m agentes`.
+The optional modules (`modules/`) install from a clone, with their own `install.sh`.
+
+### Without Google Drive
+
+Google Drive is where the brain lives on the author's machines, not a requirement. `agentes init --drive <folder>`
+takes any local folder: when it has no Google Drive layout in it (no `SharedDrives` or `MyDrive`), its subfolders are
+your projects and the brain goes in `<folder>/Cerebro`. With `--brain-template`, it starts from `templates/brain`.
+
+```bash
+agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<project> for each project
+```
+
 ---
 
 ## Key Commands
@@ -67,34 +100,86 @@ agentes sincronizar
 | Command | Purpose |
 |---|---|
 | `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
-| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/` |
+| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/`. `PATH` can be a Google Drive mount or any local folder |
+| `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with, and when an agent's credential file is not yours alone (it looks at the permissions, never at the contents, and changes nothing) |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
-| `agentes validar [path] [--surface S] [--strict]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md` |
+| `agentes validar [path] [--surface S] [--strict] [--arreglar]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`; checks that no CLI silently truncates the `AGENTS.md` it always loads (agy per file at 24,000 bytes, Codex on the whole cascade) and that none is empty; warns about anything shaped like a secret in the files the harness loads or keeps as memory. `--arreglar` adds a line to the root `AGENTS.md` for each skill with no clear trigger, showing the diff |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |
 | `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
-| `agentes reflexionar [--harness DIR] [--eval-suite S] [--aplicar]` | Runs *Propose → Probe → Compose* and updates `EXPERIENCE.md` |
+| `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`); when two or more win alone, they are also measured together and adopted together only if the mix beats the best one, otherwise only the best is adopted. A memory note updates `MEMORY.md` inside the sandbox too, so what is adopted is exactly what was measured |
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
 | `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
+| `agentes skill escanear\|instalar <origin> [--skill N] [--ruta P] [--ref R] [--llm]` | Copies a skill (a local folder or an `https://` git repo) to a quarantine, scans it with SkillSpector and says what it found; `instalar` installs it if it passes, for Claude, Codex and agy. Exit 0 safe, 1 caution (installed), 3 blocked, 2 error. `instalar` is only for you (an agent is refused), and `--forzar` only in your own terminal |
+| `agentes skill revisar [names] [--informe F]` · `aceptar <name>` · `quitar <name>` · `reglas` | Scans the skills already installed (Claude's, its plugins', Codex's and agy's) · lets one that failed pass, by your hand · removes one the guardian installed, from Claude, Codex and agy (you only) · prints the guardian's `permissions.deny` for a `settings.json` you keep by hand |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
 | `agentes iniciar <path>` | Bootstraps a working folder with draft `AGENTS.md` + `CLAUDE.md` pointer |
 | `agentes mantener [--ensayo]` | Runs periodic maintenance (drafts, pointers, `handoffs.md`, backups) |
 | `agentes env-exec [--channel CH] -- <cmd...>` | Executes a subprocess with host secrets scrubbed |
+
+### Codex's sandbox
+
+`agentes sincronizar` sets a few keys in Codex's global `~/.codex/config.toml` (how far up it reads `AGENTS.md`, the
+fallback file name, the project root markers, Codex's own memories off, and the MCP servers of your catalog) and leaves
+everything else alone. **By default it does not touch Codex's sandbox.** Where Codex's write sandbox cannot run (on a
+Google Drive FUSE mount it may not even start), you can turn it off for that machine with `sandbox_codex|apagar` in
+`~/.config/agentes/maquina.conf`: `sincronizar` then sets `sandbox_mode = "danger-full-access"`, and Codex runs
+commands with no sandbox, guarded only by the kit's `execpolicy` rules and its hook.
+
+All of this needs Python 3.11 or later, which brings `tomllib`. On Python 3.9 and 3.10 `sincronizar` leaves
+`config.toml` untouched (so neither `sandbox_codex|apagar` nor the MCP servers reach Codex) and prints a `⚠ Codex:` line
+saying so; `doctor` warns too.
+
+### Claude settings kept in Google Drive
+
+When `~/.claude/settings.json` lives in Google Drive (a symlink, as on the author's Mac), the kit never writes it.
+`sincronizar` and `doctor` say what is missing, and you add it by hand once: the `SessionStart` hook
+(`agentes hook claude`), the setting that makes Claude read `AGENTS.md`, and the guardian's `permissions.deny`
+rules, which `agentes skill reglas` prints.
 
 ---
 
 ## Testing
 
 ```bash
-# Core test suite (239 unit & integration tests in isolated temp dirs)
+# Core test suite (unit & integration tests in isolated temp dirs)
 bash tests/ejecutar.sh
 
-# Optional module suites (242 assertions total)
-bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
+# Optional module suites
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
+bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
+bash modules/skillspector/tests/ejecutar.sh # the guardian's scanner: install.sh with a fake uv, the real one if installed
+bash modules/security-audit/tests/ejecutar.sh # fake agentes, git and node; then the real guardian, if SkillSpector is installed
+
+# The package: build it, install it in a clean environment and use it like a newcomer (needs network for the build)
+python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl
+bash tests/paquete.sh /tmp/hj/bin/agentes
 ```
 
 ---
 
-## License & Inspiration
+## License & inspiration
 
-Released under the [MIT License](LICENSE) as a clean-room implementation. Declarative surface specs, atomic runmarks, decoupled evaluation semantics (`None` on technical errors), and the *Propose → Probe → Compose* reflection loop are inspired by Google Research's [`harness2`](https://github.com/google-research/harness2) and [`veriharness`](https://github.com/google-research/veriharness) (benchmark score: **112.5/120 [93.8%]** vs. `harness2` **97.0/120 [80.8%]**; see [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md)).
+harness-jump is released under the [MIT License](LICENSE).
+
+Its declarative surface specs, atomic completion marks, evaluation that returns `None` instead of `0` on a technical
+error, and the *Propose → Probe → Compose* reflection loop are inspired by Google Research's
+[`harness2`](https://github.com/google-research/harness2) ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) and
+[`veriharness`](https://github.com/google-research/veriharness) ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)).
+harness-jump is not affiliated with Google. [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md) compares it with
+harness2.
+
+### Third-party notices
+
+A few small portions of three files are derived from harness2's code, at commit `6868817` (Copyright 2026 Google LLC,
+Apache License 2.0):
+
+| File | Derived portion | From |
+|---|---|---|
+| `lib/agentes/runmark.py` | The completion mark and the fingerprints it records | `harness2/core/runmark.py` |
+| `lib/agentes/surface.py` | The `SurfaceSpec` fields and `normalize_rel` | `harness2/core/tree.py`, `harness2/substrate/codex.py` |
+| `lib/agentes/envguard.py` | `SCRUB_ENV` and the signature of `scrub_env` | `harness2/config.py` |
+
+Those portions remain under the Apache License 2.0: its text, and what was taken and changed in each file, are in
+[third_party/harness2/](third_party/harness2/). Each file also says so in its header. Everything else, including the
+changes to those files, is under the MIT License.
