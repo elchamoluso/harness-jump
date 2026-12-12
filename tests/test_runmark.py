@@ -126,6 +126,29 @@ class Runmark(unittest.TestCase):
             self.assertEqual(dentro, runmark.tree_fingerprint(os.path.join(self.tmp, "vacio")))
             self.assertEqual(leidos, [])
 
+    def test_c23_an_internal_symlink_to_a_fifo_is_not_read(self):
+        """C23: a symlink inside the tree that ends in a FIFO (or a device) is hashed by where it points; reading it
+        would block until a writer appears, and the fingerprint comes before any rollout timeout."""
+        tree_dir = os.path.join(self.tmp, "tree")
+        runmark.atomic_write_text(os.path.join(tree_dir, "AGENTS.md"), "# Root\n")
+        os.mkfifo(os.path.join(tree_dir, "tuberia"))
+        os.symlink("tuberia", os.path.join(tree_dir, "enlace"))
+        leidos = []
+        leer = runmark.Path.read_bytes
+
+        def espia(p):
+            leidos.append(os.path.realpath(p))
+            if not os.path.isfile(os.path.realpath(p)):
+                raise AssertionError(f"read_bytes de algo que no es un archivo: {p}")   # sin esto, se colgaría
+            return leer(p)
+
+        with mock.patch.object(runmark.Path, "read_bytes", espia):
+            fp1 = runmark.tree_fingerprint(tree_dir)
+        self.assertEqual(leidos, [os.path.join(tree_dir, "AGENTS.md")])
+        os.remove(os.path.join(tree_dir, "enlace"))
+        os.symlink("otra", os.path.join(tree_dir, "enlace"))              # adónde apunta, cuenta
+        self.assertNotEqual(fp1, runmark.tree_fingerprint(tree_dir))
+
     def test_mark_complete_and_invalidation(self):
         tree_dir = os.path.join(self.tmp, "harness")
         run_dir = os.path.join(self.tmp, "run1")

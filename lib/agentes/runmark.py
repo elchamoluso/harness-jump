@@ -65,12 +65,14 @@ def _walk_sorted_files(base: Path):
 
 
 def _content(p: Path, root: str) -> bytes:
-    """What a fingerprint hashes for a file: its bytes. A symlink that leaves the tree, or leads into ~/secrets and
-    company, is hashed by where it points: its target is never read (C16)."""
+    """What a fingerprint hashes for a file: its bytes. A symlink that leaves the tree, leads into ~/secrets and
+    company, or ends in anything but a regular file (a FIFO would block the read for ever) is hashed by where it
+    points: its target is never read (C16, C23)."""
     if p.is_symlink():
         target = os.path.realpath(p)
         rel = os.path.relpath(target, root)
-        if not _under(target, root) or _sensitive(target) or _ignored(Path(rel)):
+        if (not _under(target, root) or _sensitive(target) or _ignored(Path(rel))
+                or not os.path.isfile(target)):
             try:
                 return b"<symlink>" + os.fsencode(os.readlink(p))
             except OSError:
