@@ -79,7 +79,8 @@ El paquete no tiene dependencias (solo la biblioteca estándar, Python 3.9 o má
 shims. Gestionar el `~/.codex/config.toml` de Codex necesita Python 3.11 o más (`tomllib`); con 3.9 y 3.10 funciona todo
 lo demás, y `agentes sincronizar` y `agentes doctor` dicen que ese archivo se queda sin tocar. Como
 `python3 -I bin/agentes`, el `agentes` que crea pipx nunca importa nada de la carpeta desde la que lo lanzas, que a
-menudo es de la Drive; si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los módulos
+menudo es de la Drive, ni de tu `PYTHONPATH`: es un lanzador de shell (`bin/agentes-paquete`) que arranca el Python
+del paquete con `-I`. Si llamas al módulo directamente, no quites el `-I`: `python3 -I -m agentes`. Los módulos
 opcionales (`modules/`) se instalan desde un clon, con su propio `install.sh`.
 
 ### Sin Google Drive

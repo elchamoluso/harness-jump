@@ -79,8 +79,9 @@ The package has no dependencies (standard library only, Python 3.9+) and carries
 Managing Codex's `~/.codex/config.toml` needs Python 3.11+ (`tomllib`); on 3.9 and 3.10 the rest works, and
 `agentes sincronizar` and `agentes doctor` say that file was left alone.
 Like `python3 -I bin/agentes`, the `agentes` command pipx makes never imports anything from the folder you run it
-in, which is often a Drive folder; if you call the module directly, keep the `-I`: `python3 -I -m agentes`. The
-optional modules (`modules/`) install from a clone, with their own `install.sh`.
+in, which is often a Drive folder, or from your `PYTHONPATH`: it is a small shell launcher (`bin/agentes-paquete`)
+that starts the package's Python with `-I`. If you call the module directly, keep the `-I`: `python3 -I -m agentes`.
+The optional modules (`modules/`) install from a clone, with their own `install.sh`.
 
 ### Without Google Drive
 

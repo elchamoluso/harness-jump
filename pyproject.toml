@@ -32,9 +32,6 @@ classifiers = [
 ]
 dependencies = []
 
-[project.scripts]
-agentes = "agentes.cli:main"
-
 [project.urls]
 Homepage = "https://github.com/elchamoluso/harness-jump"
 Source = "https://github.com/elchamoluso/harness-jump"
@@ -45,6 +42,12 @@ pattern = "(?P<version>[0-9][^\\s]*)"
 
 [tool.hatch.build.targets.wheel]
 packages = ["lib/agentes"]
+
+# The «agentes» command is bin/agentes-paquete, a shell script that runs the environment's Python with -I, like
+# bin/agentes in a clone. Not a [project.scripts] entry point: pip writes a launcher that starts Python without -I, so
+# a sitecustomize.py or json.py on the PYTHONPATH would run before the firewall (C29). pipx links it like any script.
+[tool.hatch.build.targets.wheel.shared-scripts]
+"bin/agentes-paquete" = "agentes"
 
 [tool.hatch.build.targets.wheel.force-include]
 "VERSION" = "agentes/_kit/VERSION"

@@ -114,5 +114,58 @@ class SinDrive(unittest.TestCase):
             self.assertNotIn("compartidas|", fh.read())
 
 
+class Lanzador(unittest.TestCase):
+    """C29: el «agentes» que instalan pip y pipx arranca Python con -I, como bin/agentes en un clon. El lanzador que
+    escribe pip para un [project.scripts] arranca sin -I, y un sitecustomize.py del PYTHONPATH corría antes que el
+    cortafuegos."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="lanzador-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_pyproject_no_usa_el_lanzador_de_pip(self):
+        with open(os.path.join(apoyo.KIT, "pyproject.toml"), encoding="utf-8") as fh:
+            texto = fh.read()
+        self.assertNotRegex(texto, r"(?m)^\[project\.(?:gui-)?scripts\]",
+                            "pip escribiría un lanzador que arranca sin -I")
+        self.assertRegex(texto, r'(?m)^\[tool\.hatch\.build\.targets\.wheel\.shared-scripts\]\n'
+                                r'"bin/agentes-paquete" = "agentes"$')
+
+    def test_el_lanzador_arranca_python_con_menos_i(self):
+        # Un entorno como el que dejan pip y pipx: un venv con el paquete en su site-packages y el lanzador en su bin
+        # y, en otra carpeta, un enlace hasta él (el de ~/.local/bin que pone pipx).
+        env = os.path.join(self.tmp, "env")
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", env], check=True, timeout=120)
+        python = os.path.join(env, "bin", "python")
+        site = subprocess.run([python, "-I", "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+                              capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+        shutil.copytree(os.path.join(LIB, "agentes"), os.path.join(site, "agentes"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        os.makedirs(os.path.join(site, "agentes", "_kit"))
+        with open(os.path.join(site, "agentes", "_kit", "VERSION"), "w", encoding="utf-8") as fh:
+            fh.write("9.9.9\n")
+        lanzador = os.path.join(env, "bin", "agentes")
+        shutil.copy2(os.path.join(apoyo.KIT, "bin", "agentes-paquete"), lanzador)
+        os.makedirs(os.path.join(self.tmp, "bin"))
+        enlace = os.path.join(self.tmp, "bin", "agentes")
+        os.symlink(lanzador, enlace)
+        # La trampa: un sitecustomize.py en el PYTHONPATH y un json.py en la carpeta actual.
+        veneno = os.path.join(self.tmp, "veneno")
+        marca = os.path.join(self.tmp, "MARCA")
+        os.makedirs(veneno)
+        for m in ("sitecustomize", "json"):
+            with open(os.path.join(veneno, m + ".py"), "w", encoding="utf-8") as fh:
+                fh.write(f"open({marca!r}, 'w').write({m!r})\n")
+        entorno = dict(os.environ, PYTHONPATH=veneno)
+        subprocess.run([python, "-c", "pass"], env=entorno, check=True, timeout=60)
+        self.assertTrue(os.path.exists(marca), "la trampa no salta sin -I: el test no probaría nada")
+        os.remove(marca)
+        for orden in (lanzador, enlace):
+            r = subprocess.run([orden, "version"], env=entorno, cwd=veneno, capture_output=True, text=True,
+                               timeout=60)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "9.9.9"), r.stderr)
+            self.assertFalse(os.path.exists(marca), f"{orden} cargó lo que había en el PYTHONPATH o la carpeta actual")
+
+
 if __name__ == "__main__":
     unittest.main()

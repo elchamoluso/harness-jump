@@ -97,3 +97,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/paquete"
           "$RUNNER_TEMP/paquete/bin/pip" install --disable-pip-version-check dist/*.whl
           bash tests/paquete.sh "$RUNNER_TEMP/paquete/bin/agentes"
+      - name: Install it with pipx too, and use it through the link pipx makes
+        run: |
+          export PIPX_HOME="$RUNNER_TEMP/pipx" PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
+          pipx install --python "$(command -v python)" dist/*.whl
+          bash tests/paquete.sh "$PIPX_BIN_DIR/agentes"
