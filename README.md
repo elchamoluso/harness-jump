@@ -32,7 +32,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - `reflexionar.py`: *Propose → Probe → Compose* experience loop (`agentes reflexionar`) with sandbox verification; only measured improvements are adopted, and `EXPERIENCE.md` says what was measured.
    - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
 3. **Deterministic Shields & Shims (`~/.local/bin/`)**
-   - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks. `largas.py` (written by `scripts/largas.py` from each tool's `--help`) lists every long option, so an abbreviation such as `cp --target-dir` reads as the tool reads it.
+   - `cortafuegos.py` + `shell.py`: full Bash parser (quotes, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirections) enforcing `rules.json` + `~/secrets` blocks. `caminos.py` follows each path to `~/secrets` the way the system would open it (braces, globs, symlinks, `cd` and `-C`) and refuses what it can't follow to the end. `largas.py` (written by `scripts/largas.py` from each tool's `--help`) lists every long option, so an abbreviation such as `cp --target-dir` reads as the tool reads it.
    - `codex-shim`: scrubs foreign provider tokens by default (`AGENTES_NO_SCRUB=1` opt-out) and enables folder-scoped MCPs dynamically (`-c mcp_servers.<name>.enabled=true`).
    - `figma-puente`: delegates external MCP calls cleanly with scrubbed environment channels.
 4. **Optional Modules (`modules/`)**

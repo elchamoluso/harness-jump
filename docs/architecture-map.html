@@ -485,7 +485,7 @@
         <div class="pill-group">
           <span style="font-size:0.86rem;color:var(--soft);font-weight:600;">Nivel de detalle en las tarjetas:</span>
           <button class="pill-btn active" id="mode-simple">Vista Simple (para cualquiera)</button>
-          <button class="pill-btn" id="mode-tech">Vista Técnica (archivos y LOC)</button>
+          <button class="pill-btn" id="mode-tech">Vista Técnica (archivos)</button>
         </div>
         <span style="font-size:0.83rem;color:var(--muted);">Haz clic en cualquier bloque para inspeccionarlo a la derecha</span>
       </div>
@@ -539,17 +539,17 @@
               <button class="node-card" data-node="gws_cuentas">
                 <div class="node-title">gws-cuentas (Opcional)</div>
                 <div class="node-desc">Elige automáticamente la cuenta Google correcta según la carpeta sin hacer login ni switch.</div>
-                <div class="node-tech">1.250 LOC Bash · MIT · navegador CDP :9300</div>
+                <div class="node-tech">Bash · MIT · navegador CDP :9300</div>
               </button>
               <button class="node-card" data-node="graphify">
                 <div class="node-title">graphify-global (Opcional)</div>
                 <div class="node-desc">Crea mapas de código y Markdown sin gastar LLM y sin ensuciar Drive con caches.</div>
-                <div class="node-tech">1.024 LOC Bash · tree-sitter · sin LLM</div>
+                <div class="node-tech">Bash · tree-sitter · sin LLM</div>
               </button>
               <button class="node-card" data-node="rutas_jump">
                 <div class="node-title">rutas-jump (Opcional)</div>
                 <div class="node-desc">Atajos cd-* a cada carpeta de la Drive, que se regeneran solos, y un dashboard local para recorrer y copiar rutas.</div>
-                <div class="node-tech">~1.500 LOC Bash + Node · MIT · 127.0.0.1:7777</div>
+                <div class="node-tech">Bash + Node · MIT · 127.0.0.1:7777</div>
               </button>
             </div>
           </div>
@@ -566,7 +566,7 @@
               <button class="node-card" data-node="cortafuegos">
                 <div class="node-title">Cortafuegos &amp; Parser Bash</div>
                 <div class="node-desc">Bloquea secretos, logins, envíos de correo sin borrador y pide OK antes de git push.</div>
-                <div class="node-tech">shell.py (2.308 LOC) · largas.py · cortafuegos.py · reglas.py</div>
+                <div class="node-tech">shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py</div>
               </button>
               <button class="node-card" data-node="shims">
                 <div class="node-title">Shims y Cepos 000</div>
@@ -829,7 +829,7 @@
           title: "Ficha de Máquina (maquina.conf)",
           lead: "Archivo único por ordenador en ~/.config/agentes/maquina.conf que indica dónde está montado Google Drive y qué agentes están autorizados.",
           problem: "ChromeOS, Linux y macOS montan Drive en rutas distintas y tienen capacidades distintas (ej. permisos por RGPD).",
-          files: "~/.config/agentes/maquina.conf · lib/agentes/maquina.py (233 LOC) · ficha.py (149 LOC)",
+          files: "~/.config/agentes/maquina.conf · lib/agentes/maquina.py · ficha.py",
           mit: "Un wizard «agentes init» detectará automáticamente el sistema operativo y montajes de Drive para generar maquina.conf sin editarlo a mano."
         },
         agentes_core: {
@@ -847,7 +847,7 @@
           title: "gws-cuentas (Multicuenta Google)",
           lead: "Selecciona automáticamente qué cuenta Google usan gws, gcloud, gsutil, bq y clasp según la carpeta en la que estás trabajando.",
           problem: "gws, gcloud y clasp usan estado global y se pisan entre cuentas personales, de estudios y de empresa.",
-          files: "bin/cuenta-shim · bin/gcuenta · lib/cuentas.sh (~1.250 LOC Bash) · 0 refs personales",
+          files: "bin/cuenta-shim · bin/gcuenta · lib/cuentas.sh (Bash) · 0 refs personales",
           mit: "Ya es público bajo licencia MIT (elchamoluso/gws-cuentas). Se integrará como módulo activable o dependencia documentada."
         },
         graphify: {
@@ -856,7 +856,7 @@
           title: "graphify-global (Grafos sin LLM)",
           lead: "Construye mapas estructurales de código (~40 lenguajes) y Markdown usando tree-sitter local, guardando la caché fuera de Drive y bloqueando llamadas a LLM.",
           problem: "El graphify original ensucia Drive con graphify-out/ e intenta invocar Claude/LLM por su cuenta.",
-          files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (~1.024 LOC Bash) · 0 refs personales",
+          files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (Bash) · 0 refs personales",
           mit: "Ya tiene 0 referencias personales; listo para integrarse en la suite MIT como módulo opcional de indexado."
         },
         rutas_jump: {
@@ -865,7 +865,7 @@
           title: "rutas-jump (Atajos y dashboard de carpetas)",
           lead: "Escanea las raíces de la Drive y del home y genera atajos cd-* para cada carpeta; un dashboard local, solo en 127.0.0.1, enseña el árbol y copia rutas y comandos.",
           problem: "En una Drive grande las rutas son largas y cambian cada vez que se reorganizan las carpetas, y cuesta navegarlas a mano en la terminal.",
-          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · generate-dashboard.js · serve-dashboard.js (~1.500 LOC) · UI precompilada en ui/",
+          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · generate-dashboard.js · serve-dashboard.js · UI precompilada en ui/",
           mit: "Incluido como modules/rutas-jump/ con su historia (git subtree), MIT; todas sus suites de tests (tests/ejecutar.sh) corren en la CI."
         },
         cortafuegos: {
@@ -874,7 +874,7 @@
           title: "Cortafuegos & Parser real de Bash",
           lead: "Analiza cada comando antes de ejecutarse (incluso comillas, heredocs, subshells y eval) para bloquear acceso a secretos, logins directos y envíos de correo sin revisión.",
           problem: "Las instrucciones en texto no son controles reales: bajo permisos relajados los agentes ejecutan comandos peligrosos si nadie los frena.",
-          files: "lib/agentes/shell.py (2.308 LOC) · largas.py (360 LOC) · cortafuegos.py (721 LOC) · reglas.py (195 LOC)",
+          files: "lib/agentes/shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py",
           mit: "Reglas de ejemplo externas en Cerebro/rules.json (0 reglas privadas en código; defaults genéricos seguros)."
         },
         shims: {
@@ -892,7 +892,7 @@
           title: "Puentes entre Agentes",
           lead: "Resuelve limitaciones de cada proveedor: agy llama a Codex/Claude para usar el MCP de Figma (figma-puente), y Claude puede delegar tareas acotadas a agy (agy-plugin-cc).",
           problem: "Permite aprovechar las fortalezas de cada modelo/herramienta sin romper el aislamiento de proyectos.",
-          files: "bin/figma-puente (122 LOC) · ~/dev/agy-plugin-cc",
+          files: "bin/figma-puente · ~/dev/agy-plugin-cc",
           mit: "En figma-puente se externaliza la lista de servidores Figma a variable de entorno (FIGMA_PUENTE_SERVERS) o config, bajo envguard.scrub_env()."
         },
         claude: {
@@ -901,7 +901,7 @@
           title: "Claude Code",
           lead: "Recibe punteros CLAUDE.md, memoria compartida por symlink nativo, servidores MCP registrados por carpeta (--scope local) y hook SessionStart.",
           problem: "Sin esto, Claude ignora AGENTS.md cuando hay un CLAUDE.md encima y fragmenta su memoria por ruta local.",
-          files: "lib/agentes/claude.py (109 LOC) · ~/.claude/settings.json",
+          files: "lib/agentes/claude.py · ~/.claude/settings.json",
           mit: "100% genérico; funciona en Linux, macOS y ChromeOS."
         },
         codex: {
@@ -910,7 +910,7 @@
           title: "OpenAI Codex",
           lead: "Eleva el tope de documentos de 32 KiB a 256 KiB, marca los proyectos en Drive como raíces válidas y traduce las prohibiciones a reglas execpolicy verificadas.",
           problem: "Codex trunca AGENTS.md en silencio a 32 KiB y no sube por carpetas que no son un repo git.",
-          files: "lib/agentes/codex.py (499 LOC) · ~/.codex/config.toml · ~/.codex/rules/agentes.rules",
+          files: "lib/agentes/codex.py · ~/.codex/config.toml · ~/.codex/rules/agentes.rules",
           mit: "En codex.py:357,367 se valida execpolicy contra una regla genérica del catálogo (gws auth login), y codex-shim limpia claves ajenas."
         },
         agy: {
@@ -919,7 +919,7 @@
           title: "Antigravity (agy)",
           lead: "Compensa la ausencia de subida de carpetas inyectando la cascada en bloques de 45K, cura una carpeta de skills dentro de su cupo y corre el cortafuegos PreToolUse.",
           problem: "agy corta archivos a 24 KB, falla con skills sin campo name: y pierde herramientas si mcp_<srv>_<tool> pasa de 64 caracteres.",
-          files: "lib/agentes/hook.py (319 LOC) · instalar.py (448 LOC) · ~/.local/share/agentes/skills-agy",
+          files: "lib/agentes/hook.py · instalar.py · ~/.local/share/agentes/skills-agy",
           mit: "Totalmente genérico; la lista de plugins excluidos se mantiene configurable."
         }
       };
