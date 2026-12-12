@@ -3,6 +3,9 @@
 **Salta a cualquier carpeta de tu Google Drive (o de donde sea) desde la terminal — sin
 memorizar rutas — y explóralas en un dashboard web local.**
 
+> Módulo opcional de [harness-jump](../../README.md): vive en `modules/rutas-jump/`, se instala desde ahí
+> y no depende del resto del harness.
+
 `rutas-jump` escanea una o varias **raíces** (p.ej. My Drive, Unidades Compartidas y carpetas de tu
 home) y genera atajos de terminal (`cd-proyectos`, `cd-sd-cliente`, `cd-home-dev`, …) automáticamente.
 Cuando creas, mueves o renombras carpetas, los atajos se regeneran solos. Incluye un **dashboard web
@@ -41,8 +44,8 @@ en la terminal.
 ## 🚀 Instalación
 
 ```bash
-git clone https://github.com/elchamoluso/rutas-jump.git
-cd rutas-jump
+git clone https://github.com/elchamoluso/harness-jump.git
+cd harness-jump/modules/rutas-jump
 bash install.sh
 ```
 
@@ -156,7 +159,7 @@ queda genérico y cada entorno añade lo suyo sin ensuciar el proyecto.
 ### Entornos que cifran sus credenciales
 
 Si la máquina guarda sus tokens en una bóveda —por ejemplo con
-[`llave`](https://github.com/elchamoluso/llave-usb), que los cifra en un pendrive con PIN y los
+`llave`, que los cifra en un pendrive con PIN y los
 descifra a RAM— pon el ámbito en `RUTAS_LLAVE_AMBITO` (en `rutas.config.sh`). A partir de ahí el
 dashboard **se adapta solo**:
 
@@ -262,7 +265,7 @@ no cambia nada (el dashboard usa el bundle commiteado). Nunca edites `dashboard.
 Añade a tu `crontab -e` (Linux/ChromeOS) para regenerar cada 30 minutos:
 
 ```cron
-*/30 * * * * /bin/bash "/ruta/a/rutas-jump/regenerate-rutas.sh" >/dev/null 2>&1
+*/30 * * * * /bin/bash "/ruta/a/harness-jump/modules/rutas-jump/regenerate-rutas.sh" >/dev/null 2>&1
 ```
 
 Sin cron (en macOS, por ejemplo), basta con el botón **🔄 Actualizar** del dashboard o con
@@ -302,6 +305,15 @@ launchers.json          Las CLIs de la barra lateral y sus modificadores (edíta
 rutas.config.example.sh Plantilla de configuración
 custom-aliases.example.sh Plantilla de atajos personales
 AGENTS.md               Notas para agentes AI
+VERSION                 Versión del módulo
+tests/                  sintaxis.sh y generar.sh: bash, sin red y sin tocar tu $HOME (los corre la CI)
+```
+
+Los tests, desde la raíz del harness:
+
+```bash
+bash modules/rutas-jump/tests/sintaxis.sh
+bash modules/rutas-jump/tests/generar.sh
 ```
 
 ---

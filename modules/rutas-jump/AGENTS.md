@@ -68,7 +68,7 @@ carpeta del repo (la exporta `loader.sh`).
 | Otros caracteres | eliminar | salvo `a-z 0-9 -` |
 
 Patrón de alias: My Drive (prefijo vacío) → `cd-<root>`, `cd-<root>-<sub>` (y `cd-drive`). Raíces con
-prefijo → `cd-<prefijo>-<root>[-<sub>]` (p.ej. `cd-sd-lusomagnet`, `cd-home-dev`). Var base por raíz:
+prefijo → `cd-<prefijo>-<root>[-<sub>]` (p.ej. `cd-sd-cliente`, `cd-home-dev`). Var base por raíz:
 `$DRIVE` (My Drive), `$DRIVE_SD`, `$DRIVE_HOME`.
 
 ## Dashboard web

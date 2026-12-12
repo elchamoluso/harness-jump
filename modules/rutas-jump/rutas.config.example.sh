@@ -14,9 +14,9 @@
 #              vacío  → My Drive: alias sin prefijo (cd-<carpeta>) y var $DRIVE  (compat).
 #              "sd"   → alias cd-sd-* y var $DRIVE_SD.   "home" → cd-home-* y $DRIVE_HOME.
 #   maxdepth : profundidad de escaneo del dashboard (los alias cd-* siempre son nivel 1-2).
-#   filtro   : ""  (escanea todo el nivel 1)  |  "whitelist:dev,secrets" (solo esas)  |  "blacklist:LusoMagnet" (todas menos esas).
+#   filtro   : ""  (escanea todo el nivel 1)  |  "whitelist:dev,secrets" (solo esas)  |  "blacklist:Archivo" (todas menos esas).
 #
-# Ejemplo ChromeOS/Crostini (este equipo):
+# Ejemplo ChromeOS/Crostini:
 RUTAS_ROOT_1="My Drive|/mnt/chromeos/GoogleDrive/MyDrive||40|"
 RUTAS_ROOT_2="Unidades Compartidas|/mnt/chromeos/GoogleDrive/SharedDrives|sd|6|"
 RUTAS_ROOT_3="Linux (home)|$HOME|home|2|whitelist:dev"
@@ -37,7 +37,7 @@ RUTAS_START_DIR=""
 # Déjalo VACÍO si esta máquina no cifra sus credenciales: el dashboard se comporta como un
 # dashboard de rutas normal, sin nota ni prefijos.
 #
-# Si SÍ las cifra —p.ej. con `llave` (github.com/elchamoluso/llave-usb), que guarda los tokens
+# Si SÍ las cifra —p.ej. con `llave`, que guarda los tokens
 # en un pendrive + PIN y los descifra a RAM— pon aquí el ÁMBITO que hay que abrir. Entonces:
 #
 #   1. El dashboard consulta el estado real de la bóveda (GET /api/llave) y muestra una nota

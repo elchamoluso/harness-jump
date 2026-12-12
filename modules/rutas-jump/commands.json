@@ -43,7 +43,7 @@
         { "cmd": "agy -i \"<prompt>\"", "desc": "Lanza un prompt inicial y deja la sesión abierta para seguir interactuando (alias de --prompt-interactive)." },
         { "cmd": "agy --add-dir <ruta>", "desc": "Añade otro directorio al workspace (repetible) para que el agente lo lea y edite." },
         { "cmd": "agy --sandbox", "desc": "Ejecuta con restricciones de terminal (sandbox) activadas." },
-        { "cmd": "agy --print-timeout <dur>", "desc": "Ajusta el timeout de espera del modo print (por defecto 5m0s)." },
+        { "cmd": "agy --print-timeout <dur>", "desc": "Límite de tiempo opcional del modo print; por defecto 0s, que espera a que termine el turno." },
         { "cmd": "agy update", "desc": "Actualiza el CLI a la última versión." },
         { "cmd": "agy plugin list", "desc": "Lista los plugins importados/instalados (plugins es alias de plugin)." },
         { "cmd": "agy plugin install <plugin@marketplace>", "desc": "Instala un plugin; también: uninstall, enable, disable, import, validate, link." },
@@ -92,18 +92,6 @@
         { "cmd": "gws gmail users messages list --params '{\"userId\":\"me\"}' --page-all", "desc": "Lista mensajes de Gmail autopaginando todos los resultados (NDJSON, una línea por página)." },
         { "cmd": "gws calendar +agenda --timezone Europe/Lisbon", "desc": "Helper que muestra los próximos eventos del calendario en la zona horaria indicada." },
         { "cmd": "gws calendar +insert", "desc": "Helper para crear un evento nuevo (ejecuta con --help para ver sus opciones)." }
-      ]
-    },
-    {
-      "name": "Cerebro · archivar proyectos",
-      "icon": "📦",
-      "source": "",
-      "commands": [
-        { "cmd": "/archivar-proyecto <carpeta>", "desc": "En sesión de Claude: archiva un proyecto — sube el código a GitHub, mueve la copia a ~/dev y deja en la carpeta del Drive solo el contexto (CLAUDE.md + .claude/)." },
-        { "cmd": "/archivar-proyecto <carpeta> preview", "desc": "Igual pero solo muestra el plan (DRY-RUN), sin tocar nada." },
-        { "cmd": "bash \"$DRIVE/.claude/bin/archive-project.sh\" <carpeta>", "desc": "Motor directo en terminal (DRY-RUN): muestra el plan; no toca nada sin --go." },
-        { "cmd": "bash \"$DRIVE/.claude/bin/archive-project.sh\" <carpeta> --go", "desc": "Ejecuta de verdad: verifica el push a GitHub antes de mover/borrar, mueve lo no-regenerable a ~/dev y deja el albarán en el Drive." },
-        { "cmd": "git -C ~/dev/<repo> pull", "desc": "Continuar un proyecto ya archivado: actualiza la copia local desde GitHub y trabaja en ~/dev (nunca en el Drive)." }
       ]
     }
   ]
