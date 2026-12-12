@@ -1,90 +1,98 @@
-# Benchmark Formal: Tu Harness vs. Google Research (`harness2`)
+# harness-jump y harness2: comparación de funciones
 
-## 1. Nota metodológica sobre la referencia de Google
+Este documento compara **harness-jump v0.1.0** (este repositorio) con **[google-research/harness2](https://github.com/google-research/harness2)**
+en el commit `6868817`, leído como texto el 12-dic-2026.
 
-El repositorio citado inicialmente, `https://github.com/google-research/google-research.git` (~39.671 estrellas, Apache 2.0 / CC BY 4.0), es el **monorepo histórico de publicaciones científicas de Google Research**. Dentro de ese monorepo solo existen dos piezas relacionadas con agentes:
-- **`finance_harness`**: un agente *headless* de investigación financiera (DCF/WACC, búsqueda web y citas) con licencia **no comercial** (CC BY-NC 4.0) y servicio HTTP+SSE opcional.
-- **`leap`**: una CLI multi-agente reciente (nov 2026) para demostración de teoremas en Lean 4.
+**Sin afiliación.** harness-jump es un proyecto personal y no tiene ninguna relación con Google ni con Google Research.
+harness2 es de Google LLC, con licencia Apache-2.0. Hay partes de tres archivos de harness-jump que derivan de
+harness2 y siguen con su licencia. Las detalla [`third_party/harness2/README.md`](../third_party/harness2/README.md).
 
-El **framework general de Agent Harness de Google Research** vive en un repositorio hermano dentro de la misma organización:
-- **[`google-research/harness2`](https://github.com/google-research/harness2)** (*Harness²: Recursive Agent Harnessing for an Open World*, arXiv:2610.14224, Apache 2.0), complementado por **[`google-research/veriharness`](https://github.com/google-research/veriharness)** (arXiv:2610.00972), [`envharness`](https://github.com/google-research/envharness) y [`CLASHarness`](https://github.com/google-research/CLASHarness).
+**Qué es cada uno.** No resuelven el mismo problema:
 
-Por rigor técnico, esta evaluación compara tu harness frente a **`google-research/harness2`** (y añade en los Anexos A y B las lecciones relevantes de `finance_harness` y `veriharness`).
+- **harness2** ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) mejora el harness de un agente para cada
+  tarea de un benchmark. Un modelo propone cambios, se prueban con rollouts de agentes de verdad y se adopta el mejor
+  árbol. Está hecho para evaluar (JobBench, LAB, WorkBuddy-Bench) y necesita Python 3.12 o 3.13.
+- **harness-jump** reparte las mismas instrucciones, la misma memoria y las mismas reglas entre Claude Code, agy y
+  Codex, en varias máquinas y proyectos, desde una cascada de `AGENTS.md`. Su bucle de mejora es pequeño y
+  determinista. Funciona con Python 3.9 o más, sin dependencias.
 
----
-
-## 2. Tabla de puntuación (12 dimensiones · escala 0–10)
-
-Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `harness2` más **4 dimensiones operativas de ingeniería en producción**, mostrando el **baseline original** (`agentes-global` antes de la extracción) y el estado **actual tras Fases A–C** (`harness-jump` v1):
-
-| # | Dimensión | Baseline | `harness-jump` (Actual) | Google `harness2` | Dif. Actual | Diagnóstico resumido |
-|---:|---|---:|---:|---:|---:|---|
-| **c1** | **System Prompt / Instrucciones jerárquicas** | 9.5 | **10.0** | 8.5 | **+1.5** | Cascada `Cerebro → Unidad → Subcarpeta` + `CLAUDE.md` puntero + topes reales (24K/256K) + `ContextTree.layout` compacto e inyección de `sub_agents/`. |
-| **c2** | **Guardrails (Seguridad determinista)** | 9.5 | **10.0** | 7.0 | **+3.0** | Parser Bash completo (`shell.py`, 2.308 LOC), `PreToolUse`, `execpolicy`, cepos `000`, `rules.json` y `scrub_env()` en `figma-puente`, `codex-shim` y `evals`. |
-| **c3** | **Memory (Memoria y continuidad)** | 8.5 | **9.5** | 8.0 | **+1.5** | Dos niveles (`Cerebro` vs `<Proyecto>`), silos, `@Proyecto`, `handoffs/`, trazabilidad `harness_fingerprint`/`evidencia` y `EXPERIENCE.md` contrastada. |
-| **c4** | **Tool Guidance & MCP Governance** | 9.0 | **9.0** | 7.5 | **+1.5** | `mcp.json` por globs + excepciones + adaptación a 3 CLIs + `gws-cuentas` por carpeta + trazabilidad en `ledger.jsonl`. |
-| **c5** | **Skills (Ecosistema y curación)** | 8.0 | **9.5** | 8.5 | **+1.0** | Curación de cupo + `validar.py` (`check_skills`, `autotrigger`, compilación Python en memoria sin `__pycache__`, `_check_script_refs`). |
-| **c6** | **Scripts & Determinismo** | 8.5 | **9.5** | 8.5 | **+1.0** | 34 módulos sin deps + `runmark.atomic_write_text` + `tree_fingerprint` + `agentes validar` + `agentes ledger` + cron `mantener`. |
-| **c7** | **Subagents & Orquestación** | 6.0 | **8.5** | **9.0** | -0.5 | Contrato declarativo `sub_agents/*/AGENT.md` (`check_subagents`), plantilla `reviewer`, inyección multi-CLI y rollouts contrastivos; falta paralelismo ACP nativo en core. |
-| **c8** | **Plugins & Abstracción de Superficie** | 6.5 | **9.0** | **9.0** | 0.0 | `SurfaceSpec` declarativo (`surface.py`) para `claude`, `codex`, `agy` y `opencode` (`agentes surfaces`). |
-| **op1** | **Portabilidad multi-PC y multi-proyecto** | 9.5 | **9.5** | 4.0 | **+5.5** | Vive sobre Google Drive (Linux/ChromeOS/macOS NFC-NFD) con `agentes init` y `maquina.conf`. `harness2` es un runner de benchmarks. |
-| **op2** | **Auto-mejora recursiva (Harnessing)** | 3.5 | **9.0** | **9.5** | -0.5 | `reflexionar.py` (*Propose → Probe → Compose*, *omitted-is-inherited*, modos `parallel`/`sequential`, `EXPERIENCE.md`); aún sin optimizador LLM automático. |
-| **op3** | **Evaluación conductual y Verificación** | 4.0 | **9.5** | **9.5** | 0.0 | **569 tests** (278 core + 291 de módulos) + `evaluar.py` (`agentes eval`, fallo técnico = `None` nunca `0`, `judge_cmd` desacoplado, multi-rollout, `--compare`). |
-| **op4** | **Onboarding Open Source (terceros)** | 4.5 | **9.5** | 8.0 | **+1.5** | MIT 100% clean-room (0 fugas personales), `templates/brain/`, `agentes init --brain-template`, `agentes demo` **10/10** offline y CI GitHub Actions. |
-| | **PUNTUACIÓN TOTAL** | 87.0 | **112.5 / 120** | **97.0 / 120** | **+15.5** | **93,8% vs 80,8%** (**+25,5 pts** sobre el baseline) — Supera a `harness2` combinando seguridad/portabilidad en producción con evals y recursión. |
+No hay notas ni puntuaciones. Una versión anterior de este documento las tenía, pero eran una valoración del autor,
+sin método reproducible. Ahora hay una tabla de funciones, con el archivo donde está cada una.
 
 ---
 
-## 3. Análisis detallado por bloques
+## Tabla de funciones
 
-### 3.1 Dónde tu harness supera claramente a Google `harness2`
+**sí** = lo hace · **parcial** = lo hace en parte (se explica) · **no** = no lo hace.
 
-1. **Seguridad determinista y operativa real (`9.5` vs `7.0`):**
-   - `harness2` admite en su README (*Web access*) que el ejecutor corre sin restricciones de red y que Codex corre con su sandbox desactivado.
-   - Tu harness implementa defensa en profundidad real:
-     - `lib/agentes/shell.py` (**2.308 LOC**) descompone comandos Bash reales (comillas, heredocs, `$(…)`, `bash -c`, `eval`, `xargs`, `find -exec` y redirecciones de escritura) antes de permitir su ejecución en `agy` (`cortafuegos.py`, `PreToolUse`).
-     - `lib/agentes/codex.py` valida las reglas contra `codex execpolicy check` antes de escribir `~/.codex/rules/agentes.rules`.
-     - `gws-cuentas` coloca cepos con modo `000` en `~/.config/gws` y `~/.config/gcloud` e impide que un agente envíe correo sin `--draft` o ejecute `auth login`.
-2. **Portabilidad multi-máquina y uso diario multi-proyecto (`9.5` vs `4.0`):**
-   - `harness2` está diseñado para evaluar tareas aisladas en benchmarks (`JobBench`, `LAB`, `WorkBuddy-Bench`).
-   - Tu sistema gobierna docenas de proyectos reales simultáneos (`Cerebro/proyectos.json`), maneja particularidades de sistemas de archivos (`NFKC`/`NFD` en macOS en `maquina.py`, Drive 9p en ChromeOS), y sincroniza el contexto completo en `<1 s` al abrir una carpeta.
-3. **Gobernanza de herramientas externas e identidad (`9.0` vs `7.5`):**
-   - `Cerebro/mcp.json` resuelve el problema real de tener servidores MCP distintos por proyecto y 3 CLIs con formatos incompatibles (incluyendo el truncado de 64 caracteres de `agy` resuelto con `nombre_agy` y el encendido dinámico por carpeta en `codex-shim`).
-
-### 3.2 Dónde Google `harness2` supera al tuyo (y qué debes adoptar)
-
-1. **Abstracción de superficie declarativa (`SurfaceSpec` en `harness2/core/tree.py`):**
-   - En `harness2`, `CODEX_SURFACE` (`harness2/substrate/codex.py`) y `OPENCODE_SURFACE` (`harness2/substrate/opencode.py`) describen como **datos puros** las rutas, topes (`always_on_max`), reglas de skills (`overrides_dir` vs `must_match`), hints de disparo y eventos de hook. Toda la lógica de validación y renderizado existe una sola vez.
-   - Curiosamente, ambos sistemas detectaron independientemente el mismo bug operativo de Codex: `CODEX_SURFACE` documenta explícitamente que Codex *"truncates AGENTS.md silently at 32,768 bytes"*; tu `codex.py` lo resuelve subiendo `project_doc_max_bytes = 256 * 1024`.
-   - Adoptar un `SurfaceSpec` en tu motor te permitirá añadir soporte para nuevos CLIs (OpenCode, Cursor, Windsurf, Gemini CLI) sin duplicar lógica en módulos separados.
-2. **Evaluación conductual desacoplada (`judge.py`) y Verificación:**
-   - Tus **205 unit tests** prueban que el código del harness funciona, pero no miden si editar una regla de `AGENTS.md` mejora o empeora el comportamiento real del agente.
-   - En `harness2/core/judge.py`, la evaluación es totalmente independiente del optimizador y trata los fallos de evaluación como `None` (nunca `0`) para no sesgar métricas.
-3. **Bucle de auto-mejora basado en evidencia (`recursion.py` + `library.py`):**
-   - `harness2/core/recursion.py` aplica *Propose → Probe → Compose* (en modo `parallel` o `sequential`) y `library.py` guarda cada mejora adoptada junto a `EXPERIENCE.md` (por qué funcionó y qué lección deja).
-   - En tu harness, ese aprendizaje hoy depende de que el agente o tú escribáis manualmente una nota en `memoria/`.
-4. **Demo reproducible sin credenciales (`harness2/demo.py`):**
-   - Cualquier desarrollador puede ejecutar `harness2-demo` tras clonar el repo y ver el sistema funcionando sin configurar cuentas ni claves. Tu harness aún no tiene ese modo `demo` ni un wizard `init`.
+| Función | harness-jump | harness2 |
+|---|---|---|
+| Instrucciones en cascada por carpeta | **sí**: un `AGENTS.md` por nivel, con `CLAUDE.md` como puntero (`generar.py`, `hook.py`) | **parcial**: un `AGENTS.md` por árbol de harness, para una tarea |
+| Tope del texto que se carga siempre | **sí**: lo comprueba y avisa. agy corta cada archivo a 24.000 bytes. En Codex mira la suma de la cascada: 32 KiB por defecto, y `sincronizar` sube `project_doc_max_bytes` a 256 KiB (`validar.check_always_on`, `codex.py`) | **sí**: lo limita a 8.000 para Codex, porque `AGENTS.md` va entero en cada turno y Codex lo corta a 32.768 bytes (`substrate/codex.py:39-46`) |
+| Un disparador para cada skill | **sí**: `agentes validar` lo comprueba, y `--arreglar` añade a `AGENTS.md` una línea por cada skill que no lo tiene, sin pasar del tope y enseñando el diff (`validar.arreglar_triggers`; la idea es de harness2) | **sí**: lo repara solo, sin pasar del tope (`core/tree.py:192-213`) |
+| Cortafuegos de órdenes de shell | **parcial**: en agy, un analizador de Bash revisa cada orden antes de ejecutarla (`shell.py`, `cortafuegos.py`, hook `PreToolUse`). En Codex, reglas `execpolicy` validadas con `codex execpolicy check` y un hook. Claude Code usa sus propios permisos | **no**: el ejecutor tiene red sin restricciones, y su README lo dice (`README.md:166-171`) |
+| El sandbox de Codex | **lo respeta** por defecto. Se apaga solo en las máquinas que lo piden (`sandbox_codex\|apagar`), y entonces lo que queda son las reglas `execpolicy` y el hook | **lo apaga** siempre: `--dangerously-bypass-approvals-and-sandbox` (`substrate/codex.py:166`) |
+| Variables de entorno sensibles | **sí**: `agentes env-exec` las quita antes de lanzar una herramienta (`envguard.py`, derivado de harness2). `figma-puente` lo usa. `codex-shim` tiene su propia lista en bash, que hay que mantener a la par | **sí**: `scrub_env` (`config.py`) |
+| Memoria entre sesiones | **sí**: dos niveles (la del sistema y la de cada proyecto), un índice `MEMORY.md` y `handoffs/` (`memoria.py`) | **parcial**: una biblioteca de harnesses adoptados por dominio, con su `INDEX.md` (`core/library.py:15-24`) |
+| Filtro de secretos antes de escribir | **sí**: tacha claves y tokens con forma conocida en el ledger, el reflector y `EXPERIENCE.md`, y `agentes validar` avisa si encuentra uno (`secretos.py`) | **no**: no busca secretos. Lo que comprueba antes de copiar un harness o la biblioteca es que no se cuele ningún archivo con las respuestas del benchmark (`assert_no_leak_paths` y `leak_globs`, `core/context.py:155-167`) |
+| Propuestas de mejora | **parcial**: plantillas, una nota de memoria por cada señal del ledger, de las evals, de la validación o de los handoffs (`reflexionar.proponer`). No hay un modelo que proponga | **sí**: las escribe un modelo (`core/proposer.py`, `core/recursion.py`) |
+| Prueba de cada propuesta | **parcial**: en una copia del harness, con la validación estática y una suite determinista (cortafuegos, hook y validación). No ejecuta ningún agente | **sí**: rollouts de agentes sobre la tarea, en paralelo (`core/recursion.py:314-351`) |
+| Cuándo se adopta una propuesta | **solo si la suite mide una mejora**. Lo demás queda como «sin efecto observado», «empeora», «sin medir» o «descartada» (`reflexionar._evaluar_sandbox`) | según el veredicto que da un modelo sobre los rollouts (`core/prompts.py:1122-1160`) |
+| Modos de composición | `isolated` (cada propuesta sola contra la base) y `sequential` (cada una sobre las ya adoptadas). Las dos van una detrás de otra. `parallel` es el nombre antiguo de `isolated` | en paralelo o en secuencia (`core/recursion.py`) |
+| Registro de experiencia | **sí**: cada vuelta va a `EXPERIENCE.md`, con lo que se midió y como mucho una lección (cue, lesson, evidence y confidence) o `NO_ENTRY`, y un índice de lecciones arriba (`reflexionar.py`). La idea y el esquema vienen de harness2, pero los textos son propios | **sí**: veredictos *helped*, *hurt*, *no observed effect* y *confounded*, y una lección con el mismo esquema o `NO_ENTRY` (`core/prompts.py:1122-1160`) |
+| Evaluación | **sí**: `agentes eval`, con tareas deterministas y un juez externo opcional (`judge_cmd`). Un fallo técnico cuenta como `None`, nunca como 0. Admite varios rollouts y `--compare`. Las tareas van en secuencia (`evaluar.py`) | **sí**: el juez puntúa la salida de un agente, y un fallo suyo es `None`, nunca 0 (`core/judge.py:17`) |
+| Superficies declarativas (`SurfaceSpec`) | **sí**: claude, agy y codex (`surface.py`; los campos derivan de harness2) | **sí**: codex y opencode (`substrate/codex.py`, `substrate/opencode.py`) |
+| Varias máquinas y proyectos | **sí**: un `maquina.conf` por máquina y las rutas de Google Drive en ChromeOS y macOS. Normaliza los nombres a NFC. `agentes init --drive` también admite una carpeta local, sin Google Drive (`maquina.py`, `onboarding.py`) | **no**: no es su propósito |
+| MCP por carpeta | **sí**: un catálogo `mcp.json` con alcance por carpetas, adaptado a los tres CLIs (`nombre_agy` corta los nombres largos para agy) y encendido por carpeta en Codex (`mcp.py`, `bin/codex-shim`) | **no** |
+| Diagnóstico de la instalación | **sí**: `agentes doctor [--json]`, con el remedio de cada fallo y las versiones de los CLIs con las que se probó (`doctor.py`, `versiones.py`) | **parcial**: `harness2-check` revisa un benchmark instalado antes de ejecutarlo, y `harness2-setup` lo instala (`cli/check.py`, `cli/setup.py`) |
+| Demo sin credenciales | **sí**: `agentes demo`, con 10 comprobaciones de la instalación en un sandbox (`demo.py`) | **sí**: `harness2-demo`, que enseña el bucle de proponer, probar, elegir y aprender con un fallo de verdad que se corrige (`demo.py`, `cli/demo.py`) |
+| Instalación | `./install.sh` desde un clon, o `pipx install`. Sin dependencias, Python 3.9 o más (`pyproject.toml`) | `pip`, con Python 3.12 o 3.13. Tiene extras opcionales (`pyproject.toml`) |
+| Versión de Codex | probado con codex-cli 0.163 (`versiones.py`) | fija la 0.144.6 (`config.py:159`) |
 
 ---
 
-## 4. Anexos de otros repositorios de Google Research
+## Lo que harness-jump toma de harness2
 
-### Anexo A — `google-research/google-research` (`finance_harness` y `leap`)
-- **`finance_harness`** (licencia CC BY-NC 4.0): destaca por su **descubrimiento en cascada de `SKILL.md`** (`bundled → ./skills → FH_SKILLS_DIR`) con cero cambios de código al añadir una skill nueva, y su interfaz `HTTP+SSE` opcional para desacoplar la UI del núcleo del agente.
-- **`leap`**: demuestra cómo coordinar múltiples agentes sobre herramientas formales de verificación (Lean 4) dentro de CLIs de código estándar.
+- **Código derivado, con licencia Apache-2.0:**
+  - la marca de ejecución completa (`runmark.py`);
+  - los campos de `SurfaceSpec` y `normalize_rel` (`surface.py`);
+  - el nombre y la firma de `scrub_env` (`envguard.py`).
 
-### Anexo B — `google-research/veriharness` (arXiv:2610.00972)
-- Premisa: *"Same model. Better evidence."*
-- Dado un trabajo largo, lanza *N* ejecuciones independientes y usa el **mismo modelo** para contrastar en qué discrepan los resultados y qué fallaron todos frente al entorno real, entregando un artefacto verificado con registro de evidencias. Encaja directamente como patrón para una futura orden `agentes verificar` en tareas críticas.
+  Cada archivo lo dice en su cabecera, y los cambios están en [`third_party/harness2/README.md`](../third_party/harness2/README.md).
+- **Ideas, sin su código:**
+  - un fallo técnico de evaluación es `None` y no 0;
+  - lo que una propuesta no toca se hereda del harness;
+  - los nombres *Propose → Probe → Compose*;
+  - el esquema de la lección (cue, lesson, evidence, confidence) con `NO_ENTRY`;
+  - reparar los disparadores de las skills sin pasar del tope.
+
+## Lo que harness2 hace y harness-jump no
+
+- Proponer con un modelo y probar con agentes de verdad: harness-jump no ejecuta ningún agente para medir.
+- Lanzar rollouts y propuestas en paralelo.
+- Guardar el árbol entero que se adoptó para cada tarea, en una biblioteca por dominio.
+- Separar el efecto de cada cambio cuando una propuesta toca varias piezas (*confounded*): las propuestas de
+  harness-jump tocan siempre un solo archivo.
+
+## Lo que harness-jump hace y harness2 no
+
+- Revisar cada orden de shell antes de ejecutarla, en agy, y llevar reglas `execpolicy` a Codex.
+- Mantener las mismas reglas, la misma memoria y el mismo catálogo de MCP en tres CLIs y en varias máquinas, desde
+  Google Drive o desde una carpeta local.
+- Respetar el sandbox de Codex por defecto.
 
 ---
 
-## 5. Hoja de ruta ejecutada: cómo pasó el harness de 87.0 a 112.5 / 120
+## Fuentes
 
-| Versión / Fase | Estado | Qué se construyó | Marcador | Resultado |
-|---|---|---|---|---|
-| **Baseline** | ✅ Superado | `agentes-global` + `gws-cuentas` + `graphify-global` + `Cerebro` privado | **87.0 / 120** (72,5%) | Excelente en producción personal; no instalable por terceros. |
-| **Fase A — MIT Clean Release** | ✅ Completada | • Extracción MIT clean-room (0 refs personales)<br>• `rules.json` + `templates/brain/`<br>• `SurfaceSpec` (`surface.py`), `runmark.py`, `envguard.py`<br>• Wizard `agentes init` + `agentes demo` offline | **~96.5 / 120** | Repo MIT instalable en 2 minutos con onboarding reproducible. |
-| **Fase B — Validador, Subagentes & Ledger** | ✅ Completada | • `validar.py` (`check_hooks`, `check_skills`, `autotrigger`, `compile()` sin `__pycache__`, `_check_script_refs`)<br>• Subagentes declarativos (`sub_agents/*/AGENT.md`)<br>• `ledger.py` (`ledger.jsonl`) + scrubbing en `codex-shim`<br>• Trazabilidad `harness_fingerprint` y escrituras atómicas | **~104.5 / 120** | Validación estática multi-superficie y observabilidad completa. |
-| **Fase C–D — Harnessing Científico & CI** | ✅ Completada | • `evaluar.py` (`agentes eval`, fallo técnico = `None`, multi-rollout, `--compare`)<br>• `reflexionar.py` (*Propose → Probe → Compose* + `EXPERIENCE.md`)<br>• **481 tests OK** + demo **10/10 PASS** + CI GitHub Actions | **112.5 / 120** (93,8%) | Combina **seguridad y portabilidad real sobre Drive + mejora medible y basada en evidencia**. |
+Todas consultadas el 12-dic-2026:
+
+- El código de harness2, en el commit `6868817`, leído como texto. Las rutas de la tabla con `:línea` son de ese commit.
+- https://github.com/google-research/harness2
+- https://github.com/google-research/veriharness ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)): no se compara aquí.
+- https://arxiv.org/abs/2610.14224
+
+**Qué se ha probado.** El código de harness-jump se prueba en la CI, en Ubuntu 24.04 con Python 3.9, 3.11 y 3.13, y
+el paquete se construye e instala con Python 3.9 y 3.13. El autor lo usa en ChromeOS con Linux (Debian 13, Python
+3.13). Las rutas de macOS tienen tests, pero este repositorio no se ha probado en un Mac. Los recuentos de tests están en
+la [salida de la CI](https://github.com/elchamoluso/harness-jump/actions/workflows/ci.yml), no copiados a mano.

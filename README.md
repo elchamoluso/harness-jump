@@ -121,10 +121,10 @@ commands with no sandbox, guarded only by the kit's `execpolicy` rules and its h
 ## Testing
 
 ```bash
-# Core test suite (278 unit & integration tests in isolated temp dirs)
+# Core test suite (unit & integration tests in isolated temp dirs)
 bash tests/ejecutar.sh
 
-# Optional module suites (291 assertions total)
+# Optional module suites
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # needs node

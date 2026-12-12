@@ -104,7 +104,7 @@ por medio.
 ## Tests
 
 ```bash
-# Suite principal (278 tests unitarios y de integración en carpetas temporales aisladas)
+# Suite principal (tests unitarios y de integración en carpetas temporales aisladas)
 bash tests/ejecutar.sh
 
 # Demo offline (10 checks) + validador estático + evals starter
@@ -112,7 +112,7 @@ python3 -I bin/agentes demo
 python3 -I bin/agentes validar templates/brain --surface all --strict
 python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
 
-# Suites de módulos opcionales (291 comprobaciones)
+# Suites de módulos opcionales
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # necesita node

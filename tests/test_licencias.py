@@ -1,6 +1,8 @@
 """Lo que deriva de harness2 lleva su licencia (Apache-2.0, §4): su texto, la cabecera de cada archivo y el aviso."""
 
 import os
+import re
+import subprocess
 import unittest
 
 import apoyo  # noqa: F401  (pone lib/ en el path)
@@ -41,3 +43,28 @@ class Licencias(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# El patrón se monta por partes para que este archivo no se encuentre a sí mismo.
+SIN_MIRAR = re.compile("clean" + r"[\s_-]?" + "room", re.I)
+
+
+class SinClaimsFalsos(unittest.TestCase):
+    def test_ningun_archivo_dice_que_se_escribio_sin_mirar(self):
+        """Se copió código de harness2: ningún archivo puede decir que se escribió sin mirarlo."""
+        try:
+            r = subprocess.run(["git", "-C", apoyo.KIT, "ls-files", "-z"], capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest("sin git")
+        if r.returncode != 0:
+            self.skipTest("no es un repositorio de git")
+        con = []
+        for rel in (x for x in r.stdout.decode("utf-8", "replace").split("\0") if x):
+            ruta = os.path.join(apoyo.KIT, rel)
+            if not os.path.isfile(ruta) or os.path.getsize(ruta) > 4 * 1024 * 1024:
+                continue
+            with open(ruta, "rb") as fh:
+                texto = fh.read().decode("utf-8", "replace")
+            if SIN_MIRAR.search(texto):
+                con.append(rel)
+        self.assertEqual(con, [])

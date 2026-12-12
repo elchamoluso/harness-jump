@@ -31,7 +31,7 @@ flowchart TB
     subgraph LOCAL["CAPA 2 · EL MOTOR LOCAL · Instalación mínima por PC"]
         direction LR
         CONF["~/.config/agentes/\nmaquina.conf\n(ID máquina + montaje Drive)"]
-        AG["harness-jump (Core)<br/>34 módulos Python · ~12.000 LOC · 0 deps · 278 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
+        AG["harness-jump (Core)<br/>Python 3.9+ · biblioteca estándar · 0 deps<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
         GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
         GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
         RUTAS["rutas-jump (Opcional · MIT)\n~1.300 LOC Bash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
@@ -175,4 +175,4 @@ La extracción a un repo propio quitó las **64 referencias personales** detecta
 | **2. Autotest de execpolicy** | 2 líneas | `codex.py` valida `codex execpolicy check` contra una regla genérica del catálogo (`gws auth login`). |
 | **3. Lista de servidores puente** | 2 líneas | `bin/figma-puente` lee servidores Figma específicos de una cuenta desde configuración o variable `FIGMA_PUENTE_SERVERS`, usando `envguard.scrub_env()`. |
 | **4. Configs y plantillas de ejemplo** | 28 líneas | Reemplazados por `config/proyectos.json` y `templates/brain/` 100% genéricos (`Workspace/ClientA`, `Study`, `Personal`). |
-| **5. Comentarios, docstrings y tests** | ~30 líneas | Reescritos a terminología neutra (`ClientA`, `ClientBeta`, `ClientGamma`, `workstation-a`), verificados con escaneo estricto (0 fugas). |
+| **5. Comentarios, docstrings y tests** | ~30 líneas | Reescritos a terminología neutra (`ClientA`, `ClientBeta`, `ClientGamma`, `workstation-a`), revisados con un escaneo antes de publicar. |
