@@ -1006,14 +1006,20 @@ class Encargos(Entorno):
         f = self.fuera
         self.assertEqual(shell.opciones(["cp", "--target-dir", f, "a"]), ([("--target-directory", f)], ["a"]))
         self.no(f"cp --target-dir={f} a", f"cp --target-dir {f} a", f"mv --targ={f} a", f"install --target-dir {f} a",
-                f"tar --crea --file={f}/x.tar a", f"tar --create --fil={f}/x.tar a", "tar --to-com=cat -xf x.tar",
+                f"tar --crea --file={f}/x.tar a", f"tar --create --index-f={f}/x.idx -f x.tar a",
+                "tar --to-com=cat -xf x.tar",
                 "tar --checkpoint-act=exec=sh -cf x.tar a", f"sort --out={f}/x a", f"sort --temporary-dir={f} a",
                 f"sed --in-pl=bak -e s/a/b/ {f}/z", f"sed --expr=w{f}/z a", f"wget --output-doc={f}/x http://x/",
                 f"git archive --out={f}/x.tar HEAD", f"git clone --sep={f}/g r c", f"git config --fil={f}/x a.b c",
-                "mawk --exe p.awk", "split --filt=cat a", f"rsync -a --log-f={f}/log a b", "cp --s a b")
+                "mawk --exe p.awk", "split --filt=cat a", f"rsync -a --temp-d={f} a b", f"rsync -a --backup-d={f} a b",
+                "cp --s a b")
         self.si("cp --target-dir=sub a", "tar --crea --file=x.tar a", "sort --out=x a", "sed --in-pl=bak s/a/b/ z",
                 "git archive --out=x.tar HEAD", "cp --rec a b", "mkdir --par x/y", "gzip --keep a",
-                "cp --no-target-dir a b")
+                "cp --no-target-dir a b", "tar --create --index-f=x.idx -f x.tar a", "rsync -a --temp-d=sub a b",
+                "git config --fil=x a.b c")
+        # Las que encajan con varias (--fil: --file o --files-from; --log-f: --log-file, --log-file-format o
+        # --log-format) no se saben, ni dentro (agy no las abrevia así; getopt_long las rechaza).
+        self.no("tar --create --fil=x.tar a", "rsync -a --log-f=log a b")
         self.otro_alcance(aprobar="solo-lectura")
         self.no("cp --target-dir=sub a", "tar --crea --file=x.tar a", "git archive --out=x.tar HEAD")
 
@@ -1024,10 +1030,10 @@ class Encargos(Entorno):
         siguiente opción: el archivo puede ser otra palabra."""
         f = self.fuera
         self.no(f"zip --logfile-path {f}/run.log out.zip a", f"zip --logfile-path={f}/run.log out.zip a",
-                f"zip --logfile-p {f}/run.log out.zip a", f"zip -lf {f}/run.log out.zip a",
-                f"zip -lf{f}/run.log out.zip a", f"zip -qlf {f}/run.log out.zip a", f"zip -lf={f}/run.log out.zip a",
-                f"zip --log-append --logfile-path={f}/run.log out.zip a", f"zip -la -lf {f}/run.log out.zip a",
-                f"zip -db- -lf {f}/run.log out.zip a", f"zip -O={f}/o.zip out.zip a",
+                f"zip --logfile-p {f}/run.log out.zip a", f"zip out.zip -lf {f}/run.log a",
+                f"zip out.zip -lf{f}/run.log a", f"zip out.zip -qlf {f}/run.log a", f"zip out.zip -lf={f}/run.log a",
+                f"zip --log-append --logfile-path={f}/run.log out.zip a", f"zip out.zip -la -lf {f}/run.log a",
+                f"zip out.zip -db- -lf {f}/run.log a", f"zip -O={f}/o.zip out.zip a",
                 f"zip -x a in.zip -r {f}/out.zip src", f"zip -x a in.zip -- {f}/out.zip",
                 f"zip --excl a b -r {f}/o.zip s", "zip -qTTcat out.zip a",
                 f"wget --warc-tempdir={f} --warc-file=w http://x/", f"wget --warc-tempdir {f} http://x/",
@@ -1063,10 +1069,12 @@ class Encargos(Entorno):
                 f"git clone --conf core.sshCommand={f}/p {f}/repo copia",
                 f"git clone --templ={f}/plantilla {f}/repo copia",
                 f"git fetch --upload-p={f}/programa origin", f"git ls-remote --upload-p={f}/programa origin",
-                f"git push --rece={f}/programa origin", "git grep --open-files -e x", "git grep --open -e x",
+                "git grep --open-files -e x", "git grep --open -e x",
                 f"git diff --outp={f}/salida", f"git log --outpu {f}/salida")
         self.si("git clone --dep 1 https://example.org/r.git copia", "git diff --outp=salida", "git log --oneline -3",
                 "git grep -e x", "git fetch origin")
+        # git push ya se niega en un encargo por las reglas: lo que lee el cortafuegos se mira aparte.
+        self.assertEqual(shell.escritos_git(["git", "push", f"--rece={f}/programa", "origin"], self.repo), [None])
 
     def test_c27_zip_deja_entero_el_valor_de_una_opcion(self):
         """C27 (pasada 5 del 12-dic): _zip_cortas partía también la palabra que es el valor de una opción. En

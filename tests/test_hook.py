@@ -86,10 +86,23 @@ class Hook(Entorno):
         self.assertIn("### Study/04-Track/1001 - Course One/AGENTS.override.md", texto)
         self.assertIn("# Solo override", texto)
         self.assertIn("### Study/AGENTS.md", texto)                         # sin override: el AGENTS.md
-        # Un override vacío no cuenta (Codex se salta los vacíos): vuelve el AGENTS.md.
+        # Un override vacío no cuenta (Codex se salta los vacíos): vuelve el AGENTS.md, y el override ya no sale.
         escribir(self.u("Study", "04-Track", "AGENTS.override.md"), "")
         texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
         self.assertIn("### Study/04-Track/AGENTS.md", texto)
+        self.assertNotIn("### Study/04-Track/AGENTS.override.md", texto)
+        # Sin AGENTS.md ni override, Codex lee sus project_doc_fallback_filenames (codex.py pone CLAUDE.md): el hook
+        # da el mismo (revisión 2 de agy: el test no tenía config.toml y no lo probaba).
+        os.remove(os.path.join(self.ufcd, "AGENTS.override.md"))
+        escribir(os.path.join(self.ufcd, "CLAUDE.md"), "# Notas del curso\nlas de CLAUDE.md\n")
+        config = os.path.join(os.environ["CODEX_HOME"], "config.toml")
+        escribir(config, 'project_doc_fallback_filenames = ["CLAUDE.md"]\n')
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/1001 - Course One/CLAUDE.md", texto)
+        self.assertIn("las de CLAUDE.md", texto)
+        escribir(config, "")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertNotIn("las de CLAUDE.md", texto)
 
     def test_reanudar_es_corto(self):
         texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd, "source": "resume"})))
