@@ -956,6 +956,22 @@ class Encargos(Entorno):
         self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "solo-lectura", "tmp": False})
         self.no(f"tar -cf /dev/null --remove-files --add-file {f}/victima")
 
+    def test_c26_git_mira_sus_opciones_enteras(self):
+        """C26 (pasadas 5 y 6 del 12-dic): desde C10, git clone lee «--upload-p» como --upload-pack y se lleva su
+        valor, pero la guarda de las opciones que lanzan programas miraba lo escrito: el clon pasaba. Las guardas
+        miran ahora la opción entera. En las subórdenes sin lista de opciones (fetch, push, grep, diff…), una
+        abreviatura de una opción que lanza programas, o de --output, cuenta como ella."""
+        f = self.fuera
+        self.no(f"git clone --no-local --upload-p {f}/programa {f}/repo copia",
+                f"git clone --upload-pa={f}/programa {f}/repo copia",
+                f"git clone --conf core.sshCommand={f}/p {f}/repo copia",
+                f"git clone --templ={f}/plantilla {f}/repo copia",
+                f"git fetch --upload-p={f}/programa origin", f"git ls-remote --upload-p={f}/programa origin",
+                f"git push --rece={f}/programa origin", "git grep --open-files -e x", "git grep --open -e x",
+                f"git diff --outp={f}/salida", f"git log --outpu {f}/salida")
+        self.si("git clone --dep 1 https://example.org/r.git copia", "git diff --outp=salida", "git log --oneline -3",
+                "git grep -e x", "git fetch origin")
+
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
         """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una

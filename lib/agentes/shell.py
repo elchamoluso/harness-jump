@@ -1793,6 +1793,7 @@ GIT_EJECUTAN = {"filter-branch", "difftool", "mergetool", "send-email", "imap-se
                 "receive-pack", "upload-archive", "shell", "remote-ext", "remote-fd", "http-backend", "hook"}
 GIT_OPCIONES_EJECUTAN = {"--upload-pack", "--receive-pack", "--exec", "--unsafe-paths", "--template",
                          "--open-files-in-pager", "--extcmd", "--config"}
+GIT_ABREVIABLES = GIT_OPCIONES_EJECUTAN | {"--output"}
 
 
 def git_partes(t: List[str]) -> Tuple[List[str], bool, str, List[str]]:
@@ -1824,6 +1825,28 @@ def git_normal(t: List[str]) -> List[str]:
     return [t[0], sub] + resto if sub else list(t)
 
 
+def _git_enteras(sub: str, resto: List[str]) -> List[str]:
+    """Las opciones de la suborden como las lee git: cada --larga entera aunque venga abreviada, con su «=valor»,
+    hasta «--». Sin la lista de opciones de la suborden, una abreviatura de una opción que lanza programas, o de
+    --output, cuenta como ella: git la aceptaría si no hay otra que empiece igual. Las guardas miran esto (C26)."""
+    orden = "git " + sub
+    salida: List[str] = []
+    for k, a in enumerate(resto):
+        if a == "--":
+            return salida + resto[k:]
+        if a.startswith("--") and len(a) > 2:
+            nombre, igual, valor = a.partition("=")
+            entero = entera(nombre, orden)
+            if orden not in LARGAS_DE and entero == nombre and nombre not in GIT_ABREVIABLES:
+                encajan = sorted(o for o in GIT_ABREVIABLES if o.startswith(nombre))
+                if encajan:
+                    entero = next((o for o in encajan if o in GIT_OPCIONES_EJECUTAN), encajan[0])
+            salida.append(entero + igual + valor)
+        else:
+            salida.append(a)
+    return salida
+
+
 def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     """Dónde escribe git: en su repo (git -C; si no, la carpeta), salvo las subórdenes de lectura, y donde digan sus
     opciones. Lo que cambia la configuración o lanza programas (-c, --upload-pack, rebase -x, difftool…), y git en un
@@ -1835,7 +1858,8 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
     real = expandir(repo, base)
     if real is None or repositorio_falso(real):
         return [None]
-    if any(a.split("=", 1)[0] in GIT_OPCIONES_EJECUTAN for a in resto):
+    enteras = _git_enteras(sub, resto)
+    if any(a.split("=", 1)[0] in GIT_OPCIONES_EJECUTAN for a in enteras):
         return [None]
     cortas = [a for a in resto if re.match(r"^-[A-Za-z]", a)]
     if ((sub == "rebase" and any(a.startswith("-x") for a in cortas))
@@ -1845,9 +1869,9 @@ def escritos_git(t: List[str], base: str) -> List[Optional[str]]:
             or (sub == "submodule" and "foreach" in resto)
             or (sub == "maintenance" and resto[:1] != ["run"])):
         return [None]
-    salidas: List[Optional[str]] = [os.path.join(repo, resto[k + 1]) for k, a in enumerate(resto[:-1])
+    salidas: List[Optional[str]] = [os.path.join(repo, enteras[k + 1]) for k, a in enumerate(enteras[:-1])
                                     if a == "--output"]
-    salidas += [os.path.join(repo, a.split("=", 1)[1]) for a in resto if a.startswith("--output=")]
+    salidas += [os.path.join(repo, a.split("=", 1)[1]) for a in enteras if a.startswith("--output=")]
     if sub in GIT_LECTURA:
         return salidas
     lee, extra = _git_lee(sub, resto, repo, base)
