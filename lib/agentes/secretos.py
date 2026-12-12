@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, List, Tuple
+from typing import Any, List, Set, Tuple
 
 # Una clave privada PEM (RSA, EC, OPENSSH, PKCS#8, cifrada…) o PGP («PRIVATE KEY BLOCK»).
 _PEM_TIPO = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?"
@@ -107,15 +107,51 @@ def tachar(texto: str) -> str:
     return "".join(partes)
 
 
+# Hasta dónde baja tachar_todo(): lo de más abajo se cambia por «[demasiado hondo]», y la pila no revienta.
+PROFUNDIDAD_MAXIMA = 64
+
+
 def tachar_todo(valor: Any) -> Any:
-    """tachar() en cada cadena de un valor JSON (dict, lista o cadena), sin tocar lo demás."""
-    if isinstance(valor, str):
-        return tachar(valor)
-    if isinstance(valor, dict):
-        return {k: tachar_todo(v) for k, v in valor.items()}
-    if isinstance(valor, (list, tuple)):
-        return [tachar_todo(v) for v in valor]
-    return valor
+    """tachar() en cada cadena de un valor JSON (dict, lista o cadena), también en las claves, sin tocar lo demás.
+    Un contenedor que se contiene a sí mismo se corta en «[ciclo]», y lo que pasa de PROFUNDIDAD_MAXIMA niveles, en
+    «[demasiado hondo]»: nunca lanza RecursionError."""
+    camino: Set[int] = set()            # los contenedores por los que se ha bajado hasta aquí
+
+    def bajar(v: Any, nivel: int) -> Any:
+        if isinstance(v, str):
+            return tachar(v)
+        if not isinstance(v, (dict, list, tuple)):
+            return v
+        if id(v) in camino:
+            return "[ciclo]"
+        if nivel >= PROFUNDIDAD_MAXIMA:
+            return "[demasiado hondo]"
+        camino.add(id(v))
+        try:
+            if isinstance(v, dict):
+                return {k: bajar(x, nivel + 1) for k, x in zip(_claves_tachadas(list(v)), v.values())}
+            return [bajar(x, nivel + 1) for x in v]
+        finally:
+            camino.discard(id(v))
+
+    return bajar(valor, 0)
+
+
+def _claves_tachadas(claves: List[Any]) -> List[Any]:
+    """Las claves de un dict, tachadas y sin chocar: una clave tachada que coincide con otra (intacta o tachada antes)
+    se queda con « #2», « #3»…, así que no se pisa ningún valor."""
+    nuevas = [tachar(k) if isinstance(k, str) else k for k in claves]
+    usadas = {n for k, n in zip(claves, nuevas) if n == k}
+    salida: List[Any] = []
+    for k, n in zip(claves, nuevas):
+        if n != k:
+            base, i = n, 1
+            while n in usadas:
+                i += 1
+                n = f"{base} #{i}"
+            usadas.add(n)
+        salida.append(n)
+    return salida
 
 
 def resumen(hallados: List[Hallazgo]) -> str:

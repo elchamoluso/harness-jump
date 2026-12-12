@@ -197,6 +197,42 @@ class FalsosPositivos(unittest.TestCase):
                 self.assertLess(segundos(texto), 1.0)
 
 
+class TacharTodo(unittest.TestCase):
+    """P2-7 (revisión 4): las claves de un dict quedaban sin tachar, y un ciclo o una anidación honda reventaban."""
+
+    def test_tacha_las_claves_sin_pisar_ninguna(self):
+        otra = "sk" + "-proj-" + "Zq9" * 12
+        marca = "[secreto tachado: clave de OpenAI]"
+        datos = {OPENAI: 1, "normal": {otra: 2}, otra: 3, marca: 4, marca + " #2": 5, 7: GITHUB}
+        t = secretos.tachar_todo(datos)
+        texto = json.dumps(t)
+        for secreto in (OPENAI, otra, GITHUB):
+            self.assertNotIn(secreto, texto)
+        self.assertEqual(sorted(v for v in t.values() if isinstance(v, int)), [1, 3, 4, 5])
+        self.assertEqual((t[marca], t[marca + " #2"]), (4, 5))          # las que ya estaban no se tocan
+        self.assertEqual(t["normal"], {marca: 2})
+        self.assertEqual(t[7], "[secreto tachado: token de GitHub]")
+        self.assertEqual(len(t), len(datos))
+
+    def test_un_ciclo_o_una_anidacion_honda_no_revientan(self):
+        ciclo = {"orden": f"echo {OPENAI}", "hijos": []}
+        ciclo["hijos"].append(ciclo)
+        t = secretos.tachar_todo(ciclo)
+        self.assertEqual(t["hijos"], ["[ciclo]"])
+        self.assertNotIn(OPENAI, json.dumps(t))
+        hondo = cima = []
+        for _ in range(5_000):
+            hondo.append([])
+            hondo = hondo[0]
+        hondo.append(OPENAI)
+        texto = json.dumps(secretos.tachar_todo({"x": cima}))
+        self.assertIn("[demasiado hondo]", texto)
+        self.assertNotIn(OPENAI, texto)
+        compartida = [OPENAI]                       # la misma lista dos veces no es un ciclo
+        self.assertEqual(secretos.tachar_todo({"a": compartida, "b": compartida}),
+                         {"a": ["[secreto tachado: clave de OpenAI]"], "b": ["[secreto tachado: clave de OpenAI]"]})
+
+
 class Escrituras(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="secretos-test-"))
@@ -221,6 +257,33 @@ class Escrituras(unittest.TestCase):
         evento = json.loads(linea)
         self.assertIn("[secreto tachado: token Bearer]", evento["detail"])
         self.assertIn("[secreto tachado: clave de OpenAI]", evento["extra"]["orden"])
+
+    def test_el_ledger_tacha_las_claves_de_extra(self):
+        ledger.registrar("firewall", "deny", extra={OPENAI: "valor", "ok": 1})
+        with open(self.ledger_path, encoding="utf-8") as fh:
+            linea = fh.read()
+        self.assertNotIn(OPENAI, linea)
+        self.assertEqual(json.loads(linea)["extra"], {"[secreto tachado: clave de OpenAI]": "valor", "ok": 1})
+
+    def test_el_ledger_silencioso_no_lanza_nunca(self):
+        """El cortafuegos registra y luego responde: si registrar() lanza, la respuesta no sale."""
+        ciclo = {}
+        ciclo["yo"] = ciclo
+        hondo = cima = []
+        for _ in range(5_000):
+            hondo.append([])
+            hondo = hondo[0]
+        for nombre, extra in (("un ciclo", ciclo), ("5000 niveles", {"x": cima}), ("un objeto", {"x": object()})):
+            with self.subTest(extra=nombre):
+                try:
+                    ledger.registrar("firewall", "deny", extra=extra)
+                except Exception as e:  # noqa: BLE001
+                    self.fail(f"registrar() lanzó {type(e).__name__} con silencioso=True")
+        with self.assertRaises(TypeError):
+            ledger.registrar("firewall", "deny", extra={"x": object()}, silencioso=False)
+        with open(self.ledger_path, encoding="utf-8") as fh:
+            eventos = [json.loads(x) for x in fh]
+        self.assertIn("[ciclo]", json.dumps(eventos[0]["extra"]))       # el ciclo se guarda, cortado
 
     def test_el_reflector_no_escribe_secretos_en_la_memoria(self):
         handoff = os.path.join(self.harness, "memoria", "handoffs", "HANDOFF-fuga.md")
