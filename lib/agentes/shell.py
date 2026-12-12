@@ -1043,7 +1043,7 @@ OPCIONES = {
     "chmod": ("", ("--reference",)), "chown": ("", ("--reference", "--from")), "chgrp": ("", ("--reference",)),
     "mv": ("St", ("--suffix", "--target-directory")), "cp": ("St", ("--suffix", "--target-directory")),
     "ln": ("St", ("--suffix", "--target-directory")),
-    "install": ("mogSt", ("--mode", "--owner", "--group", "--suffix", "--target-directory")),
+    "install": ("mogSt", ("--mode", "--owner", "--group", "--suffix", "--target-directory", "--strip-program")),
     "rsync": ("efTBM", ("--rsh", "--filter", "--exclude", "--include", "--temp-dir", "--block-size", "--chmod",
                         "--chown", "--rsync-path", "--port", "--password-file", "--exclude-from", "--include-from",
                         "--files-from", "--partial-dir", "--log-file", "--backup-dir", "--compare-dest", "--copy-dest",
@@ -1167,7 +1167,7 @@ def _copia(o: str, ops: List[Tuple[str, Optional[str]]], pos: List[str], base: s
     """cp, mv, ln, link, install, rsync y scp: el destino, y si es una carpeta, carpeta/<nombre de cada origen>; en una
     copia recursiva, también lo de dentro de cada origen tal como quedará."""
     nombres = {n for n, _ in ops}
-    if o == "rsync" and nombres & {"-e", "--rsh"}:
+    if (o == "rsync" and nombres & {"-e", "--rsh"}) or (o == "install" and "--strip-program" in nombres):
         return [None]                        # lanza un programa
     recursivo = ((o in ("cp", "scp") and bool(nombres & {"-r", "-R", "--recursive", "-a", "--archive"}))
                  or (o == "rsync" and bool(nombres & {"-r", "--recursive", "-a", "--archive"})))
@@ -1491,7 +1491,7 @@ WGET_LARGAS = ("--output-document", "--output-file", "--append-output", "--direc
                "--execute", "--input-file", "--base", "--tries", "--timeout", "--user-agent", "--wait", "--quota",
                "--level", "--domains", "--accept", "--reject", "--include-directories", "--exclude-directories",
                "--load-cookies", "--header", "--post-data", "--post-file", "--user", "--password", "--warc-file",
-               "--config", "--rejected-log", "--default-page")
+               "--warc-tempdir", "--config", "--rejected-log", "--default-page")
 
 
 def _wget(t: List[str]) -> List[Optional[str]]:
@@ -1505,6 +1505,7 @@ def _wget(t: List[str]) -> List[Optional[str]]:
         "-O", "--output-document", "-o", "--output-file", "-a", "--append-output", "--save-cookies",
         "--rejected-log")]
     archivos += [v + "*" if v else None for n, v in ops if n == "--warc-file"]
+    archivos += [os.path.join(v, "warcXXXXXX") if v else None for n, v in ops if n == "--warc-tempdir"]
     if not nombres & {"-O", "--output-document", "--spider"}:
         carpeta = next((v for n, v in reversed(ops) if n in ("-P", "--directory-prefix")), ".")
         pagina = next((v for n, v in reversed(ops) if n == "--default-page"), "index.html")
@@ -1667,17 +1668,102 @@ def _awk(t: List[str]) -> List[Optional[str]]:
     return []
 
 
+# zip lee enteras sus opciones cortas de dos letras (-lf, -tt, -sf…), también dentro de un grupo (-qlf): no son dos
+# letras sueltas. Se pasan a su --larga antes de mirar la orden (C22).
+ZIP_DOS_LETRAS = {
+    "-AC": "--archive-clear", "-AS": "--archive-set", "-DF": "--difference-archive", "-FF": "--fixfix",
+    "-FI": "--fifo", "-FS": "--filesync", "-MM": "--must-match", "-RE": "--regex", "-TT": "--unzip-command",
+    "-UN": "--unicode", "-db": "--display-bytes", "-dc": "--display-counts", "-dd": "--display-dots",
+    "-dg": "--display-globaldots", "-ds": "--dot-size", "-du": "--display-usize", "-dv": "--display-volume",
+    "-h2": "--more-help", "-ic": "--ignore-case", "-la": "--log-append", "-lf": "--logfile-path",
+    "-li": "--log-info", "-ll": "--from-crlf", "-nw": "--no-wild", "-sb": "--split-bell", "-sc": "--show-command",
+    "-sd": "--show-debug", "-sf": "--show-files", "-so": "--show-options", "-sp": "--split-pause",
+    "-su": "--show-unicode", "-sU": "--show-just-unicode", "-sv": "--split-verbose", "-tt": "--before-date",
+    "-ws": "--wild-stop-dirs", "-ww": "--VMS-dot-versions",
+}
+ZIP_VALOR = "bnOtxiPZs"
+ZIP_LARGAS_VALOR = ("--temp-path", "--output-file", "--suffixes", "--exclude", "--include", "--password",
+                    "--compression-method", "--split-size", "--logfile-path", "--before-date", "--from-date",
+                    "--dot-size", "--unicode", "--unzip-command")
+
+
+def _zip_cortas(t: List[str]) -> List[str]:
+    """La orden de zip con sus opciones cortas de dos letras pasadas a su --larga, y las demás, una a una. Un «-»
+    dentro de un grupo niega la opción de delante (-db-): no es el «--» que acaba las opciones. Un valor pegado puede
+    llevar un «=» delante (-lf=ruta): se quita, por si zip lo quita."""
+    salida = t[:1]
+    for i, a in enumerate(t[1:], 1):
+        if a == "--":
+            return salida + t[i:]
+        if len(a) < 2 or a[0] != "-" or a[1] == "-":
+            salida.append(a)
+            continue
+        j = 1
+        while j < len(a):
+            larga = ZIP_DOS_LETRAS.get("-" + a[j:j + 2]) if j + 2 <= len(a) else None
+            if larga in ZIP_LARGAS_VALOR:                   # -lf ruta, -lfruta, -tt fecha…: lo de detrás es su valor
+                salida.append(larga + ("=" + _sin_igual(a[j + 2:]) if a[j + 2:] else ""))
+                break
+            if larga:
+                salida.append(larga)
+                j += 2
+            elif a[j] in ZIP_VALOR:                         # -b ruta, -bruta: lo de detrás es su valor
+                salida.append("-" + a[j] + _sin_igual(a[j + 1:]))
+                break
+            elif a[j] == "-":                               # -db-: la negación de -db
+                j += 1
+            else:
+                salida.append("-" + a[j])
+                j += 1
+    return salida
+
+
+def _sin_igual(valor: str) -> str:
+    return valor[1:] if valor.startswith("=") and len(valor) > 1 else valor
+
+
+def _zip_listas(t: List[str]) -> List[str]:
+    """La orden de zip leída como lee zip -x e -i: su lista sigue hasta la siguiente palabra que empieza por «-»
+    (zip -x a b.zip -r fuera.zip: b.zip se excluye, y el archivo es fuera.zip). Se quitan los valores de más."""
+    salida, i = t[:1], 1
+    while i < len(t):
+        a = t[i]
+        salida.append(a)
+        i += 1
+        if a == "--":
+            return salida + t[i:]
+        larga = entera(a.partition("=")[0], "zip") if a.startswith("--") else ""
+        if (not a.startswith("--") and a[:2] in ("-x", "-i")) or larga in ("--exclude", "--include"):
+            if a in ("-x", "-i") or (larga and "=" not in a):     # el primer valor va en la palabra siguiente
+                if i < len(t):
+                    salida.append(t[i])
+                    i += 1
+            while i < len(t) and not t[i].startswith("-"):
+                i += 1
+    return salida
+
+
 def _zip(t: List[str]) -> List[Optional[str]]:
+    t = _zip_cortas(t)
+    antes = t[1:t.index("--")] if "--" in t else t[1:]
     if any(a.startswith("-TT") or (a.startswith("--") and entera(a.partition("=")[0], "zip") == "--unzip-command")
-           for a in t[1:]):
+           for a in antes):
         return [None]
-    ops, pos = opciones(t, "bnOtxiPZs", ("--temp-path", "--output-file", "--suffixes", "--exclude", "--include",
-                                          "--password", "--compression-method", "--split-size"))
+    listas = _zip_listas(t)
+    salida = _zip_escribe(t)
+    if listas != t:                          # las dos lecturas: lo que escriba cualquiera de ellas
+        salida += [s for s in _zip_escribe(listas) if s not in salida]
+    return salida
+
+
+def _zip_escribe(t: List[str]) -> List[Optional[str]]:
+    ops, pos = opciones(t, ZIP_VALOR, ZIP_LARGAS_VALOR)
     nombres = {n for n, _ in ops}
+    registro: List[Optional[str]] = [v for n, v in ops if n == "--logfile-path"]     # -lf y --logfile-path (C22)
     if not pos:
-        return []
+        return registro
     archivo = pos[0] if os.path.splitext(pos[0])[1] else pos[0] + ".zip"
-    salida: List[Optional[str]] = [archivo] + [v for n, v in ops if n in ("-O", "--output-file")]
+    salida: List[Optional[str]] = [archivo] + [v for n, v in ops if n in ("-O", "--output-file")] + registro
     salida += [os.path.join(v, "ziXXXXXX") if v else None for n, v in ops if n in ("-b", "--temp-path")]
     if nombres & {"-m", "--move"}:
         salida += [ARBOL + p for p in pos[1:]]

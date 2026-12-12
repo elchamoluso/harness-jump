@@ -900,6 +900,26 @@ class Encargos(Entorno):
         self.otro_alcance(aprobar="solo-lectura")
         self.no("cp --target-dir=sub a", "tar --crea --file=x.tar a", "git archive --out=x.tar HEAD")
 
+    def test_c22_lo_que_escriben_zip_wget_e_install(self):
+        """C22 (pasada 4 del 12-dic): zip escribe su registro en --logfile-path (-lf), y no se miraba; tampoco
+        wget --warc-tempdir. install --strip-program lanza un programa, como sort --compress-program. zip lee enteras
+        sus opciones cortas de dos letras (-lf, -tt…), también en un grupo, y sus listas -x e -i siguen hasta la
+        siguiente opción: el archivo puede ser otra palabra."""
+        f = self.fuera
+        self.no(f"zip --logfile-path {f}/run.log out.zip a", f"zip --logfile-path={f}/run.log out.zip a",
+                f"zip --logfile-p {f}/run.log out.zip a", f"zip -lf {f}/run.log out.zip a",
+                f"zip -lf{f}/run.log out.zip a", f"zip -qlf {f}/run.log out.zip a", f"zip -lf={f}/run.log out.zip a",
+                f"zip --log-append --logfile-path={f}/run.log out.zip a", f"zip -la -lf {f}/run.log out.zip a",
+                f"zip -db- -lf {f}/run.log out.zip a", f"zip -O={f}/o.zip out.zip a",
+                f"zip -x a in.zip -r {f}/out.zip src", f"zip -x a in.zip -- {f}/out.zip",
+                f"zip --excl a b -r {f}/o.zip s", "zip -qTTcat out.zip a",
+                f"wget --warc-tempdir={f} --warc-file=w http://x/", f"wget --warc-tempdir {f} http://x/",
+                f"install -s --strip-program={f}/p a b", "install --strip-program=strip a b")
+        self.si("zip --logfile-path run.log out.zip a", "zip -lf run.log out.zip a", "zip -tt 2026-01-01 out.zip a",
+                "zip -sf out.zip", "zip -li -lf run.log out.zip a", "zip -ws -r out.zip src", "zip -db- -dc out.zip a",
+                "zip -r out.zip src -x '*.o' '*.c'", "zip -- out.zip a", "wget --warc-tempdir=tmp --warc-file=w http://x/",
+                "install -s a b")
+
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
         """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una
