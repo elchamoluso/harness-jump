@@ -13,6 +13,7 @@ extra-aliases.sh
 dashboard.html
 dashboard.html.tmp
 *.tmp
+.rutas.generated.sh.*
 .serve.log
 
 # --- Herramientas / editor ---

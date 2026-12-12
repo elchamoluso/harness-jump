@@ -60,11 +60,12 @@ avisar_control() {
 }
 
 # Carpetas que NO generan alias: ocultas, screencast con fecha, Icon\r de Mac, duplicados "(N)".
+# Icon\r exacto: con Icon* se perdían carpetas como «Iconos» o «Icons».
 should_skip() {
     local name="$1"
     [[ "$name" =~ ^\. ]] && return 0
     [[ "$name" =~ ^screencast-[0-9]{4}-[0-9]{2}-[0-9]{2} ]] && return 0
-    [[ "$name" == Icon* ]] && return 0
+    [[ "$name" == $'Icon\r' ]] && return 0
     [[ "$name" =~ \([0-9]+\)$ ]] && return 0
     return 1
 }
@@ -117,8 +118,19 @@ for entry in "${roots[@]}"; do
     r_vars+=("$(var_for_prefix "$r_prefix")"); r_filters+=("$r_filter")
 done
 
-# Escritura atómica: generar en temporal y mover al final.
-TMP=$(mktemp)
+# Sin ninguna raíz que exista (la Drive sin montar, un cron al arrancar…), no se toca rutas.generated.sh:
+# vaciarlo dejaría sin alias a cada terminal nueva hasta la próxima regeneración.
+if [ ${#r_bases[@]} -eq 0 ]; then
+    echo "ERROR: ninguna raíz de $CONFIG existe ahora mismo (¿la Drive sin montar?); no toco $OUT." >&2
+    exit 1
+fi
+
+# Escritura atómica: el temporal va en la MISMA carpeta que rutas.generated.sh, para que el mv sea un
+# rename(2). En /tmp (a menudo otro sistema de archivos, tmpfs) mv copia y borra, y una terminal que se
+# abriera justo entonces cargaría el archivo a medias. Antes se borran los temporales de más de un
+# minuto que dejara una regeneración matada (el servidor mata el grupo al vencer su tope).
+find "$SCRIPT_DIR" -maxdepth 1 -name '.rutas.generated.sh.*' -type f -mmin +1 -exec rm -f {} + 2>/dev/null || true
+TMP=$(mktemp "$SCRIPT_DIR/.rutas.generated.sh.XXXXXX")
 trap 'rm -f "$TMP"' EXIT
 
 {

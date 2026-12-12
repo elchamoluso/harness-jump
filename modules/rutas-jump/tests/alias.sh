@@ -112,4 +112,29 @@ EOF
 )
 esperar "cada alias, en la ruta real de su carpeta; los favoritos, también" "fin" "$salida"
 
+echo "== escritura de rutas.generated.sh"
+# mktemp falso que apunta dónde se crea el temporal y llama al de verdad.
+real_mktemp=$(command -v mktemp)
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nexec "%s" "$@"\n' "$T/mktemp.log" "$real_mktemp" >"$T/bin/mktemp"
+chmod +x "$T/bin/mktemp"
+node -e 'const t = Date.now() / 1000 - 3600; for (const f of process.argv.slice(1)) { require("fs").writeFileSync(f, ""); require("fs").utimesSync(f, t, t); }' \
+    "$R/.rutas.generated.sh.viejo1"
+: >"$R/.rutas.generated.sh.nuevo1"
+mkdir -p "$U/Iconos" "$U/Icons" "$U/Icon"$'\r'
+bash "$R/regenerate-rutas.sh" >"$T/salida" 2>"$T/avisos"
+esperar "termina bien" "0" "$?"
+contiene "el temporal va junto a rutas.generated.sh (el mv es un rename atómico)" "$R/.rutas.generated.sh." "$(cat "$T/mktemp.log" 2>/dev/null)"
+esperar "no deja temporales suyos" ".rutas.generated.sh.nuevo1" "$(cd "$R" && ls -A | grep '^\.rutas\.generated')"
+contiene "«Iconos» e «Icons» tienen su alias" "cd-iconos cd-icons" "$(alias_que_hay | tr '\n' ' ')"
+no_contiene "«Icon⏎» (el de macOS) no, y sin aviso" "Icon" "$(cat "$T/avisos")"
+rm -f "$R/.rutas.generated.sh.nuevo1"
+
+cp "$R/rutas.generated.sh" "$T/antes.sh"
+printf 'RUTAS_ROOT_1="Uno|%s||3|"\n' "$T/no-montada" >"$R/rutas.config.sh"
+bash "$R/regenerate-rutas.sh" >/dev/null 2>"$T/avisos"
+esperar "sin ninguna raíz montada, falla" "1" "$?"
+contiene "y lo dice" "ninguna raíz" "$(cat "$T/avisos")"
+esperar "sin vaciar rutas.generated.sh (las terminales siguen con sus alias)" "igual" \
+    "$(cmp -s "$T/antes.sh" "$R/rutas.generated.sh" && echo igual || echo distinto)"
+
 resumen

@@ -18,7 +18,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `install.sh` | Instalador: detecta SO/base, escribe config, genera aliases, cablea el shell rc | Estable |
 | `rutas.config.sh` | Configuración del usuario (`RUTAS_BASE`, `RUTAS_PORT`, branding) | Generado/manual · **gitignored** |
 | `loader.sh` | Punto de entrada que sourcea el rc: config → aliases → lib → custom | Estable |
-| `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica) | Estable |
+| `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica, con el temporal en su misma carpeta; si no existe ninguna raíz, falla sin tocarlo) | Estable |
 | `rutas.generated.sh` | Aliases `cd-*` autogenerados (raíz + nivel 2) | **Autogenerado** · gitignored |
 | `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
@@ -64,7 +64,7 @@ carpeta del repo (la exporta `loader.sh`).
 | Mayúsculas | minúsculas | `DevOps` → `devops` |
 | Espacios / `_` | guión | `Mi Carpeta` → `mi-carpeta` |
 | Punto inicial | omitir la carpeta | `.git`, `.cache` → SKIP |
-| `screencast-YYYY-MM-DD…`, `Icon`, duplicados `(N)` | omitir | — |
+| `screencast-YYYY-MM-DD…`, `Icon\r` (el de macOS, exacto), duplicados `(N)` | omitir | — |
 | Salto de línea u otro carácter de control | omitir **con un aviso** | `a⏎b` → SKIP |
 | Otros caracteres | eliminar | salvo `a-z 0-9 -` |
 
@@ -200,4 +200,5 @@ Cron de ejemplo (Linux/ChromeOS), cada 30 min:
 | Una carpeta sale sin alias en el dashboard, o un `cd-*` lleva a una carpeta que ya no existe | aliases desactualizados (recargar solo rehace el dashboard) | botón «Actualizar» del dashboard, o `rutas-refresh` |
 | No aparecen aliases en terminal nueva | el rc no sourcea `loader.sh` | re-ejecutar `bash install.sh` |
 | `regenerate-rutas.sh` falla con "falta rutas.config.sh" | no instalado | `bash install.sh` |
+| `regenerate-rutas.sh` falla con "ninguna raíz … existe" | la Drive sin montar, o rutas de `RUTAS_ROOT_*` que ya no existen | montarla o corregir `rutas.config.sh`; mientras, `rutas.generated.sh` sigue como estaba |
 | El dashboard no abre | falta `node`, o puerto ocupado | instalar Node; `rutas-jump-stop` y reintentar |
