@@ -99,31 +99,10 @@ AGY_SURFACE = SurfaceSpec(
     global_rules_file="~/.gemini/AGENTS.md",
 )
 
-OPENCODE_SURFACE = SurfaceSpec(
-    name="opencode",
-    always_on=("AGENTS.md", "systemprompt.md"),
-    always_on_max=24_000,
-    always_on_cap_reason="Every always-on token competes with the agent output budget.",
-    skill_dir=".opencode/skills",
-    skill_name_rule="must_match",
-    hooks_file=None,
-    hook_events=frozenset(),
-    hook_max_chars=24_000,
-    hook_multi_chunk=False,
-    mcp_tool_name_max=None,
-    supports_folder_mcp=False,
-    supports_native_memory_symlink=False,
-    project_root_markers=(".git",),
-    subagent_dir="sub_agents",
-    subagent_requires_mode=True,
-    global_rules_file="~/.config/opencode/AGENTS.md",
-)
-
 SURFACES: Dict[str, SurfaceSpec] = {
     "claude": CLAUDE_SURFACE,
     "codex": CODEX_SURFACE,
     "agy": AGY_SURFACE,
-    "opencode": OPENCODE_SURFACE,
 }
 
 ACTIVE_CLI_SURFACES: Tuple[str, ...] = ("claude", "agy", "codex")
@@ -139,7 +118,7 @@ def get_surface(name: str) -> SurfaceSpec:
 
 def list_surfaces() -> List[SurfaceSpec]:
     """Return all registered SurfaceSpecs in deterministic order."""
-    return [SURFACES[k] for k in ("claude", "agy", "codex", "opencode")]
+    return [SURFACES[k] for k in ("claude", "agy", "codex")]
 
 
 def normalize_rel(rel: str) -> str:

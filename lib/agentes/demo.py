@@ -149,9 +149,9 @@ def run_demo(output_dir: Optional[str] = None, keep: bool = False) -> Tuple[int,
             fail("6. Env scrubbing failed to remove ambient OPENAI_API_KEY")
 
         # 7. Deep static validator (skills, declarative subagents, hooks)
-        val_res = validar.validar_arbol(cerebro_dir, surfaces=["claude", "agy", "codex", "opencode"])
+        val_res = validar.validar_arbol(cerebro_dir, surfaces=["claude", "agy", "codex"])
         if val_res.ok and val_res.subagentes >= 1:
-            ok(f"7. Static validator: {val_res.subagentes} declarative subagent(s), 0 errors across 4 surfaces")
+            ok(f"7. Static validator: {val_res.subagentes} declarative subagent(s), 0 errors across 3 surfaces")
         else:
             fail(f"7. Static validator failed: {len(val_res.errores)} error(s), subagentes={val_res.subagentes}")
 

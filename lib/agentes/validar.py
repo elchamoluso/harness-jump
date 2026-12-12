@@ -34,9 +34,8 @@ _SKILL_DIR_SURFACE = {
     ".claude/skills": "claude",
     ".gemini/skills": "agy",
     ".codex/skills": "codex",
-    ".opencode/skills": "opencode",
 }
-_SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills", ".opencode/skills")
+_SKILL_DIRS_CANDIDATOS = (".claude/skills", "skills", ".gemini/skills", ".codex/skills")
 
 
 @dataclass

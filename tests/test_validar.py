@@ -1,5 +1,6 @@
 """Tests for `validar.py`: hooks, skills, autotrigger, Python syntax check, script refs, and subagents."""
 
+import dataclasses
 import json
 import os
 import shutil
@@ -133,8 +134,9 @@ class ValidarTest(unittest.TestCase):
         self.assertIn("subagente_sin_cuerpo", codigos_claude)
         self.assertNotIn("subagente_sin_mode", codigos_claude)
 
-        ps_opencode, _ = validar.check_subagents(sub_dir, surface.get_surface("opencode"))
-        self.assertIn("subagente_sin_mode", {p.codigo for p in ps_opencode})
+        con_mode = dataclasses.replace(surface.get_surface("claude"), subagent_requires_mode=True)
+        ps_con_mode, _ = validar.check_subagents(sub_dir, con_mode)
+        self.assertIn("subagente_sin_mode", {p.codigo for p in ps_con_mode})
 
         specs = validar.descubrir_subagentes(self.tmp)
         self.assertEqual([s.nombre for s in specs], ["wrong-name", "no-mode", "reviewer"])

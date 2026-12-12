@@ -126,7 +126,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--json", action="store_true")
     elif orden == "validar":
         ap.add_argument("ruta", nargs="?", default=None)
-        ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, opencode, all)")
+        ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, all)")
         ap.add_argument("--strict", action="store_true", help="falla también con avisos")
         ap.add_argument("--json", action="store_true")
     elif orden == "ledger":
