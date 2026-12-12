@@ -76,8 +76,11 @@ def _arriba(niveles, u: Ubicacion, agente: str, presupuesto: Optional[int] = Non
     if not u.proyecto or not u.proyecto.raiz:
         return [], []
     raiz = u.proyecto.raiz
+    alternativos: List[str] = []
     if agente == "codex":           # Codex carga solo desde su raíz de proyecto (sus marcas) hacia abajo
-        tope = instrucciones.raiz_codex(u.ruta, instrucciones.config_codex()["marcadores"]) or u.ruta
+        cx = instrucciones.config_codex()
+        tope = instrucciones.raiz_codex(u.ruta, cx["marcadores"]) or u.ruta
+        alternativos = list(cx["alternativos"])
     else:                           # agy, desde la raíz del repo (o la carpeta)
         tope = u.git or u.ruta
     candidatos = []
@@ -86,7 +89,13 @@ def _arriba(niveles, u: Ubicacion, agente: str, presupuesto: Optional[int] = Non
             continue
         if n.dir == tope or n.dir.startswith(tope.rstrip(os.sep) + os.sep):
             continue                # este lo carga el propio agente
-        if n.agents is not None:
+        if agente == "codex":
+            # El que leería el propio Codex en esa carpeta: AGENTS.override.md antes que AGENTS.md, y después
+            # sus project_doc_fallback_filenames (C18).
+            elegido = instrucciones.archivo_codex(n, alternativos)
+            if elegido:
+                candidatos.append((n.dir, elegido[0]))
+        elif n.agents is not None:
             candidatos.append((n.dir, "AGENTS.md"))
         elif n.claude is not None and not n.claude_puntero:
             candidatos.append((n.dir, "CLAUDE.md"))

@@ -73,6 +73,24 @@ class Hook(Entorno):
         self.assertIn("léelos enteros con `cat`", texto)
         self.assertIn("Study/AGENTS.md", texto)
 
+    def test_c18_codex_recibe_el_override_de_arriba(self):
+        """C18: Codex lee AGENTS.override.md antes que AGENTS.md; el hook le daba el AGENTS.md que el override tapa, y
+        nada en una carpeta que solo tenía el override."""
+        escribir(self.u("Study", "04-Track", "AGENTS.override.md"), "# Track override\nmanda esta\n")
+        escribir(os.path.join(self.ufcd, "AGENTS.override.md"), "# Solo override\n")
+        ficha = os.path.join(self.ufcd, "2026-10-12-ficha")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/AGENTS.override.md", texto)
+        self.assertIn("manda esta", texto)
+        self.assertNotIn("### Study/04-Track/AGENTS.md", texto)
+        self.assertIn("### Study/04-Track/1001 - Course One/AGENTS.override.md", texto)
+        self.assertIn("# Solo override", texto)
+        self.assertIn("### Study/AGENTS.md", texto)                         # sin override: el AGENTS.md
+        # Un override vacío no cuenta (Codex se salta los vacíos): vuelve el AGENTS.md.
+        escribir(self.u("Study", "04-Track", "AGENTS.override.md"), "")
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ficha})))
+        self.assertIn("### Study/04-Track/AGENTS.md", texto)
+
     def test_reanudar_es_corto(self):
         texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd, "source": "resume"})))
         self.assertNotIn("# Memoria", texto)
