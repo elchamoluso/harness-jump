@@ -239,9 +239,9 @@ class Cascada(EntornoCodex):
         self.assertIn("# Memoria — Study", texto)
 
     def test_en_un_repo_dentro_de_la_unidad_da_lo_de_encima(self):
-        ctesp = self.u("Study", "05-Program")
-        os.makedirs(os.path.join(ctesp, ".git"))
-        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": ctesp})))
+        programa = self.u("Study", "05-Program")
+        os.makedirs(os.path.join(programa, ".git"))
+        texto = contexto_codex(hook.principal("codex", json.dumps({"cwd": programa})))
         self.assertIn("### Study/AGENTS.md", texto)
         self.assertNotIn("### Study/05-Program/AGENTS.md", texto)
 
