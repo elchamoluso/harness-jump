@@ -108,4 +108,58 @@ esperar "src/ no lleva --force" "" "$(grep -rl -e '--force' "$R/src")"
 esperar "el bundle tampoco" "0" "$(grep -c -e '--force' "$R/ui/dashboard.bundle.js")"
 esperar "ni LLAVE_PIN en src/ ni en el bundle" "" "$(grep -rl LLAVE_PIN "$R/src" "$R/ui")"
 
+echo "== filterFolders: busca también las carpetas del primer nivel (incluso vacías)"
+B3="$T/busqueda"
+mkdir -p "$B3/Proyecto/zeta" "$B3/Proyecto/alfa/nieto" "$B3/Vacio"
+printf 'RUTAS_ROOT_1="MiRaiz|%s||3|"\n' "$B3" >"$R/rutas.config.sh"
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+node "$R/generate-dashboard.js" >/dev/null 2>&1
+salida=$(B3="$B3" HTML="$R/dashboard.html" node - <<'EOF'
+const a = require(process.env.AYUDA);
+const d = a.datos(process.env.HTML);
+const ui = a.dataJs(process.env.R);
+const B3 = process.env.B3;
+const err = [];
+
+const rv = ui.filterFolders(d, 'vacio');
+if (rv.rows.length !== 1) err.push('Vacio: esperados 1 resultado, obtenidos ' + rv.rows.length);
+else {
+  const row = rv.rows[0];
+  if (row.name !== 'Vacio' || row.rel !== 'Vacio') err.push('Vacio name/rel: ' + JSON.stringify(row));
+  if (row.abs !== B3 + '/Vacio') err.push('Vacio abs: ' + row.abs);
+  if (row.section !== 'MiRaiz') err.push('Vacio section: ' + row.section);
+  if (!row.aliases.includes('cd-vacio')) err.push('Vacio aliases: ' + JSON.stringify(row.aliases));
+}
+
+const rp = ui.filterFolders(d, 'proyecto');
+const rels = rp.rows.map((r) => r.rel);
+const esperado = ['Proyecto', 'Proyecto/alfa', 'Proyecto/alfa/nieto', 'Proyecto/zeta'];
+if (JSON.stringify(rels) !== JSON.stringify(esperado)) err.push('orden Proyecto: ' + JSON.stringify(rels));
+if (rp.rows[0] && (rp.rows[0].abs !== B3 + '/Proyecto' || !rp.rows[0].aliases.includes('cd-proyecto'))) {
+  err.push('Proyecto fila 0: ' + JSON.stringify(rp.rows[0]));
+}
+
+// Base «/» sin doble barra, sin duplicados y con tope SEARCH_CAP
+const rSlash = ui.filterFolders({
+  sections: [{ label: 'Root', base: '/', roots: ['x', 'x'], folders: [{ name: 'x', rel: 'x', abs: '/x', root: 'x' }] }],
+  aliasByPath: { '/x': ['cd-x'] },
+}, 'x');
+if (rSlash.rows.length !== 1 || rSlash.rows[0].abs !== '/x' || rSlash.rows[0].aliases[0] !== 'cd-x') {
+  err.push('base «/» o duplicados: ' + JSON.stringify(rSlash.rows));
+}
+
+const muchos = Array.from({ length: ui.SEARCH_CAP + 5 }, (_, i) => 'dir-' + i);
+const rCap = ui.filterFolders({
+  sections: [{ label: 'Cap', base: '/cap', roots: muchos, folders: [] }],
+  aliasByPath: {},
+}, 'dir-');
+if (rCap.rows.length !== ui.SEARCH_CAP || !rCap.capped) {
+  err.push('SEARCH_CAP: len=' + rCap.rows.length + ' capped=' + rCap.capped);
+}
+
+console.log(err.length ? err.join('\n') : 'fin');
+EOF
+)
+esperar "nivel 1 (también vacío) aparece en orden de árbol, con ruta, alias, sin duplicados y bajo SEARCH_CAP" "fin" "$salida"
+
 resumen

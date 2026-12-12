@@ -176,22 +176,40 @@ export function buildCommand({ cli, modo, toggles, abs, vault, ambito, seccion }
 export const SEARCH_CAP = 500;
 
 // Búsqueda de carpetas (port de runSearch, rama rutas): match en nombre o rel.
+// Recorre cada sección en el orden del árbol (cada carpeta del primer nivel delante de sus
+// descendientes), sin duplicados y respetando SEARCH_CAP.
 export function filterFolders(data, q) {
   const needle = q.toLowerCase();
   const out = [];
+  const seen = new Set();
+  const aliasesByPath = data.aliasByPath || {};
+
+  function visit(node, sectionLabel) {
+    if (seen.has(node.abs)) return false;
+    seen.add(node.abs);
+    if (node.name.toLowerCase().includes(needle) || node.rel.toLowerCase().includes(needle)) {
+      out.push({
+        id: 'r:' + node.abs,
+        name: node.name,
+        rel: node.rel,
+        abs: node.abs,
+        section: sectionLabel,
+        aliases: aliasesByPath[node.abs] || [],
+      });
+      if (out.length >= SEARCH_CAP) return true;
+    }
+    for (const child of node.children || []) {
+      if (visit(child, sectionLabel)) return true;
+    }
+    return false;
+  }
+
   for (const s of data.sections || []) {
+    for (const rootNode of buildSectionTree(s)) {
+      if (visit(rootNode, s.label)) return { rows: out, capped: true };
+    }
     for (const f of s.folders || []) {
-      if (f.name.toLowerCase().includes(needle) || f.rel.toLowerCase().includes(needle)) {
-        out.push({
-          id: 'r:' + f.abs,
-          name: f.name,
-          rel: f.rel,
-          abs: f.abs,
-          section: s.label,
-          aliases: data.aliasByPath[f.abs] || [],
-        });
-        if (out.length >= SEARCH_CAP) return { rows: out, capped: true };
-      }
+      if (visit(f, s.label)) return { rows: out, capped: true };
     }
   }
   return { rows: out, capped: false };
