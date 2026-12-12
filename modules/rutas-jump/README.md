@@ -135,6 +135,11 @@ pueden ser un subcomando) y sus `toggles` (acumulativos):
 Verifica los flags contra el `--help` del binario: **no son intercambiables entre CLIs** (en codex
 `-c` es `--config`, no «continuar»). Lo marcado con `"warn": true` no se recuerda entre recargas.
 
+Claude Code, agy y codex salen con su logo y no con su emoji: lo dice su campo `"logo"`
+(`claudecode`, `antigravity` o `codex`), en `launchers.json` y en las secciones de `commands.json`.
+Una CLI sin `logo`, o con uno que el bundle no trae, sale con el emoji de `"icon"`. Los logos están
+en `src/logos/` y entran en el bundle al compilarlo.
+
 ### Secciones de comandos propias de una máquina
 
 Lo que solo tenga sentido en **este** equipo va en `commands.local.json` (mismo formato,
@@ -297,6 +302,7 @@ generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime 
 serve-dashboard.js      Sirve el dashboard por HTTP (Node, runtime sin npm)
 dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
 src/                    UI React + React Spectrum (edítala aquí)
+src/logos/              Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro
 build.js                esbuild: src/ → ui/dashboard.bundle.js (build-time, npm)
 ui/dashboard.bundle.js  Bundle precompilado y VERSIONADO (lo que realmente se sirve)
 package.json            Deps build-time (react, @adobe/react-spectrum, esbuild)
@@ -321,3 +327,7 @@ bash modules/rutas-jump/tests/generar.sh
 ## 📝 Licencia
 
 [MIT](LICENSE) · Hecho por **Jesús Ferreira** ([@elchamoluso](https://github.com/elchamoluso)).
+
+Los logos de Claude Code, Codex y agy (Antigravity) son de [Lobe Icons](https://github.com/lobehub/lobe-icons)
+(MIT, `src/logos/LICENSE`). Las marcas son de Anthropic, OpenAI y Google: aquí solo identifican
+cada CLI y no indican que ninguna de esas empresas respalde este proyecto.

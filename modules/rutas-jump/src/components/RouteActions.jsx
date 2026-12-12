@@ -10,6 +10,7 @@
 import { Flex, ActionButton, Text, TooltipTrigger, Tooltip } from '@adobe/react-spectrum';
 import { copyText } from '../clipboard';
 import { useLauncher } from '../launcher';
+import Logo from './Logo';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const BTN = { minWidth: 0, height: 28, paddingInline: 10 };
@@ -55,7 +56,7 @@ export default function RouteActions({ abs, aliases = [] }) {
             aria-label={'Copiar comando para ' + cli.name + ': ' + cmd}
             UNSAFE_style={BTN}
           >
-            <Text UNSAFE_style={{ fontSize: '12px' }}>📋 {cli.name}</Text>
+            <Text UNSAFE_style={{ fontSize: '12px' }}><Logo id={cli.logo} fallback="📋" size={13} chip />{cli.name}</Text>
           </ActionButton>
           <Tooltip>
             <Text UNSAFE_style={{ fontFamily: MONO, fontSize: '11.5px' }}>{cmd}</Text>

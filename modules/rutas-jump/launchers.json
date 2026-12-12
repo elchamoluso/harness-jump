@@ -5,6 +5,7 @@
       "id": "claude",
       "name": "Claude Code",
       "icon": "🤖",
+      "logo": "claudecode",
       "bin": "claude",
       "modos": [
         { "id": "nueva", "label": "Nueva", "args": "", "desc": "Sesión nueva en esa carpeta." },
@@ -20,6 +21,7 @@
       "id": "agy",
       "name": "agy",
       "icon": "🛸",
+      "logo": "antigravity",
       "bin": "agy",
       "modos": [
         { "id": "nueva", "label": "Nueva", "args": "", "desc": "Sesión nueva (TUI) en esa carpeta." },
@@ -34,6 +36,7 @@
       "id": "codex",
       "name": "codex",
       "icon": "🧠",
+      "logo": "codex",
       "bin": "codex",
       "modos": [
         { "id": "nueva", "label": "Nueva", "args": "", "desc": "Sesión nueva en esa carpeta." },

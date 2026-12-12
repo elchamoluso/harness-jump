@@ -4,6 +4,7 @@
     {
       "name": "Claude Code",
       "icon": "🤖",
+      "logo": "claudecode",
       "source": "https://code.claude.com/docs/en/cli-reference",
       "commands": [
         { "cmd": "claude", "desc": "Inicia una sesión interactiva en el directorio actual (puedes pasar un prompt: claude \"explica este proyecto\")." },
@@ -33,6 +34,7 @@
     {
       "name": "agy / Antigravity",
       "icon": "🛸",
+      "logo": "antigravity",
       "source": "https://antigravity.google/docs/cli-using",
       "commands": [
         { "cmd": "agy", "desc": "Inicia la sesión interactiva (TUI) en el directorio actual." },

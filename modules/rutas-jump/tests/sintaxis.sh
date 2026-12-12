@@ -35,4 +35,17 @@ esperar "commands.json no trae secciones del Cerebro" "" \
         console.log(d.categories.map((c) => c.name).filter((n) => /cerebro/i.test(n)).join(", "))' "$modulo/commands.json")"
 esperar "sin workflows propios (GitHub solo lee el .github/ de la raíz)" "no" "$([ -e "$modulo/.github" ] && echo sí || echo no)"
 
+echo "== logos de las CLIs"
+logos=$(node -e 'const fs = require("fs"), path = require("path"), m = process.argv[1];
+    const ids = [];
+    for (const c of JSON.parse(fs.readFileSync(path.join(m, "launchers.json"), "utf8")).clis || []) if (c.logo) ids.push(c.logo);
+    for (const c of JSON.parse(fs.readFileSync(path.join(m, "commands.json"), "utf8")).categories || []) if (c.logo) ids.push(c.logo);
+    console.log([...new Set(ids)].sort().join(" "))' "$modulo")
+esperar "las tres CLIs llevan su logo" "antigravity claudecode codex" "$logos"
+for id in $logos; do
+    esperar "src/logos/$id.svg existe" "sí" "$([ -s "$modulo/src/logos/$id.svg" ] && echo sí || echo no)"
+done
+esperar "con la licencia de Lobe Icons al lado" "sí" "$(grep -q 'Copyright (c) 2023 LobeHub' "$modulo/src/logos/LICENSE" 2>/dev/null && echo sí || echo no)"
+esperar "el bundle los lleva dentro (3 SVG en data:)" "3" "$(grep -o 'data:image/svg+xml,' "$modulo/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
+
 resumen

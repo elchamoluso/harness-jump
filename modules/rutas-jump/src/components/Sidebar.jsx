@@ -4,6 +4,7 @@ import { Flex, View, Heading, Text, ActionGroup, Item, Divider, ActionButton, To
 import Moon from '@spectrum-icons/workflow/Moon';
 import Light from '@spectrum-icons/workflow/Light';
 import Refresh from '@spectrum-icons/workflow/Refresh';
+import Logo from './Logo';
 
 // «Actualizar»: el servidor vuelve a escanear las carpetas y regenera los alias cd-*
 // (regenerate-rutas.sh, ~2 s); después se recarga la página. Recargar a secas solo rehace las
@@ -68,7 +69,11 @@ export default function Sidebar({ brand, stats, clis, view, onViewChange, scheme
               montado para ella. Sin <Divider> aquí dentro: ActionGroup es una colección de
               Spectrum y solo admite <Item>. */}
           {(clis || []).length
-            ? clis.map((c) => <Item key={'cli:' + c.id}>{(c.icon ? c.icon + ' ' : '') + c.name}</Item>)
+            ? clis.map((c) => (
+                <Item key={'cli:' + c.id} textValue={c.name}>
+                  <Text><Logo id={c.logo} fallback={c.icon} />{c.name}</Text>
+                </Item>
+              ))
             : <Item key="rutas">📁 Rutas</Item>}
           <Item key="comandos">⌨ Comandos</Item>
         </ActionGroup>
