@@ -173,6 +173,27 @@ class Cortafuegos(Entorno):
             self.assertEqual(hook("ls; clasp login"), "deny")
             self.assertIsNone(hook("ls"))
 
+    def test_c24_una_url_rota_en_otro_sitio_no_apaga_secrets(self):
+        """C24 (pasada 6 del 12-dic): en «printf '%s' -C 'file://['», _bases tomaba la URL rota por una carpeta;
+        expandir lanzaba ValueError, el análisis entero fallaba y, fuera de un encargo, la reserva de C19 solo miraba
+        las reglas: «cat ~/secrets/key» pasaba. Una URL rota es una ruta que no se sabe, y la reserva niega cualquier
+        «secrets» de la llamada, mirado a lo bruto."""
+        def hook(linea):
+            r = cortafuegos.principal(json.dumps({"toolCall": {"name": "run_command",
+                                                               "args": {"CommandLine": linea}}, "stepIdx": 1}))
+            return json.loads(r)["decision"] if r else None
+
+        self.assertIsNone(shell.expandir("file://[", "/tmp"))
+        for linea in ("printf '%s' -C 'file://['; cat ~/secrets/key", "tar -C 'file://[' -cf /dev/null ~/secrets",
+                      "cd 'file://[' && cat ~/secrets/key"):
+            self.assertEqual(hook(linea), "deny", linea)
+        self.assertIsNone(hook("printf '%s' -C 'file://['; ls"))
+        with mock.patch.object(cortafuegos, "decidir", side_effect=RuntimeError("fallo")):
+            for linea in ("cat ~/secrets/key", "cat ~/sec''rets/key", "cat ~/Secrets/key"):
+                self.assertEqual(hook(linea), "deny", linea)
+            self.assertEqual(hook("gws auth login"), "deny")
+            self.assertIsNone(hook("ls"))
+
     def test_c20_lo_que_parte_env_s_se_mira(self):
         """C20 (pasada 3 del 12-dic): env -S parte su texto en palabras, y esas palabras no se miraban, ni solas ni
         dentro de find -exec o xargs."""

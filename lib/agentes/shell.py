@@ -852,7 +852,10 @@ def _ruta_cruda(ruta: Optional[str], base: str, shell: bool) -> Optional[str]:
         return None
     r = ruta.strip()
     if r[:5].lower() == "file:":
-        u = urllib.parse.urlparse(r)
+        try:
+            u = urllib.parse.urlparse(r)
+        except ValueError:                   # file://[ : una URL rota es una ruta que no se sabe (C24)
+            return None
         if u.netloc not in ("", "localhost"):
             return None
         r = urllib.parse.unquote(u.path)

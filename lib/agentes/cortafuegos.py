@@ -685,9 +685,16 @@ def _por_reglas(lineas: Sequence[str]) -> Optional[Tuple[str, str]]:
 
 
 def _solo_reglas(nombre: str, args: Any, pid: Optional[int], proc: str) -> Optional[Tuple[str, str]]:
-    """Lo que queda cuando el análisis entero falla fuera de un encargo: las reglas de las órdenes, y nada más. Un
+    """Lo que queda cuando el análisis entero falla fuera de un encargo. Primero ~/secrets, mirado a lo bruto:
+    cualquier «secrets» de la llamada, sin comillas ni barras, se niega (C24). Después, las reglas de las órdenes: un
     fallo al mirar una palabra no puede dejar pasar el «gws auth login» de la misma línea (C19). Si esto también
     falla, nada: fuera de un encargo, el hook no bloquea a agy por un error suyo."""
+    try:
+        crudo = json.dumps(args, ensure_ascii=False, default=str)
+    except Exception:  # noqa: BLE001
+        crudo = repr(args)
+    if "secrets" in re.sub(r"[\"'\\]", "", crudo).lower():
+        return ("deny", POR_QUE_SECRETS)
     try:
         args = _limpio(args) if isinstance(args, dict) else {}
         lineas = _lineas(list(_textos(args))) if _clase(nombre) == "ordenes" else []
