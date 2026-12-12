@@ -16,7 +16,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import surface
+from . import secretos, surface
 from .surface import SurfaceSpec
 from .util import leer_texto, listar, real
 
@@ -458,6 +458,55 @@ def check_subagents(subagents_dir: str, spec: SurfaceSpec) -> Tuple[List[Problem
     return problemas, cuenta
 
 
+# Lo que el harness carga en los agentes o guarda como memoria: ahí no puede haber un secreto.
+_DIRS_SECRETOS = ("memoria", "memory", ".claude/memory", "sub_agents") + _SKILL_DIRS_CANDIDATOS
+_EXT_SECRETOS = (".md", ".json", ".jsonl", ".txt", ".toml", ".yaml", ".yml", ".sh", ".py", ".env", ".conf", ".cfg", ".ini")
+_TOPE_ARCHIVOS_SECRETOS = 2000
+_TOPE_BYTES_SECRETOS = 512 * 1024
+
+
+def _archivos_del_harness(raiz: str, extra: Iterable[str] = ()) -> List[str]:
+    """AGENTS.md, CLAUDE.md, los hooks y los archivos de texto de la memoria, las skills y los subagentes (con tope:
+    en una Drive montada, cada primera lectura cuesta)."""
+    archivos = [os.path.join(raiz, f) for f in ("AGENTS.md", "CLAUDE.md")] + list(extra)
+    for rel in _DIRS_SECRETOS:
+        base = os.path.join(raiz, rel)
+        if not os.path.isdir(base) or os.path.islink(base):
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d not in _SALTAR_DIRS and not d.startswith("."))
+            for fn in sorted(filenames):
+                if fn.lower().endswith(_EXT_SECRETOS):
+                    archivos.append(os.path.join(dirpath, fn))
+            if len(archivos) >= _TOPE_ARCHIVOS_SECRETOS:
+                break
+    vistos: Set[str] = set()
+    salida: List[str] = []
+    for a in archivos[:_TOPE_ARCHIVOS_SECRETOS]:
+        r = real(a)
+        if r not in vistos and os.path.isfile(a) and not os.path.islink(a):
+            vistos.add(r)
+            salida.append(a)
+    return salida
+
+
+def check_secretos(raiz: str, extra: Iterable[str] = ()) -> List[Problema]:
+    """Un aviso por archivo del harness que parece llevar un secreto (sin repetir el secreto en el mensaje)."""
+    problemas: List[Problema] = []
+    for ruta in _archivos_del_harness(raiz, extra):
+        try:
+            if os.path.getsize(ruta) > _TOPE_BYTES_SECRETOS:
+                continue
+        except OSError:
+            continue
+        hallados = secretos.buscar(leer_texto(ruta) or "")
+        if hallados:
+            problemas.append(Problema("aviso", "secreto_en_archivo", ruta,
+                                      f"parece haber un secreto: {secretos.resumen(hallados)}. Sácalo del harness, "
+                                      "guárdalo en un gestor de secretos y cámbialo"))
+    return problemas
+
+
 def _specs_para(surfaces: Optional[Iterable[str]]) -> List[SurfaceSpec]:
     if not surfaces:
         return [surface.get_surface(n) for n in surface.ACTIVE_CLI_SURFACES]
@@ -530,6 +579,7 @@ def validar_arbol(ruta: str, surfaces: Optional[Iterable[str]] = None) -> Result
                 res.hooks += 1
                 agregar(check_hooks(hk, spec))
 
+    agregar(check_secretos(raiz, [hk for hk, _ in sorted(hooks_vistos)]))
     return res
 
 

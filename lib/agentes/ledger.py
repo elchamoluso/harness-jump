@@ -14,6 +14,8 @@ import os
 import secrets
 from typing import Any, Dict, List, Optional
 
+from . import secretos
+
 try:
     import fcntl
 except ImportError:  # pragma: no cover — Windows fallback
@@ -82,6 +84,8 @@ def registrar(
         evento["harness_fp"] = str(harness_fp)
     if extra:
         evento["extra"] = dict(extra)
+    # Un detalle puede traer la orden bloqueada o el texto de una excepción: un secreto no se guarda nunca.
+    evento = secretos.tachar_todo(evento)
 
     destino = ruta_ledger(ruta)
     linea = json.dumps(evento, ensure_ascii=True, separators=(",", ":")) + "\n"

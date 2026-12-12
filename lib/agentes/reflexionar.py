@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
-from . import evaluar, ledger, memoria, runmark, surface, validar
+from . import evaluar, ledger, memoria, runmark, secretos, surface, validar
 from .util import leer_texto, listar, real
 
 _SALTAR_SENSIBLES = frozenset({
@@ -253,6 +253,7 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
     rutas_vistas: Set[str] = set()
 
     for idx, s in enumerate(senales, 1):
+        s = Senal(s.fuente, s.codigo, secretos.tachar(s.detalle), s.conteo, secretos.tachar(s.evidencia))
         slug = _slug(s.codigo)
         ruta_rel = surface.normalize_rel(f"{mem_rel}/leccion-{slug}.md")
         if ruta_rel in rutas_vistas:
@@ -287,6 +288,10 @@ def proponer(senales: List[Senal], harness_dir: str, harness_fp: str) -> List[Pr
     return propuestas
 
 
+class SecretoEnPropuesta(ValueError):
+    """La propuesta lleva algo con forma de secreto: no se escribe (ni en la Drive ni en un sandbox)."""
+
+
 def aplicar_parche_en_dir(base_dir: str, propuesta: Propuesta) -> str:
     """Apply a single-file proposal inside `base_dir`, enforcing path containment: as written and with symlinks
     resolved, since the write follows them. A note, or a folder above it, that links outside is refused (C6)."""
@@ -303,6 +308,9 @@ def aplicar_parche_en_dir(base_dir: str, propuesta: Propuesta) -> str:
         raise ValueError(f"la ruta escapa de base_dir: {rel!r}")
     if not dentro(real(destino)):
         raise ValueError(f"la ruta sale de base_dir por un enlace: {rel!r} -> {real(destino)}")
+    hallados = secretos.buscar(propuesta.contenido)
+    if hallados:
+        raise SecretoEnPropuesta(f"la propuesta lleva un secreto ({secretos.resumen(hallados)}); no la escribo")
     contenido = propuesta.contenido
     if propuesta.modo_edicion == "anexar" and os.path.isfile(destino):
         previo = leer_texto(destino) or ""
@@ -442,6 +450,11 @@ def _evaluar_sandbox(
     )
 
 
+def _descartada(propuesta: Propuesta, score_antes: Optional[float], razon: str) -> ResultadoProbe:
+    return ResultadoProbe(propuesta_id=propuesta.id, promovible=False, razon=razon, validar_ok=False,
+                          score_antes=score_antes, score_despues=None, errores_tecnicos=0, delta=None)
+
+
 def probar_propuestas(
     harness_dir: str,
     propuestas: List[Propuesta],
@@ -472,7 +485,11 @@ def probar_propuestas(
                 sb = _copiar_sandbox(harness_dir)
                 try:
                     antes = _snapshot_tree(sb)
-                    aplicar_parche_en_dir(sb, prop)
+                    try:
+                        aplicar_parche_en_dir(sb, prop)
+                    except SecretoEnPropuesta as e:
+                        resultados.append(_descartada(prop, score_base, str(e)))
+                        continue
                     despues = _snapshot_tree(sb)
                     tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
                     resultados.append(
@@ -492,7 +509,11 @@ def probar_propuestas(
             prev_content = leer_texto(destino) if existed else None
 
             antes = _snapshot_tree(base_sandbox)
-            aplicar_parche_en_dir(base_sandbox, prop)
+            try:
+                aplicar_parche_en_dir(base_sandbox, prop)
+            except SecretoEnPropuesta as e:
+                resultados.append(_descartada(prop, cur_score, str(e)))
+                continue
             despues = _snapshot_tree(base_sandbox)
             tocados = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
 
@@ -552,6 +573,7 @@ def render_experience_entry(
 
 
 def _escribir_experience(ruta: str, entry: str) -> str:
+    entry = secretos.tachar(entry)
     destino = os.path.abspath(os.path.expanduser(ruta))
     previo = leer_texto(destino) or ""
     if not previo:

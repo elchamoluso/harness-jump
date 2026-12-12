@@ -71,7 +71,7 @@ agentes sincronizar
 | `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/` |
 | `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
-| `agentes validar [path] [--surface S] [--strict]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md` |
+| `agentes validar [path] [--surface S] [--strict]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`, and warns about anything shaped like a secret in the files the harness loads or keeps as memory |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |
 | `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
 | `agentes reflexionar [--harness DIR] [--eval-suite S] [--aplicar]` | Runs *Propose → Probe → Compose* and updates `EXPERIENCE.md` |
