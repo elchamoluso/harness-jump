@@ -1,6 +1,6 @@
 """Static deep validator for hooks, skills, scripts, and declarative subagents.
 
-Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/tree.py`):
+Inspired by the ideas of Google Research's harness2 (`harness2/core/tree.py`); no code taken from it:
 validates `hooks.json` schemas and PascalCase event names against `SurfaceSpec`, checks `SKILL.md`
 frontmatter and autotrigger coverage, compiles Python scripts in-memory without writing
 `__pycache__` (safe on 9p Drive mounts), verifies local script/file references, and enforces the

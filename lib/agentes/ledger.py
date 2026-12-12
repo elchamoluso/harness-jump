@@ -1,6 +1,6 @@
 """Execution, firewall, sync, and evaluation JSONL ledger (`~/.cache/agentes/ledger.jsonl`).
 
-Clean-room append-only observability log with collision-free IDs, optional best-effort
+Append-only observability log with collision-free IDs, optional best-effort
 `fcntl.flock` locking, tolerant line-by-line parsing, and summary aggregation for CLI
 reporting (`agentes ledger`).
 """

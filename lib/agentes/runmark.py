@@ -1,3 +1,9 @@
+# Portions of this file (the completion mark: MARK, VERSION, mark_complete, read_mark, is_complete,
+# and the fingerprints it records) are derived from harness2/core/runmark.py in
+# google-research/harness2 (https://github.com/google-research/harness2, commit 6868817),
+# Copyright 2026 Google LLC, licensed under the Apache License, Version 2.0
+# (third_party/harness2/LICENSE). Changed in 2026 for harness-jump: sha256 instead of sha1, atomic
+# writes with fsync, hashing that does not follow symlinks, and a strict check of the inputs.
 """Atomic file writes, stable tree fingerprints, and execution completion markers.
 
 Adapted from Google Research's Harness2 (`harness2/core/runmark.py`): never leave partial

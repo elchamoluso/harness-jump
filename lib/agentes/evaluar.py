@@ -1,7 +1,7 @@
 """Decoupled behavioral evaluation (`agentes eval`) with strict None-on-technical-error semantics.
 
-Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/judge.py`)
-and VeriHarness (`veriharness` multi-rollout discrepancy detection):
+Inspired by the ideas of Google Research's harness2 (`harness2/core/judge.py`) and veriharness
+(multi-rollout discrepancy detection); no code taken from them:
 - Every rollout returns a score in `[0.0, 1.0]` or `None` on any technical error (timeout,
   missing executable, crashed judge, invalid JSON, out-of-range score). Technical failures
   never collapse to `0.0`, keeping metrics unbiased.

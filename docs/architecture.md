@@ -167,7 +167,7 @@ flowchart LR
 
 ## 7. Auditoría de Saneamiento MIT (Completada en Fases A–D)
 
-La extracción *clean-room* eliminó las **64 referencias personales** detectadas en la auditoría inicial, dejando **0 coincidencias** en todo el repositorio:
+La extracción a un repo propio quitó las **64 referencias personales** detectadas en la auditoría inicial:
 
 | Categoría | Cantidad original | Transformación aplicada en `harness-jump` (MIT) |
 |---|---:|---|

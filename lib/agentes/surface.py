@@ -1,6 +1,12 @@
+# Portions of this file (the SurfaceSpec fields name to hook_events and subagent_requires_mode, and
+# normalize_rel) are derived from harness2/core/tree.py and harness2/substrate/codex.py in
+# google-research/harness2 (https://github.com/google-research/harness2, commit 6868817),
+# Copyright 2026 Google LLC, licensed under the Apache License, Version 2.0
+# (third_party/harness2/LICENSE). Changed in 2026 for harness-jump: fields of its own, and its own
+# surfaces and values for Claude Code, agy and Codex.
 """Declarative SurfaceSpec registry for supported agent CLIs.
 
-Inspired by Google Research's Harness2 SurfaceSpec (`harness2/core/tree.py`), all per-CLI
+Derived in part from Google Research's harness2 (see the header above): all per-CLI
 differences (instruction paths, byte caps, skill directory rules, hook events, MCP limits) live
 as immutable data so shared generation, hook injection, and validation logic runs once.
 """

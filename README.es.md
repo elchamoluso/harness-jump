@@ -84,4 +84,26 @@ bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/gener
 
 ## Licencia e inspiración
 
-Distribuido bajo licencia [MIT](LICENSE) como implementación *clean-room* (cero código propietario copiado). La abstracción `SurfaceSpec`, los marcadores atómicos, la semántica desacoplada de evaluación (`None` en fallos técnicos) y el bucle *Propose → Probe → Compose* están inspirados en [`google-research/harness2`](https://github.com/google-research/harness2) y [`veriharness`](https://github.com/google-research/veriharness) (puntuación actual en benchmark: **112.5/120 [93,8%]** frente a **97.0/120 [80,8%]**; ver [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md)).
+harness-jump se distribuye bajo la [licencia MIT](LICENSE).
+
+Las especificaciones declarativas de cada superficie, las marcas atómicas de ejecución completa, la evaluación que da
+`None` en vez de `0` ante un fallo técnico y el bucle *Propose → Probe → Compose* se inspiran en
+[`harness2`](https://github.com/google-research/harness2) ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) y
+[`veriharness`](https://github.com/google-research/veriharness) ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)),
+de Google Research. harness-jump no tiene relación con Google.
+[docs/benchmark-vs-google.md](docs/benchmark-vs-google.md) compara los dos.
+
+### Código de terceros
+
+Unas pocas partes pequeñas de tres archivos derivan del código de harness2, en el commit `6868817` (Copyright 2026
+Google LLC, licencia Apache 2.0):
+
+| Archivo | Parte derivada | De |
+|---|---|---|
+| `lib/agentes/runmark.py` | La marca de ejecución completa y las huellas que guarda | `harness2/core/runmark.py` |
+| `lib/agentes/surface.py` | Los campos de `SurfaceSpec` y `normalize_rel` | `harness2/core/tree.py`, `harness2/substrate/codex.py` |
+| `lib/agentes/envguard.py` | `SCRUB_ENV` y la firma de `scrub_env` | `harness2/config.py` |
+
+Esas partes siguen bajo la licencia Apache 2.0: su texto, y qué se tomó y qué se cambió en cada archivo, están en
+[third_party/harness2/](third_party/harness2/). Cada archivo lo dice también en su cabecera. Todo lo demás, incluidos
+los cambios en esos archivos, va bajo la licencia MIT.

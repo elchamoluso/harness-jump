@@ -97,6 +97,28 @@ bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/gener
 
 ---
 
-## License & Inspiration
+## License & inspiration
 
-Released under the [MIT License](LICENSE) as a clean-room implementation. Declarative surface specs, atomic runmarks, decoupled evaluation semantics (`None` on technical errors), and the *Propose → Probe → Compose* reflection loop are inspired by Google Research's [`harness2`](https://github.com/google-research/harness2) and [`veriharness`](https://github.com/google-research/veriharness) (benchmark score: **112.5/120 [93.8%]** vs. `harness2` **97.0/120 [80.8%]**; see [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md)).
+harness-jump is released under the [MIT License](LICENSE).
+
+Its declarative surface specs, atomic completion marks, evaluation that returns `None` instead of `0` on a technical
+error, and the *Propose → Probe → Compose* reflection loop are inspired by Google Research's
+[`harness2`](https://github.com/google-research/harness2) ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) and
+[`veriharness`](https://github.com/google-research/veriharness) ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)).
+harness-jump is not affiliated with Google. [docs/benchmark-vs-google.md](docs/benchmark-vs-google.md) compares it with
+harness2.
+
+### Third-party notices
+
+A few small portions of three files are derived from harness2's code, at commit `6868817` (Copyright 2026 Google LLC,
+Apache License 2.0):
+
+| File | Derived portion | From |
+|---|---|---|
+| `lib/agentes/runmark.py` | The completion mark and the fingerprints it records | `harness2/core/runmark.py` |
+| `lib/agentes/surface.py` | The `SurfaceSpec` fields and `normalize_rel` | `harness2/core/tree.py`, `harness2/substrate/codex.py` |
+| `lib/agentes/envguard.py` | `SCRUB_ENV` and the signature of `scrub_env` | `harness2/config.py` |
+
+Those portions remain under the Apache License 2.0: its text, and what was taken and changed in each file, are in
+[third_party/harness2/](third_party/harness2/). Each file also says so in its header. Everything else, including the
+changes to those files, is under the MIT License.

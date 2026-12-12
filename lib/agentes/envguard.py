@@ -1,3 +1,8 @@
+# Portions of this file (the name SCRUB_ENV, and the signature, docstring and first line of
+# scrub_env) are derived from harness2/config.py in google-research/harness2
+# (https://github.com/google-research/harness2, commit 6868817), Copyright 2026 Google LLC, licensed
+# under the Apache License, Version 2.0 (third_party/harness2/LICENSE). Changed in 2026 for
+# harness-jump: per-channel keep lists and suffix matching instead of a set difference.
 """Subprocess environment scrubbing to keep host credentials isolated from agent bridges/evals.
 
 Adapted from Google Research's Harness2 (`harness2/config.py:scrub_env`): child processes

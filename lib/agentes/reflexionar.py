@@ -1,7 +1,7 @@
 """Recursive self-improvement loop (`agentes reflexionar`: Propose -> Probe -> Compose).
 
-Clean-room implementation inspired by Google Research's Harness2 (`harness2/core/recursion.py`
-and `harness2/core/library.py`):
+Inspired by the ideas of Google Research's harness2 (`harness2/core/recursion.py` and
+`harness2/core/library.py`); no code taken from it:
 - Collects evidence signals from `ledger.jsonl`, `eval` reports, static validation, and handoffs.
 - Proposes targeted, minimal patches under the *omitted-is-inherited* contract.
 - Probes proposals in isolated temporary sandboxes (`parallel` or `sequential`) against static
