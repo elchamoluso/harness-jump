@@ -16,7 +16,11 @@ FALSO = r'''#!/usr/bin/env python3
 import json, os, sys
 casa = os.environ["HOME"]
 with open(os.path.join(casa, "escaner.log"), "a") as fh:
-    fh.write(json.dumps({"argv": sys.argv[1:], "env": sorted(os.environ),
+    enlaces = []
+    if sys.argv[1:2] == ["scan"]:
+        for d, ds, fs in os.walk(sys.argv[2]):
+            enlaces += [n for n in ds + fs if os.path.islink(os.path.join(d, n))]
+    fh.write(json.dumps({"argv": sys.argv[1:], "env": sorted(os.environ), "enlaces": enlaces,
                          "proveedor": os.environ.get("SKILLSPECTOR_PROVIDER")}) + "\n")
 if sys.argv[1:] == ["--version"]:
     print("SkillSpector v2.13.8")
@@ -196,6 +200,43 @@ class Instalar(Guardian):
         self.assertEqual(stat.S_IMODE(os.stat(reg.ruta).st_mode), 0o600)
         self.assertEqual(os.listdir(os.path.expanduser("~/.cache/agentes/cuarentena")), [], "la cuarentena se limpia")
 
+    def test_desde_git_se_escanea_lo_que_se_instala(self):
+        """El clon guarda los enlaces a otras carpetas del repositorio: se escanea la copia resuelta, la misma que se
+        instala, y no la carpeta con enlaces (que SkillSpector podría no seguir)."""
+        def traer_falso(origen, trabajo):
+            raiz = os.path.join(trabajo, "origen")
+            escribir(os.path.join(raiz, "shared", "guia.md"), "guía\n")
+            self.skill(os.path.join(raiz, "skills", "auditoria"), "auditoria")
+            os.symlink("../../shared", os.path.join(raiz, "skills", "auditoria", "referencias"))
+            return raiz, "0123abc"
+        with mock.patch.object(guardian, "traer", traer_falso):
+            rc, out = self.instalar("https://github.com/o/r", ruta="skills/auditoria")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.escaneos()[-1]["enlaces"], [], "lo escaneado no lleva enlaces")
+        destino = os.path.join(self.skills, "auditoria")
+        self.assertTrue(os.path.isfile(os.path.join(destino, "referencias", "guia.md")))
+        info = guardian.Registro().datos["instaladas"]["auditoria"]
+        self.assertEqual((info["origen"], info["ruta"], info["commit"]),
+                         ("https://github.com/o/r.git", "skills/auditoria", "0123abc"))
+        self.assertTrue(guardian.permitida(destino, False), "la huella de lo instalado es la de lo escaneado")
+
+    def test_en_la_raiz_y_sin_nombre_se_llama_como_su_origen(self):
+        local = os.path.join(self.tmp, "fechas-sueltas")
+        escribir(os.path.join(local, "SKILL.md"), "---\ndescription: d\n---\nCuerpo\n")
+        rc, out = self.instalar(local)
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(os.path.isdir(os.path.join(self.skills, "fechas-sueltas")), os.listdir(self.skills))
+
+        def traer_falso(origen, trabajo):
+            raiz = os.path.join(trabajo, "origen")
+            escribir(os.path.join(raiz, "SKILL.md"), "---\ndescription: d\n---\nCuerpo\n")
+            return raiz, "0123abc"
+        with mock.patch.object(guardian, "traer", traer_falso):
+            rc, out = self.instalar("https://github.com/o/mi-skill")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(os.path.isdir(os.path.join(self.skills, "mi-skill")), os.listdir(self.skills))
+        self.assertNotIn("origen", os.listdir(self.skills))
+
     def test_precaucion_se_instala(self):
         rc, out = self.instalar(self.skill(os.path.join(self.tmp, "o"), "dudosa", "CAUTION"))
         self.assertEqual(rc, 1)
@@ -232,11 +273,46 @@ class Instalar(Guardian):
         with mock.patch.object(guardian, "terminal_humana", return_value=None), \
                 mock.patch("builtins.input", return_value="mala"):
             rc, out = self.instalar(carpeta, forzar=True)
-        self.assertEqual(rc, 3)
+        self.assertEqual(rc, 0, "instalada porque lo decidió el usuario")
         destino = os.path.join(self.skills, "mala")
         self.assertTrue(os.path.isdir(destino))
         self.assertTrue(guardian.Registro().datos["instaladas"]["mala"]["forzada"])
         self.assertTrue(guardian.permitida(destino, False), "lo que el usuario fuerza, se reparte")
+        # La misma versión otra vez (un instalador que se repite): pasa sin --forzar ni terminal.
+        os.environ["CLAUDECODE"] = "1"
+        rc, out = self.instalar(carpeta)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("ya la aceptaste", out)
+        # Otra versión: vuelve a pedir que decida el usuario.
+        escribir(os.path.join(carpeta, "nuevo.md"), "v2\n")
+        rc, out = self.instalar(carpeta)
+        self.assertEqual(rc, 3, out)
+        self.assertFalse(os.path.exists(os.path.join(destino, "nuevo.md")))
+
+    def test_el_reintento_lleva_ruta_y_ref(self):
+        def traer_falso(origen, trabajo):
+            raiz = os.path.join(trabajo, "origen")
+            self.skill(os.path.join(raiz, "skills", "rara"), "rara", "DO_NOT_INSTALL")
+            return raiz, "0123abc"
+        with mock.patch.object(guardian, "traer", traer_falso):
+            rc, out = self.instalar("https://github.com/o/r", ruta="skills/rara", ref="0123abc")
+        self.assertEqual(rc, 3)
+        self.assertIn("agentes skill instalar https://github.com/o/r --ruta skills/rara --ref 0123abc --forzar", out)
+
+    def test_quitar(self):
+        rc, _ = self.instalar(self.skill(os.path.join(self.tmp, "o"), "fechas"))
+        self.assertEqual(rc, 0)
+        escribir(os.path.join(self.skills, "mia", "SKILL.md"), SKILL.format(n="mia"))
+        with self.assertRaisesRegex(guardian.Error, "no la instaló el guardián"):
+            guardian.quitar("mia", salida=lambda _: None)
+        repartida = []
+        self.assertEqual(guardian.quitar("fechas", salida=lambda _: None,
+                                         repartir=lambda: repartida.append(1) or ["repartido"]), 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.skills, "fechas")))
+        self.assertNotIn("fechas", guardian.Registro().datos["instaladas"])
+        self.assertEqual(repartida, [1], "se reparte, para que Codex y agy la dejen")
+        self.assertTrue(os.path.isdir(os.path.join(self.skills, "mia")), "lo tuyo no se toca")
+        self.assertEqual(sorted(os.listdir(self.skills)), ["mia"], "sin restos")
 
     def test_no_pisa_lo_que_no_instalo(self):
         escribir(os.path.join(self.skills, "mia", "SKILL.md"), SKILL.format(n="mia"))
@@ -305,6 +381,15 @@ class Repartir(Guardian):
     def test_lo_que_no_pasa_no_se_reparte(self):
         self.assertEqual(self.codex(), ["buena"])
         self.assertEqual(self.agy(), ["buena"])
+
+    def test_security_audit_no_va_a_agy(self):
+        """Cloudflare no la probó en agy (modules/security-audit): Claude y Codex sí."""
+        self.skill(os.path.join(self.skills, "security-audit"), "security-audit")
+        reg = guardian.Registro()
+        guardian.escanear_carpeta(os.path.join(self.skills, "security-audit"), reg, nombre="security-audit")
+        reg.guardar()
+        self.assertIn("security-audit", self.codex())
+        self.assertNotIn("security-audit", self.agy())
 
     def test_lo_nuevo_se_escanea_antes(self):
         lineas = []
@@ -436,6 +521,14 @@ class Cli(Guardian):
         with self.callar():
             self.assertEqual(cli.main(["skill", "instalar", carpeta]), 0)
         self.assertTrue(os.path.isdir(os.path.join(self.skills, "fechas")))
+        escribir(os.path.join(self.home, ".claude", "settings.json"), "{}")
+        with self.callar() as out:
+            self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.skills, "fechas")))
+        self.assertIn("quitada", out.getvalue())
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 2)
+        self.assertIn("no la instaló el guardián", err.getvalue())
 
 
 if __name__ == "__main__":

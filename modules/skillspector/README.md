@@ -39,6 +39,7 @@ agentes skill escanear <origen>   # lo escanea y dice lo que ha visto; no instal
 agentes skill instalar <origen>   # lo escanea y, si pasa, lo instala para Claude, Codex y agy
 agentes skill revisar [nombre…] [--informe F.md]   # escanea las que ya hay
 agentes skill aceptar <nombre>    # te quedas una instalada que no pasó (tú, en tu terminal)
+agentes skill quitar <nombre>     # quita una que instaló el guardián, de Claude, Codex y agy
 agentes skill reglas              # las permissions.deny de Claude, para ponerlas a mano
 ```
 
@@ -51,6 +52,7 @@ se lee solo. Si el origen trae varias skills, elige una con `--skill <nombre>`. 
 | con precaución | igual, y enseña lo que ha visto | 1 |
 | no instalar | no la instala: enseña el informe y decides tú | 3 |
 | escaneo incompleto | igual que «no instalar» | 3 |
+| no pasa, pero tú la fuerzas (`--forzar`) o ya aceptaste esa misma versión | la instala y apunta que fue decisión tuya | 0 |
 
 Un error (no existe el origen, un enlace sale del repositorio, un nombre raro) sale con 2.
 
@@ -58,7 +60,9 @@ Un error (no existe el origen, un enlace sale del repositorio, un nombre raro) s
   Si solo hay partes que no pudo resolver del todo, SkillSpector ya pasa «segura» a «con precaución», y así se queda.
 - **`--forzar`** instala una skill que no pasa. Solo vale para ti: el guardián lo rechaza si lo pide un agente (Claude
   Code, Codex o agy, en la cadena de procesos) o si no hay una terminal delante, y te pide que escribas el nombre de la
-  skill. Lo mismo vale para `aceptar`.
+  skill. Lo mismo vale para `aceptar`. Esa versión (la huella de su contenido) queda aceptada: un instalador que la
+  vuelve a pedir ya no pregunta. Una versión nueva vuelve a pasar por ti.
+- **Lo que se escanea es lo que se instala:** la skill sola, copiada con los enlaces resueltos, también desde git.
 - **`--llm`** añade el análisis con LLM, por el CLI de Claude (`claude_cli`). Gasta de tu plan de Claude y tarda más.
   Nunca usa el proveedor de NVIDIA que trae por defecto. Sin `--llm`, no llama a ningún LLM.
 
@@ -75,8 +79,9 @@ contenido), como mucho 8 cada vez: unos 8 s por skill.
 
 ## Lo que los agentes no pueden hacer
 
-Ningún agente instala skills, plugins ni MCP por su cuenta. Las mismas reglas llegan a los tres, desde
-`lib/agentes/reglas.py` (`REGLAS_INSTALACION`), y valen aunque el Cerebro cambie las de fábrica con su `rules.json`.
+Ningún agente instala skills, plugins ni MCP por los caminos que no pasan por el guardián. Las mismas reglas llegan a
+los tres, desde `lib/agentes/reglas.py` (`REGLAS_INSTALACION`), y valen aunque el Cerebro cambie las de fábrica con su
+`rules.json`.
 
 | Agente | Cómo |
 |---|---|
@@ -84,7 +89,9 @@ Ningún agente instala skills, plugins ni MCP por su cuenta. Las mismas reglas l
 | Codex | las mismas órdenes, como reglas de `execpolicy` (`~/.codex/rules/agentes.rules`) |
 | Claude Code | `permissions.deny` en `~/.claude/settings.json`: las órdenes (`Bash(…)`) y las escrituras con sus herramientas de archivos (`Edit(…)`) |
 
-Una skill nueva entra con `agentes skill instalar`. Un plugin o un MCP se te propone a ti, y lo instalas tú.
+Una skill nueva entra con `agentes skill instalar`, que también puede lanzar un agente: la escanea y solo la instala si
+pasa. Si no pasa, solo la fuerzas tú, en tu terminal (`--forzar` o `aceptar`). Un plugin o un MCP se te propone a ti,
+y lo instalas tú.
 
 ## Límites
 

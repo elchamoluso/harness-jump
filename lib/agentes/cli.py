@@ -59,6 +59,7 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes skill revisar [nombre…] [--informe F.md] [--paralelo N] [--de-nuevo]
                                        escanea las skills que ya hay (las de Claude, sus plugins, Codex y agy)
   agentes skill aceptar <nombre>       deja pasar una skill instalada que no pasó (solo el usuario, en su terminal)
+  agentes skill quitar <nombre>        quita una skill que instaló el guardián (de Claude, Codex y agy)
   agentes skill reglas                 las «permissions.deny» del guardián para Claude, en JSON (para ponerlas a
                                        mano si tu ~/.claude/settings.json está en la Drive)
   agentes version
@@ -89,8 +90,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                             "reflexionar", "skill"):
         orden = argv.pop(0)
     if orden == "skill":
-        if not argv or argv[0] not in ("escanear", "instalar", "revisar", "aceptar", "reglas"):
-            print("uso: agentes skill escanear|instalar|revisar|aceptar|reglas …", file=sys.stderr)
+        if not argv or argv[0] not in ("escanear", "instalar", "revisar", "aceptar", "quitar", "reglas"):
+            print("uso: agentes skill escanear|instalar|revisar|aceptar|quitar|reglas …", file=sys.stderr)
             return 2
         orden = "skill " + argv.pop(0)
     if orden == "mcp" and argv and argv[0] == "claude":
@@ -197,7 +198,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--informe", help="deja un informe en Markdown en esta ruta")
         ap.add_argument("--paralelo", type=int, default=2, help="escaneos a la vez (por defecto, 2)")
         ap.add_argument("--de-nuevo", action="store_true", help="también las que ya tienen veredicto")
-    elif orden == "skill aceptar":
+    elif orden in ("skill aceptar", "skill quitar"):
         ap.add_argument("nombre")
     a = ap.parse_args(argv)
 
@@ -494,6 +495,8 @@ def _skill(maquina, orden: str, a) -> int:
             return guardian.revisar(a.nombres or None, informe_md=a.informe, paralelo=a.paralelo, de_nuevo=a.de_nuevo)
         if orden == "skill aceptar":
             return guardian.aceptar(a.nombre)
+        if orden == "skill quitar":
+            return guardian.quitar(a.nombre, repartir=lambda: _repartir(maquina))
         print(json.dumps({"permissions": {"deny": guardian.reglas_claude()}}, indent=2, ensure_ascii=False))
         return 0
     except guardian.Error as e:

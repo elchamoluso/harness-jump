@@ -36,6 +36,7 @@ flowchart TB
         GRAF["graphify-global (Opcional)\nBash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
         RUTAS["rutas-jump (Opcional · MIT)\nBash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
         SKS["skillspector (Opcional)\nPython 3.13 · uv\n• escanea cada skill antes\n  de instalarla o repartirla"]
+        SAU["security-audit (Opcional · MIT)\nskill de Cloudflare · Node 18+\n• auditoría de seguridad de un repo\n• fijada y pasada por el guardián"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
@@ -55,6 +56,7 @@ flowchart TB
     PROJS & PERSONAL <-->|"lectura en cascada + memoria viva"| AG
     CONF --> AG
     SKS --> AG
+    SAU --> SKS
     AG --> FW
     GWS & GRAF & AG --> SHIMS
     FW & SHIMS --> CLAUDE & CODEX & AGY
@@ -166,6 +168,7 @@ flowchart LR
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
 | **`rutas-jump`** | Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
 | **`skillspector`** | Python 3.13 (uv) | El escáner del guardián: SkillSpector de NVIDIA, con su versión fijada y en su propio entorno, fuera del `PATH` (`~/.local/share/agentes/bin/skillspector`). Sin él no hay guardián y `agentes doctor` lo avisa. | Incluido en `modules/skillspector/` (Apache-2.0 el escáner; el módulo, MIT) |
+| **`security-audit`** | Skill (Markdown + Node 18+) | La skill de auditoría de seguridad de Cloudflare para Claude Code y Codex (no para agy), fijada en un commit (`COMMIT`). `install.sh` la instala con `agentes skill instalar`: cuarentena, escaneo y copia con los enlaces resueltos. Nunca corre sola. | Incluido en `modules/security-audit/` (MIT); la skill no se copia en el repo: se baja de GitHub en el commit fijado |
 
 ---
 

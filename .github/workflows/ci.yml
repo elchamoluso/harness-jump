@@ -50,10 +50,14 @@ jobs:
       - name: Optional module suite (skillspector, with a fake uv)
         if: matrix.python-version == '3.11'
         run: bash modules/skillspector/tests/instalar.sh
+      - name: Optional module suite (security-audit, with a fake agentes, git and node)
+        if: matrix.python-version == '3.11'
+        run: bash modules/security-audit/tests/instalar.sh
 
   guardian:
     # The skill guardian end to end, with the real SkillSpector: install.sh pins it, then real.sh scans and installs
-    # the two fixture skills in a temporary HOME. Needs PyPI and api.osv.dev.
+    # the two fixture skills in a temporary HOME, and the security-audit module fetches its pinned commit from GitHub
+    # and is held back until that version is accepted. Needs PyPI, api.osv.dev and github.com.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +70,11 @@ jobs:
         run: bash modules/skillspector/install.sh
       - name: The guardian with the real scanner
         run: bash modules/skillspector/tests/real.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: security-audit through the guardian
+        run: bash modules/security-audit/tests/real.sh
 
   package:
     runs-on: ubuntu-24.04

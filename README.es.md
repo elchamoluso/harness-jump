@@ -40,6 +40,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT).
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
    - [`modules/skillspector`](modules/skillspector/README.md): instala el escáner del guardián, SkillSpector de NVIDIA (Apache-2.0), con su versión fijada y aislado con uv y Python 3.13, fuera de tu `PATH`.
+   - [`modules/security-audit`](modules/security-audit/README.md): la skill security-audit de Cloudflare (MIT) para Claude Code y Codex, fijada en un commit y pasada por el guardián. Nunca corre sola: la auditoría la pides tú, y la skill te dice antes lo que cuesta.
    - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, y un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar rutas (bash + Node).
 
 ---
@@ -132,6 +133,7 @@ bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shi
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
 bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está
+bash modules/security-audit/tests/ejecutar.sh # agentes, git y node falsos; después, el guardián de verdad si hay SkillSpector
 
 # El paquete: se construye, se instala en un entorno limpio y se usa como lo haría alguien nuevo (el build necesita red)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

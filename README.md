@@ -40,6 +40,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT).
    - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
    - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH` (docs in Spanish).
+   - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first (docs in Spanish).
    - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy paths (bash + Node; docs in Spanish).
 
 ---
@@ -107,7 +108,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
 | `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
 | `agentes skill escanear\|instalar <origin> [--skill N] [--ruta P] [--ref R] [--llm]` | Copies a skill (a local folder or an `https://` git repo) to a quarantine, scans it with SkillSpector and says what it found; `instalar` installs it if it passes, for Claude, Codex and agy. Exit 0 safe, 1 caution (installed), 3 blocked, 2 error. `--forzar` is only for you, in your own terminal |
-| `agentes skill revisar [names] [--informe F]` · `aceptar <name>` · `reglas` | Scans the skills already installed (Claude's, its plugins', Codex's and agy's) · lets one that failed pass, by your hand · prints the guardian's `permissions.deny` for a `settings.json` you keep by hand |
+| `agentes skill revisar [names] [--informe F]` · `aceptar <name>` · `quitar <name>` · `reglas` | Scans the skills already installed (Claude's, its plugins', Codex's and agy's) · lets one that failed pass, by your hand · removes one the guardian installed, from Claude, Codex and agy · prints the guardian's `permissions.deny` for a `settings.json` you keep by hand |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |
 | `agentes iniciar <path>` | Bootstraps a working folder with draft `AGENTS.md` + `CLAUDE.md` pointer |
 | `agentes mantener [--ensayo]` | Runs periodic maintenance (drafts, pointers, `handoffs.md`, backups) |
@@ -146,6 +147,7 @@ bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shi
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
 bash modules/skillspector/tests/ejecutar.sh # the guardian's scanner: install.sh with a fake uv, the real one if installed
+bash modules/security-audit/tests/ejecutar.sh # fake agentes, git and node; then the real guardian, if SkillSpector is installed
 
 # The package: build it, install it in a clean environment and use it like a newcomer (needs network for the build)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

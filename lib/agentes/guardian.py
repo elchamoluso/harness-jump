@@ -34,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -574,7 +575,17 @@ def _preparar(origen_txt: str, ref: Optional[str], ruta: Optional[str], skill: O
               trabajo: str) -> Tuple[Dict[str, Optional[str]], str, str, Optional[str]]:
     origen = leer_origen(origen_txt, ref, ruta)
     raiz, commit = traer(origen, trabajo)
-    carpeta = elegir(raiz, origen.get("ruta"), skill)
+    elegida = elegir(raiz, origen.get("ruta"), skill)
+    # La skill sola, con los enlaces resueltos: lo que se escanea es lo que se instala, también desde git, donde el
+    # clon guarda los enlaces a otras carpetas del repositorio (cloudflare/security-audit-skill, con cp -rL). Si está
+    # en la raíz, la carpeta se llama como el origen (el repo o la carpeta), no como la de la cuarentena: sin «name:»,
+    # ese es su nombre.
+    base = os.path.basename(os.path.normpath(elegida))
+    if os.path.realpath(elegida) == os.path.realpath(raiz):
+        base = os.path.basename(os.path.normpath(str(origen["url"])))
+        base = base[:-4] if base.endswith(".git") else base
+    carpeta = os.path.join(trabajo, "skill", base)
+    _copiar(elegida, carpeta)
     nombre = nombre_de(carpeta)
     if not NOMBRE_VALIDO.match(nombre):
         raise Error(f"nombre de skill no válido: {nombre!r} (letras, números, «.», «_» y «-»)")
@@ -627,10 +638,18 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
         for linea in describir(entrada):
             salida(linea)
         veredicto = entrada["veredicto"]
-        if veredicto not in PASAN:
+        # La misma huella que ya aceptaste (con --forzar o con «aceptar»): pasa sin preguntar otra vez.
+        ya_aceptada = veredicto not in PASAN and entrada["huella"] in reg.datos["aceptadas"]
+        if ya_aceptada:
+            salida("= esta misma versión ya la aceptaste: la instalo")
+        elif veredicto not in PASAN:
             if not forzar:
+                otra_vez = " ".join(["agentes skill instalar", shlex.quote(origen_txt)]
+                                    + [f"{o} {shlex.quote(v)}" for o, v in (("--ruta", ruta), ("--ref", ref),
+                                                                             ("--skill", skill)) if v]
+                                    + ["--forzar"])
                 salida(f"✗ no la instalo. Si después de leer el informe la quieres igualmente, en tu terminal (no un "
-                       f"agente): agentes skill instalar {origen_txt} --forzar")
+                       f"agente): {otra_vez}")
                 return SALIDA[veredicto]
             if not _confirmar(nombre, "instalarla igualmente"):
                 salida("✗ no coincide: no la instalo")
@@ -660,7 +679,31 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
     salida(f"✓ instalada en {bonita(destino)}" + (" (forzada por el usuario)" if veredicto not in PASAN else ""))
     for linea in (repartir() if repartir else []):
         salida(linea)
-    return SALIDA[veredicto]
+    return 0 if veredicto not in PASAN else SALIDA[veredicto]     # instalada porque tú lo decidiste: 0
+
+
+def quitar(nombre: str, salida: Callable[[str], None] = print,
+           repartir: Optional[Callable[[], List[str]]] = None) -> int:
+    """Quita de Claude una skill que instaló el guardián (las demás no son suyas) y la reparte, para que Codex y agy la
+    dejen también."""
+    reg = Registro()
+    if nombre not in reg.datos["instaladas"]:
+        raise Error(f"«{nombre}» no la instaló el guardián: no la quito")
+    destino = os.path.join(dir_skills_claude(), nombre)
+    if os.path.islink(destino):
+        os.remove(destino)
+    elif os.path.lexists(destino):
+        vieja = os.path.join(dir_skills_claude(), f".{nombre}.guardian-vieja")
+        shutil.rmtree(vieja, ignore_errors=True)
+        os.rename(destino, vieja)
+        shutil.rmtree(vieja, ignore_errors=True)
+    del reg.datos["instaladas"][nombre]
+    reg.cambiado = True
+    reg.guardar()
+    salida(f"✓ {nombre}: quitada de {bonita(dir_skills_claude())}")
+    for linea in (repartir() if repartir else []):
+        salida(linea)
+    return 0
 
 
 def aceptar(nombre: str, salida: Callable[[str], None] = print) -> int:

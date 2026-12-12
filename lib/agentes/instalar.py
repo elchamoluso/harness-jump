@@ -195,6 +195,7 @@ PLANTILLAS_GWS = ("recipe-", "persona-", "gws-modelarmor")       # las genérica
 SOLO_CLAUDE = {"academy-guide", "brand-guidelines", "claude-api", "discernment-nudge", "skill-creator",
                "web-artifacts-builder"}
 PLUGINS_SOLO_CLAUDE = {"pdf-viewer@genericos"}                    # usa el MCP de PDF de Claude
+SIN_AGY = {"security-audit"}          # Cloudflare no la probó en agy (modules/security-audit): Claude y Codex
 # Las de Figma piden su MCP (use_figma…), que no acepta a agy: el trabajo en Figma lo hace el puente con Codex o
 # Claude, que sí las tienen. Vuelven solas cuando el catálogo le dé a agy un MCP de Figma (figma_en_agy).
 PLUGINS_FIGMA = {"figma@claude-plugins-official", "skills-for-figma@skills-for-figma", "bridge-ds@bridge-ds-local"}
@@ -230,7 +231,8 @@ def skills_agy_deseadas(maquina) -> Dict[str, Tuple[str, Optional[str]]]:
             continue
         for e in sorted(listar(raiz), key=lambda e: e.name):
             n = e.name
-            if (n.startswith(".") or n == "synced" or n.startswith(PLANTILLAS_GWS) or n in SOLO_CLAUDE or n in salida
+            if (n.startswith(".") or n == "synced" or n.startswith(PLANTILLAS_GWS) or n in SOLO_CLAUDE or n in SIN_AGY
+                    or n in salida
                     or (ident is None and n in FIGMA_SUELTAS and not con_figma)):
                 continue
             texto = leer_texto(os.path.join(e.path, "SKILL.md"))
