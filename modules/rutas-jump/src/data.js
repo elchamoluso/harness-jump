@@ -1,12 +1,18 @@
 // data.js — adaptadores puros (sin React) sobre el objeto DATA que inyecta
 // generate-dashboard.js. Reutiliza la lógica de anidado del dashboard vanilla.
 
+// Lo que llevan delante las rutas de dentro de una base: la base con UNA barra final (la raíz «/» ya la
+// trae). generate-dashboard.js quita las barras finales de cada base; esto cubre «/».
+function prefijo(base) {
+  return base.endsWith('/') ? base : base + '/';
+}
+
 // Port literal de buildSectionTree del template vanilla: convierte el array plano
 // section.folders (con rel/depth/root) en un árbol anidado {name, rel, abs, children}.
 export function buildSectionTree(section) {
   const map = new Map();
   (section.roots || []).forEach((r) =>
-    map.set(r, { name: r, rel: r, abs: section.base + '/' + r, children: [] })
+    map.set(r, { name: r, rel: r, abs: prefijo(section.base) + r, children: [] })
   );
   (section.folders || []).forEach((f) =>
     map.set(f.rel, { name: f.name, rel: f.rel, abs: f.abs, children: [] })
@@ -76,12 +82,42 @@ export function buildRutasTree(data) {
 
 // ---------------- comando de arranque ----------------
 
-// Cita para bash con comillas SIMPLES. Dentro de comillas DOBLES una ruta con `!` se expande
+// Cita para bash y zsh con comillas SIMPLES. Dentro de comillas DOBLES una ruta con `!` se expande
 // en silencio (histexpand está on en bash interactivo) y te llevaría a otro sitio sin avisar;
 // `$` y las backticks también se interpretan. Con simples solo hay que escapar la comilla,
 // con el idioma estándar '\'' — y queda inmune a todo lo demás.
+//
+// Salvo a los caracteres de control: un salto de línea dentro de las comillas partiría el comando en
+// dos líneas, y el terminal ejecutaría la primera al pegarlo. Si hay alguno (los C0, DEL, los C1 y
+// U+2028/U+2029, los mismos que [[:cntrl:]] en bash con UTF-8), va en $'…' (bash y zsh): cada uno
+// como \xHH de sus bytes UTF-8, la barra como \\ y la comilla como \x27, para que la expansión de
+// historial vea una sola zona entre comillas simples. Así sale siempre UNA línea, sin nada crudo.
+const CONTROL = new RegExp('[\\x00-\\x1f\\x7f-\\x9f' + String.fromCharCode(0x2028, 0x2029) + ']');
+
+function bytesHex(ch) {
+  const c = ch.codePointAt(0);
+  const b = c < 0x80 ? [c]
+    : c < 0x800 ? [0xc0 | (c >> 6), 0x80 | (c & 0x3f)]
+    : [0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f)];
+  return b.map((x) => '\\x' + x.toString(16).padStart(2, '0')).join('');
+}
+
 export function shellQuote(s) {
-  return "'" + String(s).replace(/'/g, "'\\''") + "'";
+  const str = String(s);
+  if (!CONTROL.test(str)) return "'" + str.replace(/'/g, "'\\''") + "'";
+  let out = '';
+  for (const ch of str) {
+    if (ch === '\\') out += '\\\\';
+    else if (ch === "'") out += '\\x27';
+    else if (CONTROL.test(ch)) out += bytesHex(ch);
+    else out += ch;
+  }
+  return "$'" + out + "'";
+}
+
+// El `cd` de una carpeta, citado (lo copia el botón «cd» y lo lleva delante el comando de cada CLI).
+export function cdCommand(abs) {
+  return 'cd ' + shellQuote(abs);
 }
 
 // Ámbito de la bóveda que hay que desbloquear para que la CLI vea sus tokens, o null si no hace
@@ -100,7 +136,7 @@ export function ambitoPendiente(ambito, vault) {
 export function seccionDe(abs, sections) {
   let best = null;
   for (const s of sections || []) {
-    if ((abs === s.base || abs.startsWith(s.base + '/')) && (!best || s.base.length > best.base.length)) best = s;
+    if ((abs === s.base || abs.startsWith(prefijo(s.base))) && (!best || s.base.length > best.base.length)) best = s;
   }
   return best;
 }
@@ -121,9 +157,9 @@ export function buildCommand({ cli, modo, toggles, abs, vault, ambito, seccion }
   if (amb) partes.push('llave unlock ' + amb + ' &&');
   if (lanzador) {
     partes.push(lanzador);
-    if (abs !== seccion.base) partes.push(shellQuote(abs.slice(seccion.base.length + 1)));
+    if (abs !== seccion.base) partes.push(shellQuote(abs.slice(prefijo(seccion.base).length)));
   } else {
-    partes.push('cd ' + shellQuote(abs) + ' &&');
+    partes.push(cdCommand(abs) + ' &&');
     partes.push(cli.bin);
   }
   // El modo va INMEDIATAMENTE tras el binario: en codex es un subcomando ('resume --last'),

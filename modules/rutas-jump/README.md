@@ -51,7 +51,8 @@ bash install.sh
 
 El instalador:
 1. Detecta tu carpeta base (tu Google Drive, si lo encuentra) o te la pregunta.
-2. Escribe tu `rutas.config.sh`.
+2. Escribe tu `rutas.config.sh`. Si ya lo tienes, solo cambia lo que le pases (`--base`, `--port`,
+   `--title`, `--emoji`, `--accent`): tus raíces, lanzadores, bóveda y comentarios se quedan como están.
 3. Genera los atajos escaneando esa carpeta.
 4. Cablea tu `~/.bashrc` o `~/.zshrc` para cargarlos en cada terminal nueva.
 
@@ -75,7 +76,8 @@ Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" �
 
 ## ⚙️ Configuración
 
-Todo vive en `rutas.config.sh` (lo crea `install.sh`; es tuyo, está en `.gitignore`):
+Todo vive en `rutas.config.sh` (lo crea `install.sh`; es tuyo, está en `.gitignore`). Se lee como lo
+lee bash, con sus comillas y `$HOME`, pero sin ejecutar nada más: una asignación por línea.
 
 ```sh
 # Multi-raíz: una línea por raíz  →  RUTAS_ROOT_N="etiqueta|path|prefijo|maxdepth|filtro"
@@ -88,7 +90,9 @@ RUTAS_ROOT_3="Linux (home)|$HOME|home|2|whitelist:dev"
 RUTAS_BASE="$HOME"      # retro-compat: raíz única si NO hay ningún RUTAS_ROOT_*
 RUTAS_START_DIR=""      # dir de arranque del terminal (vacío = $HOME)
 RUTAS_PORT="7777"       # puerto del dashboard
-RUTAS_TITLE="Rutas"; RUTAS_EMOJI="🗂️"; RUTAS_ACCENT="#0070f3"   # branding
+RUTAS_TITLE="Rutas"     # branding: título,
+RUTAS_EMOJI="🗂️"        # emoji
+RUTAS_ACCENT="#0070f3"  # y color de acento
 ```
 
 Tras editarlo, recarga con `rutas-refresh` o abre una terminal nueva.
@@ -195,8 +199,8 @@ ficheros del manifiesto, nunca su contenido.
 | `rutas-jump-build` | Solo regenera el HTML (sin servir) — **solo node** |
 | `rutas-jump-rebuild` | Recompila el bundle React Spectrum desde `src/` — **solo para desarrollar la UI (requiere npm)** |
 
-Se sirve por `http://localhost:7777`, **solo en loopback** (`RUTAS_HOST=0.0.0.0` si de verdad
-necesitas alcanzarlo desde otra máquina). Por HTTP y no `file://` porque el navegador del host de
+Se sirve por `http://localhost:7777`, **solo en loopback** (127.0.0.1), y no hay forma de abrirlo a
+la red: no tiene autenticación ni TLS. Por HTTP y no `file://` porque el navegador del host de
 ChromeOS no puede abrir ficheros del contenedor Linux; en macOS/Linux funciona igual. `localhost`
 además es *secure context*, que es lo que necesita el portapapeles. Requiere `node`.
 
@@ -312,14 +316,14 @@ rutas.config.example.sh Plantilla de configuración
 custom-aliases.example.sh Plantilla de atajos personales
 AGENTS.md               Notas para agentes AI
 VERSION                 Versión del módulo
-tests/                  sintaxis.sh y generar.sh: bash, sin red y sin tocar tu $HOME (los corre la CI)
+tests/                  Una suite por área (bash, sin red y sin tocar tu $HOME); ejecutar.sh las corre todas, y la CI también
 ```
 
-Los tests, desde la raíz del harness:
+Los tests, desde la raíz del harness (todas las suites, o una sola):
 
 ```bash
-bash modules/rutas-jump/tests/sintaxis.sh
-bash modules/rutas-jump/tests/generar.sh
+bash modules/rutas-jump/tests/ejecutar.sh
+bash modules/rutas-jump/tests/alias.sh
 ```
 
 ---

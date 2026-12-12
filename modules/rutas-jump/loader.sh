@@ -27,5 +27,8 @@ export RUTAS_PORT="${RUTAS_PORT:-7777}"
 [ -f "$RUTAS_DIR/custom-aliases.sh" ]  && . "$RUTAS_DIR/custom-aliases.sh"
 
 # Dir de arranque opcional: si RUTAS_START_DIR está definido (en rutas.config.sh) y la
-# terminal abre en $HOME, salta ahí. Vacío = $HOME (comportamiento estándar).
-[ -n "${RUTAS_START_DIR:-}" ] && [ -d "$RUTAS_START_DIR" ] && [ "$PWD" = "$HOME" ] && cd "$RUTAS_START_DIR"
+# terminal abre en $HOME, salta ahí. Vacío = $HOME (comportamiento estándar). Con if y no con &&: así,
+# sin RUTAS_START_DIR, sourcear este archivo sale con 0 y no con 1.
+if [ -n "${RUTAS_START_DIR:-}" ] && [ -d "$RUTAS_START_DIR" ] && [ "$PWD" = "$HOME" ]; then
+    cd "$RUTAS_START_DIR"
+fi

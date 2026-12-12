@@ -7,18 +7,26 @@
  *
  * Cero dependencias. Escucha SOLO en loopback (127.0.0.1), que es lo que abre
  * `rutas-jump` y además es "secure context" (requisito de navigator.clipboard).
- * Si alguna vez hiciera falta alcanzarlo desde otra máquina: RUTAS_HOST=0.0.0.0.
+ * No hay forma de abrirlo a la red: no tiene autenticación ni TLS, y el filtro de Host no es una
+ * contraseña (desde la red cualquiera manda «Host: 127.0.0.1»).
  *
  * Uso:    node serve-dashboard.js        (puerto de rutas.config.sh, o RUTAS_PORT, o 7777)
  * Normal: lo arranca `rutas-jump` vía systemd (Linux) o launchd (macOS). Detener: `rutas-jump-stop`.
  *
+ * Toda petición con un Host que no sea localhost:<puerto> o 127.0.0.1:<puerto> recibe un 403 sin
+ * nada dentro (DNS rebinding). Todas las respuestas llevan X-Frame-Options: DENY, frame-ancestors
+ * 'none', nosniff y no-referrer.
+ *
  * Rutas servidas:
- *   GET  /                -> regenera el dashboard (carpetas) y sirve dashboard.html. No regenera
- *                            si el Host no es el nuestro o si se generó hace menos de 2 s.
+ *   GET  /                -> regenera el dashboard (carpetas) y sirve dashboard.html. Solo regenera
+ *                            si la carga la pide la ventana del panel o el usuario (Fetch Metadata) y
+ *                            si se generó hace más de 2 s. También /index.html; HEAD sirve sin regenerar.
  *   GET  /api/llave       -> estado de la bóveda de credenciales (solo existencia de ficheros)
  *   POST /api/regenerate  -> regenerate-rutas.sh (alias cd-* + dashboard) y devuelve {ok}.
  *                            Exige la cabecera X-Rutas: 1 (la manda el botón «Actualizar»).
+ *                            La API rechaza un Origin ajeno o una petición cross-site.
  *   GET  /health          -> ok
+ *   Lo demás              -> 404 (sin el HTML)
  */
 'use strict';
 const http = require('http');
@@ -45,17 +53,55 @@ function configPort() {
   return 7777;
 }
 const PORT = configPort();
-const HOST = process.env.RUTAS_HOST || '127.0.0.1';
+// Siempre loopback. RUTAS_HOST abría antes el panel a la red; ahora se ignora (con un aviso), porque
+// desde fuera solo serviría a quien falsee el Host.
+const HOST = '127.0.0.1';
+if (process.env.RUTAS_HOST && process.env.RUTAS_HOST !== HOST) {
+  console.error('AVISO: se ignora RUTAS_HOST=' + process.env.RUTAS_HOST + ': el panel solo escucha en ' + HOST + '.');
+}
 
-// Los endpoints /api/* solo responden si el Host es el nuestro. Con el bind en loopback
-// esto solo deja fuera el DNS rebinding, pero son tres líneas y cierra el hueco.
-const HOSTS_OK = new Set(['localhost:' + PORT, '127.0.0.1:' + PORT]);
+// Nada responde si el Host no es el nuestro. Con el bind en loopback esto deja fuera el DNS rebinding:
+// una web que hace que su dominio apunte a 127.0.0.1 queda en el MISMO origen que el panel y, si se le
+// sirviera, leería window.DATA entero (el árbol de carpetas, los favoritos, los comandos propios…).
+// El navegador omite el puerto 80 en el Host y en el Origin.
+const NOMBRES = ['localhost', '127.0.0.1'];
+const HOSTS_OK = new Set(NOMBRES.map((h) => h + ':' + PORT).concat(PORT === 80 ? NOMBRES : []));
+const ORIGENES_OK = new Set([...HOSTS_OK].map((h) => 'http://' + h));
 function hostOk(req) { return HOSTS_OK.has(String(req.headers.host || '').toLowerCase()); }
 
-function sendJSON(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(obj));
+// ¿La pide el propio panel o el usuario? Un <img>, un <iframe>, un fetch o un enlace desde otra web
+// llevan nuestro Host (piden 127.0.0.1), pero el navegador los delata: Sec-Fetch-Site cross-site o
+// same-site (otra web en otro puerto de localhost), u Origin ajeno. Sin esas cabeceras (curl, un
+// navegador antiguo) se da por buena, como antes.
+function deAqui(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const origin = req.headers.origin;
+  return !origin || ORIGENES_OK.has(String(origin).toLowerCase());
 }
+// La carga de la ventana principal, no un recurso ni un marco.
+function esNavegacion(req) {
+  const mode = req.headers['sec-fetch-mode'];
+  const dest = req.headers['sec-fetch-dest'];
+  return (!mode || mode === 'navigate') && (!dest || dest === 'document');
+}
+
+// En TODAS las respuestas: que ninguna web lo meta en un marco (clickjacking sobre «Actualizar»), que el
+// navegador no adivine tipos, que no se filtre la URL al salir y que otra web no pueda cargarlo como
+// recurso.
+const SEGURIDAD = {
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+function responder(res, code, tipo, cuerpo, extra) {
+  res.writeHead(code, { ...SEGURIDAD, 'Content-Type': tipo, 'Cache-Control': 'no-store', ...extra });
+  res.end(cuerpo);
+}
+function sendJSON(res, code, obj) { responder(res, code, 'application/json; charset=utf-8', JSON.stringify(obj)); }
+function sendText(res, code, txt, extra) { responder(res, code, 'text/plain; charset=utf-8', txt, extra); }
 
 // Regeneración. La rápida (completa=false) solo rehace el dashboard con generate-dashboard.js
 // (~0,3 s): es la de cada carga de la página. La completa (completa=true) corre
@@ -188,14 +234,15 @@ function estadoLlave() {
 
 // ---------------- servidor ----------------
 const server = http.createServer((req, res) => {
+  // Lo primero, el Host: con uno ajeno no sale nada, ni el HTML con window.DATA.
+  if (!hostOk(req)) { sendText(res, 403, 'host no permitido'); return; }
   const url = (req.url || '/').split('?')[0];
 
-  if (url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return;
-  }
+  if (url === '/health') { sendText(res, 200, 'ok'); return; }
 
   if (url.startsWith('/api/')) {
-    if (!hostOk(req)) { sendJSON(res, 403, { error: 'host no permitido' }); return; }
+    // Defensa en profundidad frente al CSRF, además de X-Rutas: nada de otra web llega a la API.
+    if (!deAqui(req)) { sendJSON(res, 403, { error: 'origen no permitido' }); return; }
 
     if (url === '/api/llave' && req.method === 'GET') {
       sendJSON(res, 200, estadoLlave()); return;
@@ -210,26 +257,26 @@ const server = http.createServer((req, res) => {
   }
 
   // Al cargar la página se regenera el dashboard (la rápida): recargar el navegador = carpetas al
-  // día. Solo si la petición es nuestra (hostOk): si no, cualquier web podría disparar escaneos de
-  // la Drive pidiendo esta URL. Los alias cd-* solo los rehace el botón «Actualizar».
+  // día. Solo si la carga es de la ventana del panel o del usuario: el Host no basta, porque un <img>
+  // o un <iframe> de otra web también piden 127.0.0.1 y dispararían escaneos de la Drive. Esos reciben
+  // la última versión, sin escanear. Los alias cd-* solo los rehace el botón «Actualizar».
   if (url === '/' || url === '/index.html') {
-    if (!hostOk(req)) { serveHtml(res); return; }
-    regenerar(false).then(() => serveHtml(res));
-    return;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendText(res, 405, 'método no permitido', { Allow: 'GET, HEAD' }); return;
+    }
+    if (req.method === 'GET' && deAqui(req) && esNavegacion(req)) {
+      regenerar(false).then(() => serveHtml(res)); return;
+    }
+    serveHtml(res); return;
   }
-  serveHtml(res);
+  sendText(res, 404, 'no existe');
 });
 
 // Sirve el dashboard (leído fresco -> siempre la última versión generada)
 function serveHtml(res) {
   fs.readFile(HTML, (err, buf) => {
-    if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('No se pudo leer dashboard.html.\nEjecuta: node generate-dashboard.js');
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(buf);
+    if (err) { sendText(res, 500, 'No se pudo leer dashboard.html.\nEjecuta: node generate-dashboard.js'); return; }
+    responder(res, 200, 'text/html; charset=utf-8', buf);
   });
 }
 

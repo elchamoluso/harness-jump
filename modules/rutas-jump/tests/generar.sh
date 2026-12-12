@@ -13,20 +13,6 @@ RUTAS_ROOT_2="Dos|$D|dos|2|whitelist:dev"
 RUTAS_TITLE="Prueba"
 EOF
 
-# Los alias cd-* de rutas.generated.sh, y si cada uno lleva a una carpeta que existe.
-alias_que_hay() {
-    bash -c '
-        . "$1"
-        for a in "${!BASH_ALIASES[@]}"; do
-            case $a in cd-*) ;; *) continue ;; esac
-            if ( eval "${BASH_ALIASES[$a]}" ) 2>/dev/null; then printf "%s\n" "$a"; else printf "%s ROTO\n" "$a"; fi
-        done | LC_ALL=C sort
-    ' _ "$R/rutas.generated.sh"
-}
-adonde() { # adonde <alias>: la carpeta a la que lleva
-    bash -c '. "$1"; eval "${BASH_ALIASES[$2]}" && pwd' _ "$R/rutas.generated.sh" "$1"
-}
-
 echo "== regenerate-rutas.sh"
 salida=$(bash "$R/regenerate-rutas.sh" 2>&1)
 esperar "termina bien" "0" "$?"
@@ -48,7 +34,7 @@ html=$(cat "$R/dashboard.html" 2>/dev/null)
 contiene "lleva los datos" "window.DATA = " "$html"
 contiene "con las carpetas y sus tildes" "Proyecto Ñandú" "$html"
 no_contiene "y la UI dentro (no queda el marcador)" "/*__BUNDLE__*/" "$html"
-no_contiene "sin temporales a medias" ".tmp" "$(ls "$R")"
+no_contiene "sin temporales a medias" ".tmp" "$(ls -A "$R")"
 
 echo "== install.sh"
 rm -f "$R/rutas.config.sh" "$R/rutas.generated.sh"
@@ -61,8 +47,14 @@ bash "$R/install.sh" --base "$U" --yes >/dev/null 2>&1
 esperar "reinstalar no duplica el bloque" "1" "$(grep -c '# >>> rutas-jump >>>' "$HOME/.bashrc")"
 esperar "el rc carga rutas-help y los alias" "function
 alias" "$(bash -c 'shopt -s expand_aliases; . "$HOME/.bashrc"; type -t rutas-help; type -t cd-proyecto-and' 2>&1)"
+# Con algo tuyo detrás del bloque: si --no-shell no hiciera nada, reinstalar movería el bloque al final.
+printf 'alias mio=1\n' >>"$HOME/.bashrc"
+cp "$HOME/.bashrc" "$T/rc.antes"
 bash "$R/install.sh" --base "$U" --yes --no-shell >/dev/null 2>&1
-esperar "--no-shell no toca el rc" "1" "$(grep -c '# >>> rutas-jump >>>' "$HOME/.bashrc")"
+esperar "--no-shell no toca el rc" "igual" "$(cmp -s "$T/rc.antes" "$HOME/.bashrc" && echo igual || echo distinto)"
+mkdir -p "$T/home-nuevo"
+HOME="$T/home-nuevo" bash "$R/install.sh" --base "$U" --yes --no-shell >/dev/null 2>&1
+esperar "ni crea uno si no lo hay" "" "$(ls -A "$T/home-nuevo")"
 
 echo "== serve-dashboard.js"
 puerto=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')

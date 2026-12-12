@@ -127,7 +127,7 @@ bash tests/ejecutar.sh
 # Optional module suites
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
-bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # needs node
+bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
 
 # The package: build it, install it in a clean environment and use it like a newcomer (needs network for the build)
 python3 -m build --outdir dist . && python3 -m venv /tmp/hj && /tmp/hj/bin/pip install dist/*.whl

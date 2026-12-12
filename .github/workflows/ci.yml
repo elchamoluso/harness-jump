@@ -46,8 +46,7 @@ jobs:
         run: |
           # zsh, so the syntax suite also checks the scripts the way macOS loads them
           command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
-          bash modules/rutas-jump/tests/sintaxis.sh
-          bash modules/rutas-jump/tests/generar.sh
+          bash modules/rutas-jump/tests/ejecutar.sh
 
   package:
     runs-on: ubuntu-24.04

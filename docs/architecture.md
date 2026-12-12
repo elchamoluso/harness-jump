@@ -34,7 +34,7 @@ flowchart TB
         AG["harness-jump (Core)<br/>Python 3.9+ · biblioteca estándar · 0 deps<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
         GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
         GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
-        RUTAS["rutas-jump (Opcional · MIT)\n~1.300 LOC Bash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
+        RUTAS["rutas-jump (Opcional · MIT)\n~1.500 LOC Bash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
@@ -161,7 +161,7 @@ flowchart LR
 | **`gws-cuentas`** | ~1.250 LOC Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). | Público MIT (`elchamoluso/gws-cuentas`), 0 refs personales |
 | **`graphify-global`** | ~1.024 LOC Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
-| **`rutas-jump`** | ~1.300 LOC Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
+| **`rutas-jump`** | ~1.500 LOC Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
 
 ---
 

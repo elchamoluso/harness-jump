@@ -82,7 +82,13 @@ rutas-jump-stop() {
     elif _rutas_tiene_launchd; then
         launchctl bootout "gui/$(id -u)/com.rutas-jump" 2>/dev/null && echo "✓ servicio detenido (vuelve al iniciar sesión o con rutas-jump)" || echo "(no había servidor corriendo)"
     else
-        pkill -f "serve-dashboard.js" >/dev/null 2>&1 && echo "✓ servidor detenido" || echo "(no había servidor corriendo)"
+        # Solo el servidor de ESTE módulo: «node <RUTAS_DIR>/serve-dashboard.js», con la ruta escapada para
+        # la expresión regular. Con «serve-dashboard.js» a secas, pkill -f mataba también el de otro clon,
+        # o un editor que tuviera abierto el archivo. (En la lista de sed, «[» va al final: «[.» abriría un
+        # símbolo de intercalación.)
+        local patron
+        patron="^([^ ]*/)?node $(printf '%s' "$RUTAS_DIR" | sed 's/[]*.^$+?(){}|\\[]/\\&/g')/serve-dashboard\.js( |\$)"
+        pkill -f "$patron" >/dev/null 2>&1 && echo "✓ servidor detenido" || echo "(no había servidor corriendo)"
     fi
 }
 

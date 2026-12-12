@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# tests/servidor.sh — serve-dashboard.js frente a otras webs: DNS rebinding (un Host ajeno), peticiones
+# cross-site que dispararían escaneos de la Drive, CSRF a la API y clickjacking. Sin red: el servidor
+# escucha en un puerto libre de 127.0.0.1 y se para al acabar.
+. "$(dirname "$(readlink -f "$0")")/comun.sh"
+
+U="$T/raiz"
+mkdir -p "$U/carpeta"
+cat >"$R/rutas.config.sh" <<EOF
+RUTAS_ROOT_1="Uno|$U||2|"
+EOF
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+
+puerto_libre() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
+puerto=$(puerto_libre)
+RUTAS_PORT=$puerto node "$R/serve-dashboard.js" >"$T/serve.log" 2>&1 &
+srv=$!
+trap 'kill "$srv" 2>/dev/null; rm -rf "$T"' EXIT
+u="http://127.0.0.1:$puerto"
+for _ in $(seq 100); do curl -fs "$u/health" >/dev/null 2>&1 && break; sleep 0.1; done
+
+# pedir <ruta> [opciones de curl…]: imprime el código; el cuerpo queda en $T/cuerpo y las cabeceras en
+# $T/cabeceras.
+pedir() {
+    local ruta=$1
+    shift
+    curl -s -o "$T/cuerpo" -D "$T/cabeceras" -w '%{http_code}' "$@" "$u$ruta"
+}
+cabecera() { grep -i "^$1:" "$T/cabeceras" | head -1 | cut -d: -f2- | sed 's/^ *//' | tr -d '\r'; }
+cuerpo() { cat "$T/cuerpo" 2>/dev/null; }
+mtime() { node -e 'console.log(Math.round(require("fs").statSync(process.argv[1]).mtimeMs))' "$R/dashboard.html"; }
+envejecer() { node -e 'const t = Date.now() / 1000 - 3600; require("fs").utimesSync(process.argv[1], t, t)' "$R/dashboard.html"; }
+
+ajeno="Host: evil.example:$puerto"
+echo "== un Host ajeno (DNS rebinding) no recibe nada"
+for ruta in / /index.html /otra /favicon.ico /health /api/llave; do
+    esperar "$ruta → 403" "403" "$(pedir "$ruta" -H "$ajeno")"
+    no_contiene "$ruta, sin el HTML ni los datos" "window.DATA" "$(cuerpo)"
+done
+
+echo "== solo / e /index.html sirven el panel"
+esperar "/ → 200" "200" "$(pedir /)"
+contiene "con los datos" "window.DATA = " "$(cuerpo)"
+esperar "HEAD / → 200" "200" "$(pedir / -I)"
+esperar "/index.html → 200" "200" "$(pedir /index.html)"
+esperar "otra ruta → 404" "404" "$(pedir /otra)"
+no_contiene "sin el HTML" "window.DATA" "$(cuerpo)"
+esperar "/favicon.ico → 404" "404" "$(pedir /favicon.ico)"
+esperar "POST / → 405" "405" "$(pedir / -X POST)"
+no_contiene "sin el HTML" "window.DATA" "$(cuerpo)"
+
+echo "== cabeceras contra el clickjacking y las fugas"
+for ruta in / /api/llave /otra; do
+    pedir "$ruta" >/dev/null
+    esperar "$ruta: X-Frame-Options" "DENY" "$(cabecera X-Frame-Options)"
+    contiene "$ruta: CSP frame-ancestors 'none'" "frame-ancestors 'none'" "$(cabecera Content-Security-Policy)"
+    esperar "$ruta: X-Content-Type-Options" "nosniff" "$(cabecera X-Content-Type-Options)"
+    esperar "$ruta: Referrer-Policy" "no-referrer" "$(cabecera Referrer-Policy)"
+done
+pedir / -H "$ajeno" >/dev/null
+esperar "también en el 403 de un Host ajeno" "nosniff" "$(cabecera X-Content-Type-Options)"
+
+echo "== la carga solo escanea si la pide la ventana del panel"
+envejecer
+antes=$(mtime)
+pedir / -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: no-cors' -H 'Sec-Fetch-Dest: image' >/dev/null
+esperar "un <img> desde otra web no regenera" "$antes" "$(mtime)"
+pedir / -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: iframe' >/dev/null
+esperar "un <iframe> desde otra web, tampoco" "$antes" "$(mtime)"
+pedir / -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Dest: empty' >/dev/null
+esperar "ni un fetch desde otra web" "$antes" "$(mtime)"
+pedir / -H 'Sec-Fetch-Site: same-site' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' >/dev/null
+esperar "ni una web en otro puerto de localhost (same-site)" "$antes" "$(mtime)"
+pedir / -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' >/dev/null
+esperar "ni un enlace desde otra web" "$antes" "$(mtime)"
+pedir / -H 'Sec-Fetch-Site: none' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' >/dev/null
+esperar "la barra de direcciones o rutas-jump (none) sí regenera" "sí" "$([ "$(mtime)" != "$antes" ] && echo sí || echo no)"
+envejecer
+antes=$(mtime)
+pedir / -H 'Sec-Fetch-Site: same-origin' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' >/dev/null
+esperar "recargar desde el panel (same-origin), también" "sí" "$([ "$(mtime)" != "$antes" ] && echo sí || echo no)"
+envejecer
+antes=$(mtime)
+pedir / >/dev/null
+esperar "sin cabeceras Fetch Metadata (curl, un navegador antiguo), como antes" "sí" "$([ "$(mtime)" != "$antes" ] && echo sí || echo no)"
+
+echo "== la API no atiende a otras webs"
+esperar "Origin ajeno en /api/regenerate → 403" "403" \
+    "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H 'Origin: http://evil.example')"
+esperar "cross-site en /api/regenerate → 403" "403" \
+    "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H 'Sec-Fetch-Site: cross-site')"
+esperar "Origin ajeno en /api/llave → 403" "403" "$(pedir /api/llave -H 'Origin: http://evil.example')"
+pedir /api/regenerate -X OPTIONS -H 'Origin: http://evil.example' -H 'Access-Control-Request-Method: POST' \
+    -H 'Access-Control-Request-Headers: x-rutas' >/dev/null
+esperar "el preflight no autoriza a nadie (sin Access-Control-Allow-Origin)" "" "$(cabecera Access-Control-Allow-Origin)"
+esperar "el panel (su Origin, same-origin) sí regenera" "200" \
+    "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H "Origin: http://localhost:$puerto" -H 'Sec-Fetch-Site: same-origin')"
+esperar "y /api/llave le responde" "200" "$(pedir /api/llave -H 'Sec-Fetch-Site: same-origin')"
+
+kill "$srv" 2>/dev/null
+wait "$srv" 2>/dev/null
+
+echo "== solo loopback, aunque RUTAS_HOST diga otra cosa"
+# El panel no tiene autenticación y el filtro de Host no es una contraseña: desde la red, cualquiera manda
+# «Host: 127.0.0.1:<puerto>». Por eso nada lo abre a la red, ni la documentación lo ofrece.
+no_contiene "el README no ofrece RUTAS_HOST=0.0.0.0" "RUTAS_HOST=0.0.0.0" "$(cat "$R/README.md")"
+no_contiene "serve-dashboard.js tampoco" "RUTAS_HOST=0.0.0.0" "$(cat "$R/serve-dashboard.js")"
+puerto2=$(puerto_libre)
+RUTAS_HOST=0.0.0.0 RUTAS_PORT=$puerto2 node "$R/serve-dashboard.js" >"$T/serve2.log" 2>&1 &
+srv2=$!
+trap 'kill "$srv2" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 100); do curl -fs "http://127.0.0.1:$puerto2/health" >/dev/null 2>&1 && break; sleep 0.1; done
+esperar "con RUTAS_HOST=0.0.0.0 responde en 127.0.0.1" "ok" "$(curl -fs "http://127.0.0.1:$puerto2/health")"
+if command -v ss >/dev/null 2>&1; then
+    esperar "y solo escucha ahí" "127.0.0.1:$puerto2" "$(ss -Hltn "sport = :$puerto2" | awk '{print $4}')"
+fi
+contiene "avisa de que lo ignora" "RUTAS_HOST" "$(cat "$T/serve2.log")"
+kill "$srv2" 2>/dev/null
+wait "$srv2" 2>/dev/null
+
+resumen

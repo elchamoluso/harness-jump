@@ -48,9 +48,10 @@ export default function VaultBanner({ vault, ambito }) {
   const cmds = [];
   if (a.estado === 'en-claro') {
     // El caso de gws cayendo en las credenciales de gcloud: quedan escritas EN CLARO aunque
-    // la bóveda esté cerrada, y a partir de ahí `unlock` muere y `lock` se niega.
-    texto = `${a.enClaro} de las ${a.total} credenciales de «${a.ambito}» están SIN CIFRAR en el disco. Hasta arreglarlo, la bóveda no protege nada:`;
-    cmds.push(`llave unlock ${a.ambito} --force`);
+    // la bóveda esté cerrada, y a partir de ahí `unlock` muere y `lock` se niega. Sin comando que
+    // copiar: forzar el desbloqueo pisaría esas credenciales sin que nadie las mire, y la app nunca
+    // emite un desbloqueo forzado (regla de AGENTS.md). Se revisan a mano en la terminal.
+    texto = `${a.enClaro} de las ${a.total} credenciales de «${a.ambito}» están SIN CIFRAR en el disco. Hasta arreglarlo, la bóveda no protege nada: revísalas a mano en tu terminal antes de desbloquear.`;
   } else if (abierta) {
     texto = `Bóveda «${a.ambito}» abierta (${a.enlazadas} credenciales en RAM) — los comandos van directos. Al terminar:`;
     cmds.push(`llave lock ${a.ambito}`, `llave sync ${a.ambito}`);

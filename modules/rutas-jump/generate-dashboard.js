@@ -17,27 +17,64 @@ const path = require('path');
 const SCRIPT_DIR = __dirname;
 
 // Expande ~ y $HOME en una ruta leída de la config.
+// Solo el ~ inicial (como regenerate-rutas.sh). $HOME ya lo expande readConfig donde lo expandiría bash:
+// aquí, una carpeta que se llame «$HOME» de verdad (escrita \$HOME o entre comillas simples) cambiaría.
 function expandHome(p) {
   if (!p) return p;
   const home = process.env.HOME || process.env.USERPROFILE || '';
   if (p === '~') return home;
   if (p.startsWith('~/')) return path.join(home, p.slice(2));
-  return p.replace(/\$\{?HOME\}?/g, home);
+  return p;
 }
 
-// Lee rutas.config.sh (formato CLAVE="valor") sin ejecutar shell.
+// Quita las barras finales de una ruta (salvo la raíz «/»): con el autocompletado de la terminal es
+// fácil escribir una base con «/» al final, y entonces ni los alias de nivel 1 ni seccionDe() casaban.
+function sinBarraFinal(p) {
+  return p && p.length > 1 ? (p.replace(/\/+$/, '') || '/') : p;
+}
+
+// Lee rutas.config.sh SIN ejecutarlo, pero con las reglas de comillas de bash, para leer lo mismo que
+// loader.sh y regenerate-rutas.sh, que lo sourcean: entre comillas dobles, \" \$ \` \\ y $HOME o ${HOME};
+// entre simples, todo tal cual ('\'' mete una); sin comillas, \x es x, y un # a principio de palabra
+// empieza un comentario. Admite export delante y varias asignaciones por línea (con ; o espacios). Las
+// demás expansiones ($(…), `…`, $OTRA) no se hacen: se quedan como texto.
+const HOME_RE = /^\$(?:\{HOME\}|HOME(?![A-Za-z0-9_]))/;
 function readConfig(file) {
   const cfg = {};
   let txt;
   try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return cfg; }
-  for (const line of txt.split('\n')) {
-    const m = line.match(/^\s*(?:export\s+)?(RUTAS_[A-Z0-9_]+)\s*=\s*(.*)$/);
-    if (!m) continue;
-    let v = m[2].trim();
-    if (v.startsWith('"')) { const e = v.indexOf('"', 1); if (e !== -1) v = v.slice(1, e); }
-    else if (v.startsWith("'")) { const e = v.indexOf("'", 1); if (e !== -1) v = v.slice(1, e); }
-    else { v = v.split('#')[0].trim(); }
-    cfg[m[1]] = v;
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  const corta = (c) => c === ' ' || c === '\t' || c === ';';
+  for (const raw of txt.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    let i = 0;
+    for (;;) {
+      while (i < line.length && corta(line[i])) i++;
+      const m = /^(?:export[ \t]+)?(RUTAS_[A-Z0-9_]+)=/.exec(line.slice(i));
+      if (!m) break;
+      i += m[0].length;
+      let v = '';
+      while (i < line.length && !corta(line[i])) {
+        const c = line[i];
+        const h = c === '$' && HOME_RE.exec(line.slice(i));
+        if (h) { v += home; i += h[0].length; }
+        else if (c === "'") {
+          const fin = line.indexOf("'", i + 1) === -1 ? line.length : line.indexOf("'", i + 1);
+          v += line.slice(i + 1, fin);
+          i = fin + 1;
+        } else if (c === '"') {
+          for (i++; i < line.length && line[i] !== '"';) {
+            const hd = line[i] === '$' && HOME_RE.exec(line.slice(i));
+            if (hd) { v += home; i += hd[0].length; }
+            else if (line[i] === '\\' && i + 1 < line.length && '"$`\\'.includes(line[i + 1])) { v += line[i + 1]; i += 2; }
+            else { v += line[i]; i++; }
+          }
+          i++;
+        } else if (c === '\\') { v += line.slice(i + 1, i + 2); i += 2; }
+        else { v += c; i++; }
+      }
+      cfg[m[1]] = v;
+    }
   }
   return cfg;
 }
@@ -76,7 +113,7 @@ function parseRoots(cfg) {
   const roots = [];
   for (const k of keys) {
     const parts = cfg[k].split('|');
-    const base = expandHome((parts[1] || '').trim());
+    const base = sinBarraFinal(expandHome((parts[1] || '').trim()));
     if (!base) continue;
     const prefix = (parts[2] || '').trim();
     const mdn = parseInt((parts[3] || '').trim(), 10);
@@ -99,8 +136,9 @@ function parseRoots(cfg) {
 
 let ROOTS = parseRoots(CFG);
 if (!ROOTS.length) {
-  // Retro-compat: una sola raíz desde RUTAS_BASE (o $DRIVE del entorno).
-  const base = process.env.DRIVE || expandHome(CFG.RUTAS_BASE);
+  // Retro-compat: una sola raíz desde RUTAS_BASE (o, si no está, $DRIVE del entorno). RUTAS_BASE va
+  // primero: el $DRIVE de una terminal abierta es el de antes de `install.sh --base /nueva`.
+  const base = sinBarraFinal(expandHome(CFG.RUTAS_BASE) || process.env.DRIVE || '');
   if (base) ROOTS = [{ id: 'md', label: 'Drive', base, prefix: '', varName: 'DRIVE', maxdepth: MAX_DEPTH, whitelist: null }];
 }
 if (!ROOTS.length) {
@@ -127,10 +165,18 @@ const CUSTOM_SH = path.join(SCRIPT_DIR, 'custom-aliases.sh');
 const BUNDLE = path.join(SCRIPT_DIR, 'ui', 'dashboard.bundle.js');
 
 // ---------------- helpers ----------------
-function shouldSkip(name) {
+// Saltos de línea y otros caracteres de control (los C0, DEL, los C1 y U+2028/U+2029: los mismos que
+// [[:cntrl:]] en bash con UTF-8, así que el panel salta lo mismo que regenerate-rutas.sh). Un nombre así
+// no cabe en un comando de una línea: se salta, con un aviso que lo cita con JSON (nada crudo en la terminal).
+const CONTROL_RE = new RegExp('[\\x00-\\x1f\\x7f-\\x9f' + String.fromCharCode(0x2028, 0x2029) + ']');
+function shouldSkip(name, dir) {
   if (name.startsWith('.')) return true;
   if (EXCLUDE_NAMES.has(name)) return true;
   if (SCREENCAST_RE.test(name)) return true;
+  if (CONTROL_RE.test(name)) {
+    console.warn('AVISO: se salta ' + JSON.stringify(path.join(dir, name)) + ': su nombre lleva un salto de línea u otro carácter de control.');
+    return true;
+  }
   return false;
 }
 
@@ -142,7 +188,7 @@ function scanBase(root) {
   try { level1 = fs.readdirSync(root.base, { withFileTypes: true }); }
   catch (e) { return { roots: [], folders: [] }; }
   const rootNames = level1
-    .filter(d => d.isDirectory() && !shouldSkip(d.name))
+    .filter(d => d.isDirectory() && !shouldSkip(d.name, root.base))
     .filter(d => !root.whitelist || root.whitelist.includes(d.name))
     .filter(d => !root.blacklist || !root.blacklist.includes(d.name))
     .map(d => d.name)
@@ -157,7 +203,7 @@ function scanBase(root) {
       for (const ent of entries) {
         if (!ent.isDirectory()) continue;          // ignora archivos y symlinks (evita bucles)
         const name = ent.name;
-        if (shouldSkip(name)) continue;
+        if (shouldSkip(name, dirAbs)) continue;
         const abs = path.join(dirAbs, name);
         out.push({ name, abs, rel: path.relative(root.base, abs), depth, root: rn });
         walk(abs, depth + 1);
@@ -167,19 +213,23 @@ function scanBase(root) {
   return { roots: rootNames, folders: out };
 }
 
-// Parsea  alias cd-XXX='cd "$VAR/PATH"'  resolviendo $VAR→base. Devuelve [{alias, rel, abs}].
+// Parsea  alias cd-XXX='cd "$VAR/PATH"'  (uno por línea) resolviendo $VAR→base. Devuelve [{alias, rel, abs}].
+// El cuerpo va entre comillas simples (una ' dentro se escribe '\'') y la ruta, entre dobles (con \ $ ` "
+// escapadas, como las escribe esc_dq en regenerate-rutas.sh). Se deshacen en ese orden, para volver a la
+// ruta REAL de la carpeta: si no, una carpeta con ', ", $, ` o \ se quedaba sin alias en el panel.
 function parseAliases(file, baseByVar) {
   let txt;
   try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return []; }
   // El subpath es OPCIONAL: así los atajos a la RAÍZ de una sección (cd "$DRIVE")
   // también se reconocen y pueden salir como favoritos, no solo los de subcarpeta.
-  const re = /alias\s+(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/([^"]+))?"'/g;
+  const re = /^\s*alias\s+(cd-[\w-]+)='cd\s+"\$(DRIVE[A-Z0-9_]*)(?:\/(.*))?"'\s*(?:#.*)?$/;
   const res = [];
-  let m;
-  while ((m = re.exec(txt)) !== null) {
+  for (const line of txt.split('\n')) {
+    const m = line.match(re);
+    if (!m) continue;
     const base = baseByVar[m[2]];
     if (!base) continue;
-    const sub = m[3] || '';
+    const sub = (m[3] || '').replace(/'\\''/g, "'").replace(/\\(["$`\\])/g, '$1');
     res.push({ alias: m[1], rel: sub, abs: sub ? path.join(base, sub) : base });
   }
   return res;

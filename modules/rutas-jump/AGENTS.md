@@ -15,15 +15,15 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 
 | Archivo | Propósito | Mantenimiento |
 |---|---|---|
-| `install.sh` | Instalador: detecta SO/base, escribe config, genera aliases, cablea el shell rc | Estable |
+| `install.sh` | Instalador: detecta SO/base, escribe config, genera aliases, cablea el shell rc (reglas abajo, en «Instalador y configuración») | Estable |
 | `rutas.config.sh` | Configuración del usuario (`RUTAS_BASE`, `RUTAS_PORT`, branding) | Generado/manual · **gitignored** |
 | `loader.sh` | Punto de entrada que sourcea el rc: config → aliases → lib → custom | Estable |
-| `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica) | Estable |
+| `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica, con el temporal en su misma carpeta; si no existe ninguna raíz, falla sin tocarlo) | Estable |
 | `rutas.generated.sh` | Aliases `cd-*` autogenerados (raíz + nivel 2) | **Autogenerado** · gitignored |
 | `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
-| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave` (Node, runtime sin npm) | Estable |
+| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave`; nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
 | `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/` | Raramente |
 | `src/` | **UI React + Adobe React Spectrum** (App, Sidebar, RutasView, ComandosView, FlagsBar, VaultBanner…) | **Editar para cambiar la UI** |
 | `src/launcher.js` | Contexto de la CLI activa (modo/toggles, persistencia) + sonda de la bóveda | **Editar para cambiar la UI** |
@@ -34,6 +34,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `launchers.json` | Las CLIs de la barra lateral (`modos` + `toggles` por CLI) | Manual |
 | `commands.local.json` | Secciones de comandos propias de la máquina, fusionadas al generar | Manual · **gitignored** |
 | `dashboard.html` | Salida generada autocontenida | **Autogenerado** · gitignored |
+| `tests/` | Una suite por área; `ejecutar.sh` las corre todas, y la CI también. Trabajan en la copia `$R` de `comun.sh`, nunca en el módulo (`aislamiento.sh`), sin red ni tu `$HOME`, y sin nada de bash 4 (`sintaxis.sh`) | Manual |
 
 **Cadena de carga** (`loader.sh`, sourceado desde `~/.bashrc` o `~/.zshrc`):
 `rutas.config.sh` → `rutas.generated.sh` (define `export DRIVE` + `cd-*`) → `rutas.lib.sh` →
@@ -64,8 +65,15 @@ carpeta del repo (la exporta `loader.sh`).
 | Mayúsculas | minúsculas | `DevOps` → `devops` |
 | Espacios / `_` | guión | `Mi Carpeta` → `mi-carpeta` |
 | Punto inicial | omitir la carpeta | `.git`, `.cache` → SKIP |
-| `screencast-YYYY-MM-DD…`, `Icon`, duplicados `(N)` | omitir | — |
+| `screencast-YYYY-MM-DD…`, `Icon\r` (el de macOS, exacto), duplicados `(N)` | omitir | — |
+| Salto de línea u otro carácter de control | omitir **con un aviso** | `a⏎b` → SKIP |
 | Otros caracteres | eliminar | salvo `a-z 0-9 -` |
+
+Cada línea de `rutas.generated.sh` es una orden de shell que corre en cada terminal nueva: un salto
+de línea en un nombre partiría el alias y metería la línea del medio como orden. Por eso esos nombres
+se saltan, las rutas (también la del `export`) se escriben escapadas para comillas dobles y solo se
+emiten alias `cd-[A-Za-z0-9_-]+`. Un prefijo de raíz que no sea `[A-Za-z0-9_]` salta la raíz entera.
+`tests/alias.sh` lo comprueba con nombres hostiles; no lo rompas.
 
 Patrón de alias: My Drive (prefijo vacío) → `cd-<root>`, `cd-<root>-<sub>` (y `cd-drive`). Raíces con
 prefijo → `cd-<prefijo>-<root>[-<sub>]` (p.ej. `cd-sd-cliente`, `cd-home-dev`). Var base por raíz:
@@ -87,14 +95,29 @@ separación deliberada **build-time vs scan-time** que preserva la portabilidad:
 Cada **raíz** (`RUTAS_ROOT_*`) se renderiza como un **nodo de primer nivel** del árbol con su alias de
 raíz (`cd-drive`/`cd-sd`/…). Ese alias sale de `aliasByPath[section.base]`; por eso el regex de
 `parseAliases` en `generate-dashboard.js` admite subpath **opcional** (reconoce los `cd-*` a la raíz).
-No lo rompas.
+Además lee una línea cada vez y deshace las comillas en orden inverso a como se escribieron (`'\''` y
+después `\"`, `\$`, `` \` ``, `\\`), para que una carpeta con `'`, `"`, `$`, `` ` `` o `\` quede con su
+alias y su ruta real (`tests/alias.sh`). No lo rompas.
 
 - **Abrir:** `rutas-jump` (regenera, sirve, abre). `rutas-jump-stop` detiene; `rutas-jump-build` solo
   regenera (node); `rutas-jump-rebuild` recompila el bundle (npm, solo dev).
 - **Al día:** cada carga de la página regenera el dashboard (carpetas, ~0,3 s). El botón «Actualizar»
   de la barra lateral llama a `POST /api/regenerate`, que corre `regenerate-rutas.sh` (alias `cd-*` +
   dashboard, ~2 s), y recarga. La petición lleva la cabecera `X-Rutas: 1`: sin ella el servidor responde
-  403, y así ninguna web ajena la dispara (CSRF). La carga solo regenera si el Host es el nuestro.
+  403, y así ninguna web ajena la dispara (CSRF).
+- **Lo que el servidor no hace por otra web** (`tests/servidor.sh`; no quites nada):
+  - Escucha siempre en 127.0.0.1. `RUTAS_HOST` se ignora con un aviso: sin autenticación, abrirlo a la
+    red solo serviría a quien falsee el `Host`. No lo documentes ni amplíes `HOSTS_OK`.
+  - Con un `Host` que no sea `localhost:<puerto>` o `127.0.0.1:<puerto>` responde 403 a **todo**, sin el
+    HTML: con DNS rebinding, otra web quedaría en nuestro origen y leería `window.DATA` entero.
+  - La carga solo regenera si la pide la ventana del panel o el usuario (`Sec-Fetch-Site` `none` o
+    `same-origin`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`; sin esas cabeceras, como
+    antes). Un `<img>` o un `<iframe>` de otra web también piden 127.0.0.1: reciben la última versión,
+    sin escanear la Drive.
+  - La API rechaza un `Origin` ajeno o una petición cross-site/same-site, y nunca manda cabeceras CORS.
+  - Solo `/` e `/index.html` sirven el panel (`GET`/`HEAD`); lo demás, 404.
+  - Todas las respuestas llevan `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`,
+    `Referrer-Policy: no-referrer` y `Cross-Origin-Resource-Policy: same-origin`.
   Las terminales abiertas cogen los alias nuevos con `rutas-refresh`, que antes quita los `cd-*` que
   definían sus ficheros (los de otro sitio no los toca) para que no sigan vivos los de carpetas
   renombradas; las terminales nuevas los cargan solas.
@@ -140,9 +163,11 @@ Reglas que **no** se rompen:
   «continuar»; continuar es el subcomando `resume --last`. `agy` usa el paquete `flag` de Go y
   aborta ante un flag desconocido. Verifica contra `--help` antes de tocar `launchers.json`.
 - **El modo va inmediatamente tras el binario** (puede ser un subcomando), los toggles después.
-- **Comillas simples** en el `cd` (`shellQuote` en `src/data.js`): en dobles, una ruta con `!`
-  se expande en silencio. Y el comando es **una línea sin salto final**, o el terminal lo
-  ejecutaría al pegarlo.
+- **Comillas simples** en todo `cd` que se copia, el del botón «cd» y el de cada CLI (`cdCommand` y
+  `shellQuote` en `src/data.js`): en dobles, una ruta con `!` se expande en silencio, y una con
+  `$(…)` o `` `…` `` ejecuta lo que lleva. Y el comando es **una línea sin salto final**, o el terminal
+  lo ejecutaría al pegarlo: si la ruta lleva un carácter de control, `shellQuote` la escribe en
+  `$'…'` con `\xHH`. Además, el panel no lista carpetas con caracteres de control (`tests/ui.sh`).
 - **La app nunca ejecuta nada ni emite `llave unlock --force`**, y jamás menciona, define o
   exporta `LLAVE_PIN`. El PIN se teclea en la terminal del usuario.
 - La sonda de `GET /api/llave` mira las rutas del manifiesto (`~/.llave/manifiestos/*.txt`),
@@ -161,6 +186,22 @@ Bajo launchd el PATH no trae `/usr/local/bin`: por eso el servidor antepone la c
 lanzar `regenerate-rutas.sh`. Y `node` necesita el permiso de macOS para leer la Drive (File Provider):
 sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la última versión.
 
+## Instalador y configuración
+
+`rutas.config.sh` lo sourcean bash y zsh (`loader.sh`, `regenerate-rutas.sh`) y lo lee `readConfig` de
+`generate-dashboard.js` **con las mismas reglas de comillas** (y `$HOME`), sin ejecutarlo. Reglas
+(`tests/instalar.sh`; no quites nada):
+
+- `install.sh` **no reescribe** `rutas.config.sh`: al reinstalar cambia en su sitio solo `RUTAS_BASE`,
+  `RUTAS_PORT`, `RUTAS_TITLE`, `RUTAS_EMOJI` y `RUTAS_ACCENT`, y solo las que cambian. Lo demás
+  (`RUTAS_ROOT_*`, `RUTAS_LLAVE_AMBITO`, `RUTAS_CLIS`, `RUTAS_LANZADOR_*`, comentarios) se queda igual.
+- Todo valor que escribe, en `rutas.config.sh` y en el bloque del rc, va entre comillas dobles, con
+  `\`, `$`, `` ` `` y `"` escapados, y los saltos de línea se rechazan. Lo que imprime para copiar va
+  entre comillas simples. `--base` se guarda absoluto y sin barra final.
+- El bloque del rc se reconoce por sus marcas ancladas (`# >>> rutas-jump >>>` y `# <<< rutas-jump <<<`):
+  si no casan, el instalador no toca el rc ni la configuración.
+- `rutas-jump-stop`, sin unidad ni LaunchAgent, solo mata `node <RUTAS_DIR>/serve-dashboard.js`.
+
 ## Mantener actualizado (opcional)
 
 Cron de ejemplo (Linux/ChromeOS), cada 30 min:
@@ -176,4 +217,5 @@ Cron de ejemplo (Linux/ChromeOS), cada 30 min:
 | Una carpeta sale sin alias en el dashboard, o un `cd-*` lleva a una carpeta que ya no existe | aliases desactualizados (recargar solo rehace el dashboard) | botón «Actualizar» del dashboard, o `rutas-refresh` |
 | No aparecen aliases en terminal nueva | el rc no sourcea `loader.sh` | re-ejecutar `bash install.sh` |
 | `regenerate-rutas.sh` falla con "falta rutas.config.sh" | no instalado | `bash install.sh` |
+| `regenerate-rutas.sh` falla con "ninguna raíz … existe" | la Drive sin montar, o rutas de `RUTAS_ROOT_*` que ya no existen | montarla o corregir `rutas.config.sh`; mientras, `rutas.generated.sh` sigue como estaba |
 | El dashboard no abre | falta `node`, o puerto ocupado | instalar Node; `rutas-jump-stop` y reintentar |
