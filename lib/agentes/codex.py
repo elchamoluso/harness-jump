@@ -74,10 +74,18 @@ def es_un_shim(ruta: str) -> bool:
     return os.path.basename(os.path.realpath(ruta)) == "codex-shim"
 
 
+def _ejecutable(ruta: str) -> bool:
+    return os.path.isfile(ruta) and os.access(ruta, os.X_OK)
+
+
 def _en_el_path() -> Optional[str]:
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        b = os.path.join(d, "codex") if d else ""
-        if b and os.path.isfile(b) and os.access(b, os.X_OK) and not es_un_shim(b):
+        # Solo rutas absolutas: una entrada vacía, «.» o relativa es la carpeta actual (o una de debajo), y un «codex»
+        # de ahí no cuenta nunca.
+        if not os.path.isabs(d):
+            continue
+        b = os.path.join(d, "codex")
+        if _ejecutable(b) and not es_un_shim(b):
             return b
     return None
 
@@ -86,7 +94,7 @@ def real() -> Optional[str]:
     """El Codex de verdad, o None si no está en esta máquina: en AGENTES_CODEX_PREFIJO si se da; si no, en
     ~/.local/opt/codex y luego en el PATH, sin contar ningún shim (bin/codex-shim busca en el mismo orden)."""
     b = os.path.join(prefijo(), "bin", "codex")
-    if os.path.exists(b):
+    if _ejecutable(b):
         return b
     if os.environ.get("AGENTES_CODEX_PREFIJO"):
         return None
@@ -98,11 +106,15 @@ def version() -> Optional[str]:
     b = real()
     if not b:
         return None
-    candidatos = [os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json")]
-    partes = os.path.realpath(b).split(os.sep)            # …/node_modules/@openai/codex/bin/codex.js
+    # Primero, el package.json del Codex que se lanza (…/node_modules/@openai/codex/bin/codex.js). El del prefijo,
+    # solo si el que se lanza es el del prefijo: si viene del PATH, uno viejo que quedara allí diría otra versión.
+    candidatos: List[str] = []
+    partes = os.path.realpath(b).split(os.sep)
     for i in range(len(partes) - 2):
         if partes[i:i + 3] == ["node_modules", "@openai", "codex"]:
             candidatos.append(os.sep.join(partes[:i + 3] + ["package.json"]))
+    if b == os.path.join(prefijo(), "bin", "codex"):
+        candidatos.append(os.path.join(prefijo(), "lib", "node_modules", "@openai", "codex", "package.json"))
     for c in candidatos:
         try:
             with open(c, encoding="utf-8") as fh:

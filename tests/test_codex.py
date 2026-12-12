@@ -246,6 +246,87 @@ class Shim(EntornoCodex):
         self.assertEqual(out2.get("GEMINI_API_KEY"), "gm-drop")
 
 
+def ejecutable(ruta, texto):
+    escribir(ruta, texto)
+    os.chmod(ruta, 0o755)
+    return ruta
+
+
+class ShimSinBucles(Entorno):
+    """P2-10 (revisión 4): sin «readlink -f», el shim se encontraba a sí mismo en el PATH y se lanzaba sin fin; una
+    entrada relativa del PATH lanzaba un «codex» de la carpeta actual; y la versión salía de un package.json viejo del
+    prefijo aunque el Codex que se lanza fuera otro."""
+
+    SHIM = os.path.join(KIT, "bin", "codex-shim")
+
+    def setUp(self):
+        super().setUp()
+        self.enlace = os.path.join(self.home, ".local", "bin", "codex")
+        os.makedirs(os.path.dirname(self.enlace))
+        os.symlink(self.SHIM, self.enlace)
+        self.otro = os.path.join(self.tmp, "otro-bin")
+        ejecutable(os.path.join(self.otro, "codex"), '#!/bin/sh\necho "codex-cli 0.163.0"\n')
+
+    def lanzar(self, orden, path, cwd=None):
+        env = dict(os.environ, PATH=path)
+        try:
+            return subprocess.run(orden, env=env, cwd=cwd, capture_output=True, text=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            self.fail("el shim no acaba: se lanza a sí mismo")
+
+    def test_sin_readlink_f_no_se_lanza_a_si_mismo(self):
+        sin_readlink = os.path.join(self.tmp, "sin-readlink")
+        ejecutable(os.path.join(sin_readlink, "readlink"), "#!/bin/sh\nexit 1\n")    # como macOS antes de 12.3
+        base = f"{sin_readlink}:{os.path.dirname(self.enlace)}"
+        r = self.lanzar([self.enlace, "--version"], f"{base}:{self.otro}:/usr/bin:/bin")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "codex-cli 0.163.0"), r.stderr)
+        r = self.lanzar([self.enlace, "--version"], f"{base}:/usr/bin:/bin")
+        self.assertEqual(r.returncode, 127, r.stderr)
+
+    def test_una_entrada_relativa_del_path_no_cuenta(self):
+        trabajo = os.path.join(self.tmp, "trabajo")
+        ejecutable(os.path.join(trabajo, "codex"), "#!/bin/sh\necho malo\n")
+        ejecutable(os.path.join(trabajo, "rel", "codex"), "#!/bin/sh\necho malo\n")
+        for path in (".:/usr/bin:/bin", "rel:/usr/bin:/bin", ":/usr/bin:/bin"):
+            with self.subTest(path=path):
+                r = self.lanzar([self.SHIM, "--version"], path, cwd=trabajo)
+                self.assertNotIn("malo", r.stdout)
+                self.assertEqual(r.returncode, 127)
+                antes = os.getcwd()
+                os.environ["PATH"] = path
+                os.chdir(trabajo)
+                try:
+                    self.assertIsNone(codex.real())
+                finally:
+                    os.chdir(antes)
+
+    def test_el_prefijo_vale_solo_si_es_un_ejecutable(self):
+        en_opt = os.path.join(self.home, ".local", "opt", "codex", "bin", "codex")
+        os.environ["PATH"] = f"{self.otro}:/usr/bin:/bin"
+        escribir(en_opt, "no es un ejecutable")
+        self.assertEqual(codex.real(), os.path.join(self.otro, "codex"))
+        os.remove(en_opt)
+        os.makedirs(en_opt)                                     # una carpeta también tiene el permiso -x
+        self.assertEqual(codex.real(), os.path.join(self.otro, "codex"))
+        r = self.lanzar([self.SHIM, "--version"], os.environ["PATH"])
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "codex-cli 0.163.0"), r.stderr)
+
+    def test_la_version_es_la_del_codex_que_se_lanza(self):
+        viejo = os.path.join(self.home, ".local", "opt", "codex", "lib", "node_modules", "@openai", "codex")
+        escribir(os.path.join(viejo, "package.json"), json.dumps({"version": "0.150.0"}))   # sin bin/codex
+        os.environ["PATH"] = f"{self.otro}:/usr/bin:/bin"
+        self.assertEqual(codex.version(), "0.163.0")
+        npm = os.path.join(self.tmp, "npm", "lib", "node_modules", "@openai", "codex")
+        escribir(os.path.join(npm, "package.json"), json.dumps({"version": "0.164.0"}))
+        js = ejecutable(os.path.join(npm, "bin", "codex.js"), "#!/bin/sh\necho codex-cli 9.9.9\n")
+        os.makedirs(os.path.join(self.tmp, "npm", "bin"))
+        os.symlink(js, os.path.join(self.tmp, "npm", "bin", "codex"))
+        os.environ["PATH"] = f"{os.path.join(self.tmp, 'npm', 'bin')}:/usr/bin:/bin"
+        self.assertEqual(codex.version(), "0.164.0")
+        en_opt = ejecutable(os.path.join(self.home, ".local", "opt", "codex", "bin", "codex"), "#!/bin/sh\nexit 1\n")
+        self.assertEqual((codex.real(), codex.version()), (en_opt, "0.150.0"))     # el del prefijo, con el suyo
+
+
 @CON_TOML
 class Cascada(EntornoCodex):
     def setUp(self):
