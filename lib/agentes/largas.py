@@ -154,6 +154,16 @@ _LARGAS = {
         'porcelain quiet reason track verbose',
         'expire reason',
     ),
+    'grep': (
+        'after-context basic-regexp before-context binary binary-files byte-offset color colour context count '
+        'dereference-recursive devices directories exclude exclude-dir exclude-from extended-regexp file '
+        'files-with-matches files-without-match fixed-strings group-separator help ignore-case include '
+        'initial-tab invert-match label line-buffered line-number line-regexp max-count no-filename '
+        'no-group-separator no-ignore-case no-messages null null-data only-matching perl-regexp quiet recursive '
+        'regexp silent text version with-filename word-regexp',
+        'after-context before-context binary-files context devices directories exclude exclude-dir exclude-from '
+        'file group-separator include label max-count regexp',
+    ),
     'gzip': (
         'best decompress fast force help keep license list name no-name quiet recursive rsyncable stdout suffix '
         'synchronous test verbose version',
@@ -240,8 +250,8 @@ _LARGAS = {
         'general-numeric-sort help human-numeric-sort ignore-case ignore-leading-blanks ignore-nonprinting key '
         'merge month-sort numeric-sort output parallel random-sort random-source reverse sort stable '
         'temporary-directory unique version version-sort zero-terminated',
-        'batch-size buffer-size check compress-program field-separator files0-from key output parallel '
-        'random-source sort temporary-directory',
+        'batch-size buffer-size compress-program field-separator files0-from key output parallel random-source '
+        'sort temporary-directory',
     ),
     'split': (
         'additional-suffix bytes elide-empty-files filter help hex-suffixes line-bytes lines number '
@@ -332,8 +342,13 @@ _LARGAS = {
         'warc-tempdir',
     ),
     'xz': (
-        'compress decompress extreme force help keep list long-help quiet stdout test threads verbose version',
-        'threads',
+        'arm arm64 armthumb block-list block-size check compress decompress delta extreme files files0 filters '
+        'filters-help filters1 filters9 flush-timeout force format help ia64 ignore-check info-memory keep list '
+        'long-help lzma1 lzma2 memlimit memlimit-compress memlimit-decompress memlimit-mt-decompress no-adjust '
+        'no-sparse no-sync no-warn powerpc quiet riscv robot single-stream sparc stdout suffix test threads '
+        'verbose version x86',
+        'block-list block-size check filters filters1 filters9 flush-timeout format memlimit memlimit-compress '
+        'memlimit-decompress memlimit-mt-decompress suffix threads',
     ),
     'zip': (
         'DOS-names VMS-dot-versions VMS-portable VMS-versions absolute-path adjust-sfx archive-clear '

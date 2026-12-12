@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Rehace lib/agentes/largas.py: las --opciones largas de las órdenes que lee el cortafuegos.
 
-Las saca de la ayuda de cada orden de esta máquina (--help, y git <sub> -h dentro de un repo temporal). Las de rsync,
+Las saca de la ayuda de cada orden de esta máquina (--help; xz --long-help, porque su --help no las dice todas; y
+git <sub> -h dentro de un repo temporal). Una que sale también sin «=» (sort --check y --check=quiet) lleva el valor
+opcional, pegado con «=»: no se come la palabra siguiente. Las de rsync,
 zip y awk (gawk y mawk) van a mano, desde su manual: en la máquina en que se hizo no estaban, o su ayuda no dice las
 --largas. Uso: python3 scripts/largas.py   (escribe lib/agentes/largas.py)
 """
@@ -19,7 +21,8 @@ DESTINO = os.path.join(RAIZ, "lib", "agentes", "largas.py")
 # Las de getopt_long, argp o parse-options: aceptan una abreviatura que solo encaje con una opción.
 GNU = ["rm", "rmdir", "unlink", "tee", "link", "mkfifo", "mknod", "mkdir", "touch", "truncate", "fallocate", "shred",
        "chmod", "chown", "chgrp", "mv", "cp", "ln", "install", "sort", "uniq", "split", "csplit", "mktemp", "tar",
-       "cpio", "sed", "wget", "gzip", "xz"]
+       "cpio", "sed", "wget", "gzip", "xz", "grep"]
+AYUDA = {"xz": "--long-help"}      # la que dice todas sus --largas (xz --help se calla --files y --files0)
 ALIAS = {"gunzip": "gzip", "unxz": "xz", "lzma": "xz", "unlzma": "xz", "gawk": "awk", "mawk": "awk", "nawk": "awk"}
 # git <sub> y sus subórdenes (stash push, config set…), juntas. submodule no: su capa de shell no abrevia.
 GIT = {
@@ -90,7 +93,7 @@ def ayuda(argv, cwd=None):
 
 def leer(texto):
     """(todas, con valor obligatorio) de una ayuda: «--x=VALOR» o «--x <valor>» lo llevan; «--x[=VALOR]», opcional."""
-    todas, req, opt = set(), set(), set()
+    todas, req, opt, sueltas = set(), set(), set(), set()
     lineas = [l for l in texto.splitlines() if not re.match(r"(?i)\s*(usage|or):", l)]
     for m in SPEC.finditer("\n".join(lineas)):
         no, nombre, spec = m.groups()
@@ -99,7 +102,11 @@ def leer(texto):
             req.add(nombre)
         elif spec in ("[=", "[<"):
             opt.add(nombre)
-    return sorted(todas), sorted(req - opt)
+    for linea in lineas:                     # «-c, --check, --check=diagnose-first»: sin valor también vale
+        definicion = re.match(r"\s*(-\S.*?)(?:\s{2,}|$)", linea)
+        if definicion:
+            sueltas.update(m.group(2) for m in SPEC.finditer(definicion.group(1)) if not m.group(3))
+    return sorted(todas), sorted(req - opt - sueltas)
 
 
 def version(argv):
@@ -109,7 +116,7 @@ def version(argv):
 def main():
     datos = {}
     for o in GNU:
-        datos[o] = leer(ayuda([o, "--help"]))
+        datos[o] = leer(ayuda([o, AYUDA.get(o, "--help")]))
         if not datos[o][0]:
             sys.exit(f"{o}: sin --largas en su ayuda (¿no está instalada?)")
     with tempfile.TemporaryDirectory() as repo:
