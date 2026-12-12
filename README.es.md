@@ -1,4 +1,4 @@
-# cerebro-harness
+# harness-jump
 
 > **Un único cerebro portátil en Google Drive para Claude Code, OpenAI Codex y Antigravity (`agy`).**
 > Inicia sesión en Google Drive en cualquier ordenador, ejecuta `./install.sh` + `agentes init`, y todos tus agentes comparten la misma cascada de `AGENTS.md`, memoria en dos niveles, handoffs, servidores MCP y cortafuegos determinista — con **cero archivos de configuración local ensuciando Drive**.
@@ -14,7 +14,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 - **Google Drive no es git:** dejar `.claude/`, `.gemini/` o `graphify-out/` dentro de Unidades compartidas sincroniza cachés locales y tokens con clientes o compañeros.
 - **Las instrucciones en texto no son controles:** con aprobaciones relajadas, los agentes ejecutan órdenes peligrosas salvo que existan shims y cortafuegos deterministas antes de la herramienta.
 
-`cerebro-harness` separa **el estado en la nube** (plano de control `Cerebro` + `AGENTS.md`, `memoria/`, `handoffs/` por proyecto) de **los adaptadores locales** (Python 3.9+ puro, cero dependencias externas).
+`harness-jump` separa **el estado en la nube** (plano de control `Cerebro` + `AGENTS.md`, `memoria/`, `handoffs/` por proyecto) de **los adaptadores locales** (Python 3.9+ puro, cero dependencias externas).
 
 ---
 
@@ -38,14 +38,15 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 4. **Módulos Opcionales (`modules/`)**
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT).
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, y un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar rutas (bash + Node).
 
 ---
 
 ## Inicio rápido (30 segundos, sin credenciales)
 
 ```bash
-git clone https://github.com/elchamoluso/cerebro-harness.git ~/dev/cerebro-harness
-cd ~/dev/cerebro-harness
+git clone https://github.com/elchamoluso/harness-jump.git ~/dev/harness-jump
+cd ~/dev/harness-jump
 
 # 1. Ejecuta la demo offline en sandbox (sin Google Drive ni API keys)
 python3 -I bin/agentes demo
@@ -65,7 +66,7 @@ agentes sincronizar
 ## Tests
 
 ```bash
-# Suite principal (273 tests unitarios y de integración en carpetas temporales aisladas)
+# Suite principal (278 tests unitarios y de integración en carpetas temporales aisladas)
 bash tests/ejecutar.sh
 
 # Demo offline (10 checks) + validador estático + evals starter
@@ -73,9 +74,10 @@ python3 -I bin/agentes demo
 python3 -I bin/agentes validar templates/brain --surface all --strict
 python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
 
-# Suites de módulos opcionales (242 comprobaciones)
+# Suites de módulos opcionales (291 comprobaciones)
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
+bash modules/rutas-jump/tests/sintaxis.sh && bash modules/rutas-jump/tests/generar.sh   # necesita node
 ```
 
 ---

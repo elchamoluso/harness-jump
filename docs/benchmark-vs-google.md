@@ -15,9 +15,9 @@ Por rigor técnico, esta evaluación compara tu harness frente a **`google-resea
 
 ## 2. Tabla de puntuación (12 dimensiones · escala 0–10)
 
-Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `harness2` más **4 dimensiones operativas de ingeniería en producción**, mostrando el **baseline original** (`agentes-global` antes de la extracción) y el estado **actual tras Fases A–C** (`cerebro-harness` v1):
+Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `harness2` más **4 dimensiones operativas de ingeniería en producción**, mostrando el **baseline original** (`agentes-global` antes de la extracción) y el estado **actual tras Fases A–C** (`harness-jump` v1):
 
-| # | Dimensión | Baseline | `cerebro-harness` (Actual) | Google `harness2` | Dif. Actual | Diagnóstico resumido |
+| # | Dimensión | Baseline | `harness-jump` (Actual) | Google `harness2` | Dif. Actual | Diagnóstico resumido |
 |---:|---|---:|---:|---:|---:|---|
 | **c1** | **System Prompt / Instrucciones jerárquicas** | 9.5 | **10.0** | 8.5 | **+1.5** | Cascada `Cerebro → Unidad → Subcarpeta` + `CLAUDE.md` puntero + topes reales (24K/256K) + `ContextTree.layout` compacto e inyección de `sub_agents/`. |
 | **c2** | **Guardrails (Seguridad determinista)** | 9.5 | **10.0** | 7.0 | **+3.0** | Parser Bash completo (`shell.py`, 2.308 LOC), `PreToolUse`, `execpolicy`, cepos `000`, `rules.json` y `scrub_env()` en `figma-puente`, `codex-shim` y `evals`. |
@@ -29,7 +29,7 @@ Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `h
 | **c8** | **Plugins & Abstracción de Superficie** | 6.5 | **9.0** | **9.0** | 0.0 | `SurfaceSpec` declarativo (`surface.py`) para `claude`, `codex`, `agy` y `opencode` (`agentes surfaces`). |
 | **op1** | **Portabilidad multi-PC y multi-proyecto** | 9.5 | **9.5** | 4.0 | **+5.5** | Vive sobre Google Drive (Linux/ChromeOS/macOS NFC-NFD) con `agentes init` y `maquina.conf`. `harness2` es un runner de benchmarks. |
 | **op2** | **Auto-mejora recursiva (Harnessing)** | 3.5 | **9.0** | **9.5** | -0.5 | `reflexionar.py` (*Propose → Probe → Compose*, *omitted-is-inherited*, modos `parallel`/`sequential`, `EXPERIENCE.md`); aún sin optimizador LLM automático. |
-| **op3** | **Evaluación conductual y Verificación** | 4.0 | **9.5** | **9.5** | 0.0 | **515 tests** (273 core + 242 módulos) + `evaluar.py` (`agentes eval`, fallo técnico = `None` nunca `0`, `judge_cmd` desacoplado, multi-rollout, `--compare`). |
+| **op3** | **Evaluación conductual y Verificación** | 4.0 | **9.5** | **9.5** | 0.0 | **569 tests** (278 core + 291 de módulos) + `evaluar.py` (`agentes eval`, fallo técnico = `None` nunca `0`, `judge_cmd` desacoplado, multi-rollout, `--compare`). |
 | **op4** | **Onboarding Open Source (terceros)** | 4.5 | **9.5** | 8.0 | **+1.5** | MIT 100% clean-room (0 fugas personales), `templates/brain/`, `agentes init --brain-template`, `agentes demo` **10/10** offline y CI GitHub Actions. |
 | | **PUNTUACIÓN TOTAL** | 87.0 | **112.5 / 120** | **97.0 / 120** | **+15.5** | **93,8% vs 80,8%** (**+25,5 pts** sobre el baseline) — Supera a `harness2` combinando seguridad/portabilidad en producción con evals y recursión. |
 

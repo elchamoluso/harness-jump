@@ -197,7 +197,7 @@ def run_demo(output_dir: Optional[str] = None, keep: bool = False) -> Tuple[int,
             fail(f"10. Experience Reflector failed: signals={len(ref_inf.senales)}, promoted={len(ref_inf.promovidas)}")
 
         header = [
-            f"cerebro-harness offline demo (sandbox: {root})",
+            f"harness-jump offline demo (sandbox: {root})",
             f"Surfaces registered: {', '.join(s.name for s in surface.list_surfaces())}",
             "",
         ]

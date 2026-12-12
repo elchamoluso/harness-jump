@@ -31,9 +31,10 @@ flowchart TB
     subgraph LOCAL["CAPA 2 · EL MOTOR LOCAL · Instalación mínima por PC"]
         direction LR
         CONF["~/.config/agentes/\nmaquina.conf\n(ID máquina + montaje Drive)"]
-        AG["cerebro-harness (Core)<br/>34 módulos Python · ~12.000 LOC · 0 deps · 273 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
+        AG["harness-jump (Core)<br/>34 módulos Python · ~12.000 LOC · 0 deps · 278 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
         GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
         GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
+        RUTAS["rutas-jump (Opcional · MIT)\n~1.300 LOC Bash + Node\n• atajos cd-* a cada carpeta\n• dashboard local 127.0.0.1:7777"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
@@ -160,7 +161,7 @@ flowchart LR
 | **`gws-cuentas`** | ~1.250 LOC Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). | Público MIT (`elchamoluso/gws-cuentas`), 0 refs personales |
 | **`graphify-global`** | ~1.024 LOC Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Privado (`elchamoluso/graphify-global`), 0 refs personales |
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
-| **`rutas-jump`** | Bash + UI web | Atajos `cd-*` generados desde Drive + dashboard local `:7777`. | Público (`elchamoluso/rutas-jump`) |
+| **`rutas-jump`** | ~1.300 LOC Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto `elchamoluso/rutas-jump` sigue público |
 
 ---
 
@@ -168,7 +169,7 @@ flowchart LR
 
 La extracción *clean-room* eliminó las **64 referencias personales** detectadas en la auditoría inicial, dejando **0 coincidencias** en todo el repositorio:
 
-| Categoría | Cantidad original | Transformación aplicada en `cerebro-harness` (MIT) |
+| Categoría | Cantidad original | Transformación aplicada en `harness-jump` (MIT) |
 |---|---:|---|
 | **1. Reglas de negocio en código** | 2 reglas (6 líneas) | Extraídas reglas específicas de un canal interno de mensajería a `Cerebro/rules.json` configurable (con defaults genéricos seguros: `git push`, `gws/gcloud/clasp login`, `gmail ... send`). |
 | **2. Autotest de execpolicy** | 2 líneas | `codex.py` valida `codex execpolicy check` contra una regla genérica del catálogo (`gws auth login`). |

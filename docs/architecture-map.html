@@ -467,12 +467,12 @@
         <div class="kpi">
           <div class="label">Motor Core</div>
           <div class="value">~12.000 LOC</div>
-          <div class="sub">34 módulos Python · 0 dependencias · 273 tests core OK</div>
+          <div class="sub">34 módulos Python · 0 dependencias · 278 tests core OK</div>
         </div>
         <div class="kpi">
           <div class="label">Ecosistema total</div>
-          <div class="value">~13.200 LOC</div>
-          <div class="sub">Core + gws-cuentas + graphify-global (481 tests OK)</div>
+          <div class="value">~14.500 LOC</div>
+          <div class="sub">Core + gws-cuentas + graphify-global + rutas-jump (569 tests OK)</div>
         </div>
         <div class="kpi">
           <div class="label">Saneamiento MIT</div>
@@ -534,7 +534,7 @@
               <button class="node-card" data-node="agentes_core">
                 <div class="node-title">agentes-global (Core)</div>
                 <div class="node-desc">Sincroniza los 3 CLIs, inyecta contexto, revisa toda la Drive y hace backup diario cada 2h.</div>
-                <div class="node-tech">34 módulos Python · ~12.000 LOC · 273 tests</div>
+                <div class="node-tech">34 módulos Python · ~12.000 LOC · 278 tests</div>
               </button>
               <button class="node-card" data-node="gws_cuentas">
                 <div class="node-title">gws-cuentas (Opcional)</div>
@@ -545,6 +545,11 @@
                 <div class="node-title">graphify-global (Opcional)</div>
                 <div class="node-desc">Crea mapas de código y Markdown sin gastar LLM y sin ensuciar Drive con caches.</div>
                 <div class="node-tech">1.024 LOC Bash · tree-sitter · sin LLM</div>
+              </button>
+              <button class="node-card" data-node="rutas_jump">
+                <div class="node-title">rutas-jump (Opcional)</div>
+                <div class="node-desc">Atajos cd-* a cada carpeta de la Drive, que se regeneran solos, y un dashboard local para recorrer y copiar rutas.</div>
+                <div class="node-tech">~1.300 LOC Bash + Node · MIT · 127.0.0.1:7777</div>
               </button>
             </div>
           </div>
@@ -687,7 +692,7 @@
     <section id="tab-bench" class="panel">
       <div class="bench-hero">
         <div class="score-card">
-          <div class="label" style="color:var(--local);font-weight:700;font-size:0.8rem;text-transform:uppercase;">cerebro-harness (Actual Fases A–C)</div>
+          <div class="label" style="color:var(--local);font-weight:700;font-size:0.8rem;text-transform:uppercase;">harness-jump (Actual Fases A–C)</div>
           <div class="score-big" style="color:var(--local);">112.5 <span style="font-size:1rem;color:var(--muted);">/ 120 (93,8%)</span></div>
           <div class="sub" style="font-size:0.85rem;color:var(--soft);">+25.5 pts sobre el baseline (87.0): seguridad determinista, Drive, SurfaceSpec, evals y Experience Reflector.</div>
           <div class="bar-bg"><div class="bar-fill" style="width:93.8%;background:var(--local);"></div></div>
@@ -700,8 +705,8 @@
         </div>
         <div class="score-card">
           <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">Verificación reproducible</div>
-          <div class="score-big" style="color:var(--shield);">481 <span style="font-size:1rem;color:var(--muted);">tests · 10/10 demo</span></div>
-          <div class="sub" style="font-size:0.85rem;color:var(--soft);">273 tests core + 242 de módulos + starter evals 6/6 + 0 fugas de privacidad.</div>
+          <div class="score-big" style="color:var(--shield);">569 <span style="font-size:1rem;color:var(--muted);">tests · 10/10 demo</span></div>
+          <div class="sub" style="font-size:0.85rem;color:var(--soft);">278 tests core + 291 de módulos + starter evals 6/6 + 0 fugas de privacidad.</div>
           <div class="bar-bg"><div class="bar-fill" style="width:100%;background:var(--shield);"></div></div>
         </div>
       </div>
@@ -741,7 +746,7 @@
         <div class="stage-card">
           <div class="stage-score">FASE A ✅ · ~96.5 / 120</div>
           <h3 style="margin:6px 0;">Release Limpia MIT</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Extracción clean-room en <span class="mono">elchamoluso/cerebro-harness</span> lista en 2 minutos.</p>
+          <p style="font-size:0.86rem;color:var(--soft);">Extracción clean-room en <span class="mono">elchamoluso/harness-jump</span> lista en 2 minutos.</p>
           <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
             <li><span class="mono">SurfaceSpec</span> + <span class="mono">runmark.py</span> + <span class="mono">envguard.py</span></li>
             <li>Reglas externas en <span class="mono">Cerebro/rules.json</span></li>
@@ -846,7 +851,7 @@
           title: "agentes-global (Motor Core)",
           lead: "Motor en Python puro (0 dependencias externas) que sincroniza reglas, ejecuta el hook SessionStart, audita la Drive entera, inicia carpetas nuevas y corre mantenimiento cada 2h.",
           problem: "Mantiene coherentes a Claude Code, Codex y agy sin escribir configuraciones ejecutables dentro de Google Drive.",
-          files: "34 módulos en lib/agentes/ (~12.000 LOC) · 3 binarios · 273 tests unitarios + demo 10/10",
+          files: "34 módulos en lib/agentes/ (~12.000 LOC) · 3 binarios · 278 tests unitarios + demo 10/10",
           mit: "Extraído en repositorio limpio (clean-room MIT) con Python 3.9+, SurfaceSpec, validar, ledger, eval y reflexionar."
         },
         gws_cuentas: {
@@ -866,6 +871,15 @@
           problem: "El graphify original ensucia Drive con graphify-out/ e intenta invocar Claude/LLM por su cuenta.",
           files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (~1.024 LOC Bash) · 0 refs personales",
           mit: "Ya tiene 0 referencias personales; listo para integrarse en la suite MIT como módulo opcional de indexado."
+        },
+        rutas_jump: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "rutas-jump (Atajos y dashboard de carpetas)",
+          lead: "Escanea las raíces de la Drive y del home y genera atajos cd-* para cada carpeta; un dashboard local, solo en 127.0.0.1, enseña el árbol y copia rutas y comandos.",
+          problem: "En una Drive grande las rutas son largas y cambian cada vez que se reorganizan las carpetas, y cuesta navegarlas a mano en la terminal.",
+          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · generate-dashboard.js · serve-dashboard.js (~1.300 LOC) · UI precompilada en ui/",
+          mit: "Incluido como modules/rutas-jump/ con su historia (git subtree), MIT; sus tests (sintaxis.sh y generar.sh) corren en la CI."
         },
         cortafuegos: {
           tag: "Capa 3 · Escudos",
@@ -973,7 +987,7 @@
         { id: "op2", name: "op2 · Auto-mejora recursiva (Harnessing loop)", you: 9.0, google: 9.5, winner: "google",
           note: "reflexionar.py automatiza Propose -> Probe -> Compose (parallel/sequential) con omitted-is-inherited y EXPERIENCE.md." },
         { id: "op3", name: "op3 · Evaluación conductual y Verificación", you: 9.5, google: 9.5, winner: "tie",
-          note: "515 tests (273 core + 242 módulos) + evaluar.py (agentes eval, fallo técnico = None nunca 0, judge_cmd desacoplado, multi-rollout)." },
+          note: "569 tests (278 core + 291 de módulos) + evaluar.py (agentes eval, fallo técnico = None nunca 0, judge_cmd desacoplado, multi-rollout)." },
         { id: "op4", name: "op4 · Onboarding Open Source para terceros", you: 9.5, google: 8.0, winner: "you",
           note: "MIT 100% clean-room (0 fugas), templates/brain/, agentes init --brain-template, agentes demo 10/10 offline y CI GitHub Actions." }
       ];
