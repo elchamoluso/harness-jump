@@ -166,4 +166,4 @@ class Instalar(Entorno):
         self.assertIn(os.path.join(self.home, ".local", "share", "agentes", "skills-agy"), entradas)   # la curada
         self.assertNotIn(os.path.join(self.home, ".claude", "skills"), entradas)
         with open(os.path.join(self.home, ".gemini", "config", "hooks.json"), encoding="utf-8") as fh:
-            self.assertIn("agentes-global", json.load(fh))
+            self.assertIn("harness-jump", json.load(fh))

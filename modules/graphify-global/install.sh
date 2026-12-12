@@ -14,7 +14,7 @@
 #   4. Claude Code: el hook SessionStart (grafo hook) en ~/.claude/settings.json. Desde el 2026-10-17
 #      no hay hooks PreToolUse (graphify hook-guard): el aviso antes de cada Read, Grep o búsqueda le
 #      hacía dar pasos de más al modelo. Las reglas de graphify viven en las reglas comunes del Cerebro
-#      (kit agentes-global), así que el bloque viejo de ~/.claude/CLAUDE.md se quita. La skill
+#      (núcleo de harness-jump), así que el bloque viejo de ~/.claude/CLAUDE.md se quita. La skill
 #      /graphify NO se instala: se activa sola con cualquier pregunta sobre el proyecto, escribiría
 #      graphify-out/ dentro de Drive y extrae los documentos con LLM.
 #   5. ~/.bashrc: GRAPHIFY_MAX_WORKERS=2, para que los hooks de git no lancen un proceso por núcleo.
@@ -245,7 +245,7 @@ if [ -e "$HOME/.claude/skills/graphify" ]; then
     aviso "hay una skill /graphify en ~/.claude/skills/graphify: bórrala (se activa sola, usa LLM y escribiría en Drive)"
 fi
 bloque_claude_md quitar
-paso "sin bloque en $CLAUDE_MD: las reglas de graphify están en las del Cerebro (agentes-global)"
+paso "sin bloque en $CLAUDE_MD: las reglas de graphify están en las del Cerebro (harness-jump)"
 hooks_settings poner
 paso "hook SessionStart (grafo hook) en $SETTINGS, sin avisos PreToolUse"
 

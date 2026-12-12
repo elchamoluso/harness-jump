@@ -1,7 +1,7 @@
 """Los hooks y las skills de cada agente, en su configuración (lo llama «agentes sincronizar»).
 
 - Claude: el hook SessionStart «agentes hook claude» en ~/.claude/settings.json, sin tocar los demás.
-- agy: ~/.gemini/config/hooks.json (hook con nombre «agentes-global») y ~/.gemini/config/skills.json, que
+- agy: ~/.gemini/config/hooks.json (hook con nombre «harness-jump») y ~/.gemini/config/skills.json, que
   apunta a una carpeta curada (DIR_SKILLS_AGY) con un enlace por skill global: su cupo de skills es fijo y no
   caben todas. Las skills de cada proyecto no van aquí: se las da el hook de inicio, para que no salgan en
   otros proyectos.
@@ -32,7 +32,8 @@ from .util import leer_texto, listar
 
 ORDEN = {"claude": "~/.local/bin/agentes hook claude", "agy": "~/.local/bin/agentes hook agy",
          "codex": "~/.local/bin/agentes hook codex"}
-NOMBRE_HOOK_AGY = "agentes-global"
+NOMBRE_HOOK_AGY = "harness-jump"
+NOMBRES_HOOK_AGY_ANTES = ("agentes-global",)    # el del núcleo antes del cambio de nombre: sale al sincronizar
 ORDEN_CORTAFUEGOS = "~/.local/bin/agentes cortafuegos agy"
 
 
@@ -122,8 +123,11 @@ def hooks_agy() -> Optional[Cambio]:
     deseado = {"SessionStart": [{"type": "command", "command": ORDEN["agy"], "timeout": 30}],
                "PreToolUse": [{"matcher": "*", "hooks": [
                    {"type": "command", "command": ORDEN_CORTAFUEGOS, "timeout": 10}]}]}
-    if datos.get(NOMBRE_HOOK_AGY) == deseado:
+    viejos = [n for n in NOMBRES_HOOK_AGY_ANTES if n in datos]
+    if datos.get(NOMBRE_HOOK_AGY) == deseado and not viejos:
         return None
+    for n in viejos:                # con los dos, agy pasaría cada llamada dos veces por el cortafuegos
+        del datos[n]
     datos[NOMBRE_HOOK_AGY] = deseado
     return ("agy: hooks SessionStart «agentes hook agy» y PreToolUse «agentes cortafuegos agy»", ruta,
             lambda: _escribir_json(ruta, datos))
@@ -289,7 +293,7 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
             atomic_write_text(os.path.join(p, "SKILL.md"), texto)
             atomic_write_text(
                 os.path.join(p, MARCA_COPIA),
-                "Copia de agentes-global con «name:» puesto: se rehace sola. No la edites.\n",
+                "Copia de harness-jump con «name:» puesto: se rehace sola. No la edites.\n",
             )
             # Sus recursos (scripts/, references/, assets/…), enlazados: lo que la skill cita con rutas relativas
             # sigue estando a su lado, y lo que cambie en el original se ve sin rehacer la copia (C17).
@@ -326,7 +330,7 @@ def puente_figma() -> Optional[Cambio]:
 
 
 SERVICIO = """[Unit]
-Description=agentes-global: AGENTS.md, memoria, MCP y reglas al día («agentes mantener»)
+Description=harness-jump: AGENTS.md, memoria, MCP y reglas al día («agentes mantener»)
 
 [Service]
 Type=oneshot
@@ -335,7 +339,7 @@ ExecStart=%h/.local/bin/agentes mantener
 Nice=10
 """
 TEMPORIZADOR = """[Unit]
-Description=agentes-global: «agentes mantener» cada 2 horas y al arrancar
+Description=harness-jump: «agentes mantener» cada 2 horas y al arrancar
 
 [Timer]
 OnBootSec=5min
@@ -356,7 +360,8 @@ def _systemctl(*args: str) -> subprocess.CompletedProcess:
                           stdin=subprocess.DEVNULL)
 
 
-ETIQUETA_LAUNCHD = "com.agentes-global.mantener"
+ETIQUETA_LAUNCHD = "com.harness-jump.mantener"
+ETIQUETAS_LAUNCHD_ANTES = ("com.agentes-global.mantener",)     # la de antes del cambio de nombre: sale
 
 
 def dir_launchd() -> str:
@@ -407,10 +412,18 @@ def _temporizador_launchd() -> Optional[Cambio]:
     texto = plist_launchd()
     dominio = f"gui/{os.getuid()}"
     cargado = _launchctl("print", f"{dominio}/{ETIQUETA_LAUNCHD}").returncode == 0
-    if _leer(ruta) == texto and cargado:
+    viejas = [(e, os.path.join(dir_launchd(), e + ".plist")) for e in ETIQUETAS_LAUNCHD_ANTES]
+    viejas = [(e, r, _launchctl("print", f"{dominio}/{e}").returncode == 0) for e, r in viejas]
+    viejas = [(e, r, c) for e, r, c in viejas if c or os.path.lexists(r)]
+    if _leer(ruta) == texto and cargado and not viejas:
         return None
 
     def aplicar():
+        for e, r, c in viejas:      # con los dos, «agentes mantener» correría dos veces
+            if c:
+                _launchctl("bootout", f"{dominio}/{e}")
+            if os.path.lexists(r):
+                os.remove(r)
         os.makedirs(dir_launchd(), exist_ok=True)
         os.makedirs(os.path.expanduser("~/.cache/agentes"), exist_ok=True)
         atomic_write_text(ruta, texto)

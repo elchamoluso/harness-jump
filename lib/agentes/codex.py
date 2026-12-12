@@ -50,7 +50,7 @@ MAX_BYTES_DOCS = get_surface("codex").always_on_max or (256 * 1024)
 ARCHIVO_REGLAS = "agentes.rules"
 CABECERA_CONFIG = [
     "config.toml de Codex: lo escriben Codex (la confianza en las carpetas, los hooks confiados, el",
-    "modelo…) y el usuario. «agentes sincronizar» (agentes-global) solo fija project_doc_max_bytes,",
+    "modelo…) y el usuario. «agentes sincronizar» (harness-jump) solo fija project_doc_max_bytes,",
     "project_doc_fallback_filenames, project_root_markers, sandbox_mode,",
     "sandbox_workspace_write.network_access y features.memories, y respeta todo lo demás.",
 ]
@@ -329,7 +329,7 @@ def _starlark(v: Any) -> str:
 
 def texto_reglas(reglas: Optional[List[Any]] = None) -> str:
     reglas = cargar_reglas() if reglas is None else reglas
-    s = ["# GENERADO por «agentes sincronizar» (agentes-global): no lo edites aquí, se edita en el Cerebro.",
+    s = ["# GENERADO por «agentes sincronizar» (harness-jump): no lo edites aquí, se edita en el Cerebro.",
          "# Las prohibiciones del Cerebro (AGENTS.md, «Nunca») y el deny de Claude, como reglas de Codex.",
          "# Con las aprobaciones apagadas, «prompt» también bloquea. Son una red, no un muro: un comando con",
          "# redirecciones, variables o $(…) no se parte en trozos y no casa.", ""]

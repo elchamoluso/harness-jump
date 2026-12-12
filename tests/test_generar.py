@@ -42,6 +42,31 @@ class Generar(Entorno):
         self.assertFalse(segundo.cambia)
         self.assertTrue(os.path.exists(generar.destino("claude") + ".antes-agentes"))
 
+    def test_el_bloque_con_el_nombre_de_antes_se_sustituye(self):
+        """Un CLAUDE.md con el bloque de antes del cambio de nombre (las marcas «agentes-global»): el bloque nuevo va en
+        su sitio, sin dejar las reglas dos veces ni guardar una copia como si fuera un archivo hecho a mano."""
+        viejo = ("<!-- agentes-global:inicio · GENERADO por «agentes sincronizar»: no lo edites aquí, se edita en el "
+                 "Cerebro -->\n<!-- agentes-global:huella 0123456789ab -->\n\nreglas viejas\n\n<!-- agentes-global:fin -->\n")
+        escribir(generar.destino("claude"), viejo + "\n" + GRAPHIFY)
+        m = maquina.cargar()
+        self.assertFalse(generar.al_dia(m)["claude"])
+        c = {c.agente: c for c in generar.planear(m)}["claude"]
+        self.assertTrue(c.despues.startswith(generar.INICIO))
+        self.assertNotIn("agentes-global", c.despues)
+        self.assertNotIn("reglas viejas", c.despues)
+        self.assertIn("bloque de graphify", c.despues)
+        generar.escribir(c)
+        self.assertFalse(os.path.exists(generar.destino("claude") + ".antes-agentes"))
+        self.assertTrue(generar.al_dia(m)["claude"])
+        self.assertFalse({c.agente: c for c in generar.planear(m)}["claude"].cambia)
+        # Con los dos bloques (el nuevo y uno viejo que volvió), el viejo sale.
+        with open(generar.destino("claude"), encoding="utf-8") as fh:
+            ahora = fh.read()
+        escribir(generar.destino("claude"), viejo + "\n" + ahora)
+        c = {c.agente: c for c in generar.planear(m)}["claude"]
+        self.assertNotIn("agentes-global", c.despues)
+        self.assertEqual(c.despues, ahora)
+
     def test_sin_reglas_comunes_no_escribe(self):
         os.remove(os.path.join(self.cerebro, "AGENTS.md"))
         for c in generar.planear(maquina.cargar()):

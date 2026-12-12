@@ -53,7 +53,7 @@ class ValidarTest(unittest.TestCase):
             ".gemini/config/hooks.json",
             json.dumps(
                 {
-                    "agentes-global": {
+                    "harness-jump": {
                         "SessionStart": [{"type": "command", "command": "agentes hook agy", "timeout": 30}],
                         "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "agentes cortafuegos agy"}]}],
                     }

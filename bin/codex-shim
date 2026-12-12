@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# codex-shim — ~/.local/bin/codex apunta aquí (agentes-global). Lanza el Codex de verdad, que vive en
+# codex-shim — ~/.local/bin/codex apunta aquí (harness-jump). Lanza el Codex de verdad, que vive en
 # ~/.local/opt/codex. Para actualizarlo: npm i -g @openai/codex@<versión> --prefix ~/.local/opt/codex
 #
 # Enciende los MCP de la carpeta (fase 6): en config.toml están todos apagados, y aquí se añade
@@ -7,7 +7,7 @@
 # -C/--cd), según ~/.config/agentes/mcp-codex.tsv, que escribe «agentes sincronizar».
 real=${AGENTES_CODEX_PREFIJO:-$HOME/.local/opt/codex}/bin/codex
 if [ ! -x "$real" ]; then
-    printf 'codex: no está instalado en %s (agentes-global, fase 5)\n' "$real" >&2
+    printf 'codex: no está instalado en %s (harness-jump)\n' "$real" >&2
     exit 127
 fi
 

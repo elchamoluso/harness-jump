@@ -443,7 +443,7 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div class="brand">
-        <h1>Cerebro Harness · Mapa Visual de Arquitectura</h1>
+        <h1>harness-jump · Mapa Visual de Arquitectura</h1>
         <p>Sistema multi-agente sobre Google Drive · Extracción MIT + Comparativa vs. Google Research (harness2)</p>
       </div>
       <nav class="tabs" aria-label="Vistas del mapa">
@@ -532,7 +532,7 @@
                 <div class="node-tech">~/.config/agentes/maquina.conf · ficha.py</div>
               </button>
               <button class="node-card" data-node="agentes_core">
-                <div class="node-title">agentes-global (Core)</div>
+                <div class="node-title">agentes (Core)</div>
                 <div class="node-desc">Sincroniza los 3 CLIs, inyecta contexto, revisa toda la Drive y hace backup diario cada 2h.</div>
                 <div class="node-tech">34 módulos Python · ~12.000 LOC · 278 tests</div>
               </button>
@@ -848,7 +848,7 @@
         agentes_core: {
           tag: "Capa 2 · Motor Local",
           tagClass: "tag-local",
-          title: "agentes-global (Motor Core)",
+          title: "agentes (Motor Core)",
           lead: "Motor en Python puro (0 dependencias externas) que sincroniza reglas, ejecuta el hook SessionStart, audita la Drive entera, inicia carpetas nuevas y corre mantenimiento cada 2h.",
           problem: "Mantiene coherentes a Claude Code, Codex y agy sin escribir configuraciones ejecutables dentro de Google Drive.",
           files: "34 módulos en lib/agentes/ (~12.000 LOC) · 3 binarios · 278 tests unitarios + demo 10/10",

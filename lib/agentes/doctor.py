@@ -1,4 +1,4 @@
-"""«agentes doctor»: ¿está bien montado agentes-global en esta máquina?
+"""«agentes doctor»: ¿está bien montado harness-jump en esta máquina?
 
 Cada fase del plan añade sus comprobaciones. Lo que todavía no toca sale como «pendiente (fase N)»
 y no cuenta como fallo.
@@ -23,7 +23,7 @@ def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
     secciones: List[Tuple[str, List[Linea]]] = []
 
     inst: List[Linea] = []
-    inst.append(("✓", f"agentes-global {version()} en {bonita(KIT)}"))
+    inst.append(("✓", f"harness-jump {version()} en {bonita(KIT)}"))
     if sys.version_info >= (3, 9):
         inst.append(("✓", f"Python {sys.version.split()[0]}"))
     else:

@@ -9,7 +9,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from apoyo import Entorno
+from apoyo import Entorno, escribir
 from agentes import cortafuegos, instalar, shell
 
 
@@ -216,10 +216,24 @@ class Cortafuegos(Entorno):
         os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
         instalar.hooks_agy()[2]()
         with open(os.path.join(self.home, ".gemini", "config", "hooks.json"), encoding="utf-8") as fh:
-            nuestro = json.load(fh)["agentes-global"]
+            nuestro = json.load(fh)["harness-jump"]
         self.assertEqual(nuestro["PreToolUse"], [{"matcher": "*", "hooks": [
             {"type": "command", "command": "~/.local/bin/agentes cortafuegos agy", "timeout": 10}]}])
         self.assertIn("SessionStart", nuestro)
+        self.assertIsNone(instalar.hooks_agy())
+
+    def test_el_hook_con_el_nombre_de_antes_sale(self):
+        """El hook que dejó el kit con su nombre de antes («agentes-global») sale al sincronizar: con los dos, agy
+        pasaría cada llamada dos veces por el cortafuegos y recibiría dos veces el contexto. Lo de otros se queda."""
+        os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
+        ruta = os.path.join(self.home, ".gemini", "config", "hooks.json")
+        escribir(ruta, json.dumps({"agentes-global": {"SessionStart": [{"type": "command", "command": "agentes hook agy"}]},
+                                   "otro": {"SessionStart": [{"type": "command", "command": "otro"}]}}))
+        cambio = instalar.hooks_agy()
+        self.assertIsNotNone(cambio)
+        cambio[2]()
+        with open(ruta, encoding="utf-8") as fh:
+            self.assertEqual(sorted(json.load(fh)), ["harness-jump", "otro"])
         self.assertIsNone(instalar.hooks_agy())
 
 

@@ -36,7 +36,7 @@ HERRAMIENTAS: List[Tuple[str, List[str], int]] = [
     ("node", ["node", "--version"], 5),
     ("python3", ["python3", "--version"], 5),
 ]
-KITS = ("gws-cuentas", "graphify-global", "agentes-global")
+KITS = ("harness-jump", "gws-cuentas", "graphify-global")
 
 
 def ruta_ficha(maquina: Maquina) -> Optional[str]:

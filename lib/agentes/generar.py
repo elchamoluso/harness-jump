@@ -32,10 +32,14 @@ from .surface import ACTIVE_CLI_SURFACES, get_surface
 from .util import bonita, leer_texto
 
 AGENTES = ACTIVE_CLI_SURFACES
-INICIO = "<!-- agentes-global:inicio · GENERADO por «agentes sincronizar»: no lo edites aquí, se edita en el Cerebro -->"
-FIN = "<!-- agentes-global:fin -->"
+INICIO = "<!-- harness-jump:inicio · GENERADO por «agentes sincronizar»: no lo edites aquí, se edita en el Cerebro -->"
+FIN = "<!-- harness-jump:fin -->"
+# El bloque con las marcas de antes del cambio de nombre (el núcleo se llamaba agentes-global): se sustituye por el
+# nuevo, en su sitio. Su huella no cuenta: con ese bloque, las reglas no están al día.
+_BLOQUE_ANTES = re.compile(r"<!-- agentes-global:inicio[^\n]*-->.*?<!-- agentes-global:fin -->", re.S)
+_MARCAS_ANTES = ("<!-- agentes-global:inicio", "<!-- agentes-global:fin -->")
 LIMITE = {"agy": get_surface("agy").always_on_max or 24_000}
-_HUELLA = re.compile(r"<!-- agentes-global:huella ([0-9a-f]{12}) -->")
+_HUELLA = re.compile(r"<!-- harness-jump:huella ([0-9a-f]{12}) -->")
 
 
 def destino(agente: str, maquina: Optional[Maquina] = None) -> str:
@@ -110,7 +114,7 @@ def componer(agente: str, maquina: Maquina, f: Fuentes) -> str:
         partes.append(bloque)
     cuerpo = "\n\n".join(p for p in partes if p)
     huella = hashlib.sha256(cuerpo.encode("utf-8")).hexdigest()[:12]
-    return f"{INICIO}\n<!-- agentes-global:huella {huella} -->\n\n{cuerpo}\n\n{FIN}\n"
+    return f"{INICIO}\n<!-- harness-jump:huella {huella} -->\n\n{cuerpo}\n\n{FIN}\n"
 
 
 def huella_de(texto: Optional[str]) -> Optional[str]:
@@ -125,12 +129,19 @@ def aplicar(agente: str, actual: Optional[str], bloque: str) -> str:
         return bloque
     if not actual:
         return bloque
+    viejo = _BLOQUE_ANTES.search(actual)
+    if viejo and INICIO not in actual and FIN not in actual:     # el de antes del cambio de nombre: en su sitio
+        return actual[:viejo.start()] + bloque.rstrip("\n") + actual[viejo.end():]
+    if viejo:                                                   # los dos: el de antes sale
+        actual = actual[:viejo.start()] + actual[viejo.end():].lstrip("\n")
+    elif any(m in actual for m in _MARCAS_ANTES):
+        raise ValueError("el CLAUDE.md tiene una marca de agentes-global (el nombre de antes) sin su pareja; arréglalo a mano")
     if INICIO in actual and FIN in actual:
         antes, resto = actual.split(INICIO, 1)
         _, despues = resto.split(FIN, 1)
         return antes + bloque.rstrip("\n") + despues
     if INICIO in actual or FIN in actual:
-        raise ValueError("el CLAUDE.md tiene una marca de agentes-global sin su pareja; arréglalo a mano")
+        raise ValueError("el CLAUDE.md tiene una marca de harness-jump sin su pareja; arréglalo a mano")
     return bloque + "\n" + actual.lstrip("\n")
 
 
@@ -182,8 +193,8 @@ def _en_drive(agente: str, ruta: str) -> str:
     mensaje = (f"{bonita(ruta)} está en la Drive ({os.path.realpath(ruta)}): las reglas llevan la ficha de esta "
                "máquina y ese archivo lo leen otras")
     if agente == "claude":
-        mensaje += (". Pon «reglas_claude|~/.claude/agentes-global.md» en maquina.conf e impórtalo desde ese CLAUDE.md "
-                    "con una línea «@~/.claude/agentes-global.md»")
+        mensaje += (". Pon «reglas_claude|~/.claude/harness-jump.md» en maquina.conf e impórtalo desde ese CLAUDE.md "
+                    "con una línea «@~/.claude/harness-jump.md»")
     return mensaje
 
 
@@ -192,7 +203,7 @@ def escribir(c: Cambio) -> None:
     se conserva. La primera vez que se pisa un archivo hecho a mano, queda una copia «.antes-agentes» al lado."""
     real = os.path.realpath(c.ruta)
     os.makedirs(os.path.dirname(real), exist_ok=True)
-    if c.antes is not None and INICIO not in c.antes:
+    if c.antes is not None and INICIO not in c.antes and not _BLOQUE_ANTES.search(c.antes):
         copia = real + ".antes-agentes"
         if not os.path.exists(copia):
             shutil.copy2(real, copia)

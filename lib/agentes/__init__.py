@@ -1,4 +1,4 @@
-"""agentes-global: el mismo contexto, la misma memoria y las mismas reglas para Claude Code, agy y Codex."""
+"""harness-jump: el mismo contexto, la misma memoria y las mismas reglas para Claude Code, agy y Codex."""
 
 import os
 

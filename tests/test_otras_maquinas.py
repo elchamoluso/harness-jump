@@ -38,9 +38,9 @@ class OtrasMaquinas(Entorno):
         self.assertEqual(m.agentes, ("claude",))
 
     def test_las_reglas_de_claude_en_otro_archivo(self):
-        m = self.conf_mas("reglas_claude|~/.claude/agentes-global.md")
+        m = self.conf_mas("reglas_claude|~/.claude/harness-jump.md")
         c = {c.agente: c for c in generar.planear(m)}["claude"]
-        self.assertEqual(c.ruta, os.path.join(self.home, ".claude", "agentes-global.md"))
+        self.assertEqual(c.ruta, os.path.join(self.home, ".claude", "harness-jump.md"))
         generar.escribir(c)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "CLAUDE.md")))
         self.assertTrue(generar.al_dia(m)["claude"])
@@ -61,7 +61,7 @@ class OtrasMaquinas(Entorno):
             aplicar()
         with open(os.path.join(cerebro_mac, "settings.json"), encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "{}\n")                    # intacto
-        m = self.conf_mas("reglas_claude|~/.claude/agentes-global.md")
+        m = self.conf_mas("reglas_claude|~/.claude/harness-jump.md")
         self.assertIsNone({c.agente: c for c in generar.planear(m)}["claude"].error)
 
     def test_el_doctor_no_mira_agy_ni_codex_si_no_se_permiten(self):
@@ -106,11 +106,13 @@ class Launchd(Entorno):
         os.environ["AGENTES_PLATAFORMA"] = "darwin"
         os.environ["AGENTES_LAUNCHD_DIR"] = os.path.join(self.home, "Library", "LaunchAgents")
         self.registro = os.path.join(self.tmp, "launchctl.log")
-        cargado = os.path.join(self.tmp, "cargado")
+        self.cargados = os.path.join(self.tmp, "cargados")            # un archivo por etiqueta cargada
         bin_ = os.path.join(self.tmp, "bin")
         escribir(os.path.join(bin_, "launchctl"),
                  f'#!/bin/sh\necho "$@" >> "{self.registro}"\n'
-                 f'case $1 in print) [ -f "{cargado}" ] ;; bootstrap) touch "{cargado}" ;; esac\n')
+                 f'case $1 in print) [ -f "{self.cargados}/$(basename "$2")" ] ;;\n'
+                 f'  bootstrap) mkdir -p "{self.cargados}"; touch "{self.cargados}/$(basename "$3" .plist)" ;;\n'
+                 f'  bootout) rm -f "{self.cargados}/$(basename "$2")" ;; esac\n')
         os.chmod(os.path.join(bin_, "launchctl"), 0o755)
         os.environ["PATH"] = bin_ + ":/usr/bin:/bin"
 
@@ -126,3 +128,17 @@ class Launchd(Entorno):
         with open(self.registro, encoding="utf-8") as fh:
             self.assertIn(f"bootstrap gui/{os.getuid()} {ruta}", fh.read())
         self.assertIsNone(instalar.temporizador())                  # escrito y cargado: nada que hacer
+
+    def test_el_agente_con_la_etiqueta_de_antes_sale(self):
+        """El agente de launchd que dejó el kit con su nombre de antes (com.agentes-global.mantener) sale: con los dos,
+        «agentes mantener» correría dos veces."""
+        viejo = os.path.join(os.environ["AGENTES_LAUNCHD_DIR"], "com.agentes-global.mantener.plist")
+        escribir(viejo, "<plist/>\n")
+        escribir(os.path.join(self.cargados, "com.agentes-global.mantener"), "")
+        que, ruta, aplicar = instalar.temporizador()
+        aplicar()
+        self.assertEqual(os.path.basename(ruta), "com.harness-jump.mantener.plist")
+        self.assertFalse(os.path.exists(viejo))
+        with open(self.registro, encoding="utf-8") as fh:
+            self.assertIn(f"bootout gui/{os.getuid()}/com.agentes-global.mantener", fh.read())
+        self.assertIsNone(instalar.temporizador())

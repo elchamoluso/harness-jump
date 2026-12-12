@@ -44,7 +44,7 @@ def _rel(maquina: Maquina, ruta: str) -> str:
 
 def indice_handoffs(maquina: Maquina, mapa: Mapa) -> str:
     s = ["# Handoffs abiertos", "",
-         "> GENERADO por «agentes mantener» (agentes-global): no lo edites. Cada handoff vive en",
+         "> GENERADO por «agentes mantener» (harness-jump): no lo edites. Cada handoff vive en",
          "> `<Proyecto>/memoria/handoffs/`; se continúa solo el que el usuario nombre.", ""]
     alguno = False
     for p in sorted(mapa.proyectos(), key=lambda p: p.nombre.casefold()):
