@@ -58,4 +58,9 @@ esperar "y solo lista la normal, sin subcarpetas" "normal" "$(node -e '
     const d = require(process.env.AYUDA).datos(process.argv[1]);
     console.log(d.sections.flatMap((s) => s.roots.concat(s.folders.map((f) => f.rel))).join(" | "))' "$R/dashboard.html")"
 
+echo "== la bóveda: la app nunca emite llave unlock --force ni nombra LLAVE_PIN (regla de AGENTS.md)"
+esperar "src/ no lleva --force" "" "$(grep -rl -e '--force' "$R/src")"
+esperar "el bundle tampoco" "0" "$(grep -c -e '--force' "$R/ui/dashboard.bundle.js")"
+esperar "ni LLAVE_PIN en src/ ni en el bundle" "" "$(grep -rl LLAVE_PIN "$R/src" "$R/ui")"
+
 resumen
