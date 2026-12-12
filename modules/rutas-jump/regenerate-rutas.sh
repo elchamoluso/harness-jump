@@ -109,6 +109,7 @@ r_labels=(); r_bases=(); r_prefixes=(); r_vars=(); r_filters=()
 for entry in "${roots[@]}"; do
     IFS='|' read -r r_label r_base r_prefix r_maxd r_filter <<< "$entry"
     case "$r_base" in "~"|"~/"*) r_base="$HOME${r_base#\~}" ;; esac
+    while [ "${#r_base}" -gt 1 ] && [ "${r_base%/}" != "$r_base" ]; do r_base="${r_base%/}"; done
     [ -d "$r_base" ] || continue
     if ! [[ "$r_prefix" =~ ^[A-Za-z0-9_]*$ ]]; then
         printf 'AVISO: se salta la raíz %q: su prefijo %q no vale (solo letras, números y _).\n' "$r_label" "$r_prefix" >&2

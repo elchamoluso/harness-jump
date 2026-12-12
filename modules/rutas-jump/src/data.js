@@ -1,12 +1,18 @@
 // data.js — adaptadores puros (sin React) sobre el objeto DATA que inyecta
 // generate-dashboard.js. Reutiliza la lógica de anidado del dashboard vanilla.
 
+// Lo que llevan delante las rutas de dentro de una base: la base con UNA barra final (la raíz «/» ya la
+// trae). generate-dashboard.js quita las barras finales de cada base; esto cubre «/».
+function prefijo(base) {
+  return base.endsWith('/') ? base : base + '/';
+}
+
 // Port literal de buildSectionTree del template vanilla: convierte el array plano
 // section.folders (con rel/depth/root) en un árbol anidado {name, rel, abs, children}.
 export function buildSectionTree(section) {
   const map = new Map();
   (section.roots || []).forEach((r) =>
-    map.set(r, { name: r, rel: r, abs: section.base + '/' + r, children: [] })
+    map.set(r, { name: r, rel: r, abs: prefijo(section.base) + r, children: [] })
   );
   (section.folders || []).forEach((f) =>
     map.set(f.rel, { name: f.name, rel: f.rel, abs: f.abs, children: [] })
@@ -130,7 +136,7 @@ export function ambitoPendiente(ambito, vault) {
 export function seccionDe(abs, sections) {
   let best = null;
   for (const s of sections || []) {
-    if ((abs === s.base || abs.startsWith(s.base + '/')) && (!best || s.base.length > best.base.length)) best = s;
+    if ((abs === s.base || abs.startsWith(prefijo(s.base))) && (!best || s.base.length > best.base.length)) best = s;
   }
   return best;
 }
@@ -151,7 +157,7 @@ export function buildCommand({ cli, modo, toggles, abs, vault, ambito, seccion }
   if (amb) partes.push('llave unlock ' + amb + ' &&');
   if (lanzador) {
     partes.push(lanzador);
-    if (abs !== seccion.base) partes.push(shellQuote(abs.slice(seccion.base.length + 1)));
+    if (abs !== seccion.base) partes.push(shellQuote(abs.slice(prefijo(seccion.base).length)));
   } else {
     partes.push(cdCommand(abs) + ' &&');
     partes.push(cli.bin);

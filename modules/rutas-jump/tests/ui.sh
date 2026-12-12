@@ -58,6 +58,51 @@ esperar "y solo lista la normal, sin subcarpetas" "normal" "$(node -e '
     const d = require(process.env.AYUDA).datos(process.argv[1]);
     console.log(d.sections.flatMap((s) => s.roots.concat(s.folders.map((f) => f.rel))).join(" | "))' "$R/dashboard.html")"
 
+echo "== raíces escritas con barra final"
+U2="$T/uno"
+D2="$T/dos"
+mkdir -p "$U2/Proyecto/sub" "$D2/dev/app"
+cat >"$R/rutas.config.sh" <<EOF
+RUTAS_ROOT_1="Uno|$U2/||3|"
+RUTAS_ROOT_2="Dos|$D2//|dos|3|"
+RUTAS_LANZADOR_DOS="mi-lanzador dos"
+EOF
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+salida=$(U="$U2" D="$D2" HTML="$R/dashboard.html" node - <<'EOF'
+const a = require(process.env.AYUDA);
+const d = a.datos(process.env.HTML);
+const ui = a.dataJs(process.env.R);
+const { U, D } = process.env;
+const uno = ui.buildRutasTree(d).find((n) => n.kind === 'section' && n.name === 'Uno');
+const proyecto = uno.children.find((n) => n.name === 'Proyecto');
+const sec = ui.seccionDe(D + '/dev/app', d.sections);
+console.log([
+  'bases: ' + d.sections.map((s) => s.base).join(' '),
+  'nivel 1: ' + proyecto.abs + ' ' + proyecto.aliases.join(','),
+  'nivel 2: ' + proyecto.children.map((n) => n.aliases.join(',')).join(' '),
+  'sección: ' + (sec && sec.id),
+  'comando: ' + ui.buildCommand({ cli: { bin: 'claude', modos: [], toggles: [] }, abs: D + '/dev/app', seccion: sec }),
+].join('\n'));
+const raiz = { id: 'r', base: '/', roots: ['x'], folders: [], lanzador: 'lz' };
+console.log('base «/»: ' + ui.buildSectionTree(raiz)[0].abs + ' ' + (ui.seccionDe('/x', [raiz]) ? 'sección' : 'nada') + ' ' +
+  ui.buildCommand({ cli: { bin: 'claude', modos: [], toggles: [] }, abs: '/x', seccion: raiz }));
+EOF
+)
+esperar "la base sin barra, los alias de nivel 1 y 2 en su carpeta y la sección con su lanzador" "bases: $U2 $D2
+nivel 1: $U2/Proyecto cd-proyecto
+nivel 2: cd-proyecto-sub
+sección: dos
+comando: mi-lanzador dos 'dev/app'
+base «/»: /x sección lz 'x'" "$salida"
+esperar "y en rutas.generated.sh, los export sin barra final" "export DRIVE=\"$U2\"
+export DRIVE_DOS=\"$D2\"" "$(grep '^export ' "$R/rutas.generated.sh")"
+
+echo "== RUTAS_BASE manda sobre un \$DRIVE viejo del entorno"
+printf 'RUTAS_BASE="%s"\n' "$U2" >"$R/rutas.config.sh"
+DRIVE="$D2" node "$R/generate-dashboard.js" >/dev/null 2>&1
+esperar "la raíz es la de rutas.config.sh" "$U2" \
+    "$(node -e 'console.log(require(process.env.AYUDA).datos(process.argv[1]).sections.map((s) => s.base).join(" "))' "$R/dashboard.html")"
+
 echo "== la bóveda: la app nunca emite llave unlock --force ni nombra LLAVE_PIN (regla de AGENTS.md)"
 esperar "src/ no lleva --force" "" "$(grep -rl -e '--force' "$R/src")"
 esperar "el bundle tampoco" "0" "$(grep -c -e '--force' "$R/ui/dashboard.bundle.js")"

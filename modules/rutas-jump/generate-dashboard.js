@@ -25,6 +25,12 @@ function expandHome(p) {
   return p.replace(/\$\{?HOME\}?/g, home);
 }
 
+// Quita las barras finales de una ruta (salvo la raíz «/»): con el autocompletado de la terminal es
+// fácil escribir una base con «/» al final, y entonces ni los alias de nivel 1 ni seccionDe() casaban.
+function sinBarraFinal(p) {
+  return p && p.length > 1 ? (p.replace(/\/+$/, '') || '/') : p;
+}
+
 // Lee rutas.config.sh (formato CLAVE="valor") sin ejecutar shell.
 function readConfig(file) {
   const cfg = {};
@@ -76,7 +82,7 @@ function parseRoots(cfg) {
   const roots = [];
   for (const k of keys) {
     const parts = cfg[k].split('|');
-    const base = expandHome((parts[1] || '').trim());
+    const base = sinBarraFinal(expandHome((parts[1] || '').trim()));
     if (!base) continue;
     const prefix = (parts[2] || '').trim();
     const mdn = parseInt((parts[3] || '').trim(), 10);
@@ -99,8 +105,9 @@ function parseRoots(cfg) {
 
 let ROOTS = parseRoots(CFG);
 if (!ROOTS.length) {
-  // Retro-compat: una sola raíz desde RUTAS_BASE (o $DRIVE del entorno).
-  const base = process.env.DRIVE || expandHome(CFG.RUTAS_BASE);
+  // Retro-compat: una sola raíz desde RUTAS_BASE (o, si no está, $DRIVE del entorno). RUTAS_BASE va
+  // primero: el $DRIVE de una terminal abierta es el de antes de `install.sh --base /nueva`.
+  const base = sinBarraFinal(expandHome(CFG.RUTAS_BASE) || process.env.DRIVE || '');
   if (base) ROOTS = [{ id: 'md', label: 'Drive', base, prefix: '', varName: 'DRIVE', maxdepth: MAX_DEPTH, whitelist: null }];
 }
 if (!ROOTS.length) {
