@@ -87,9 +87,9 @@ case $orden in
     provider)
         bloquear "«graphify provider» configura proveedores de LLM; aquí los grafos se construyen sin LLM" ;;
     install | uninstall)
-        bloquear "«graphify $orden» tocaría la skill y los hooks globales, que gestiona ~/dev/graphify-global/install.sh" ;;
+        bloquear "«graphify $orden» tocaría la skill y los hooks globales, que gestiona $kit/install.sh" ;;
     claude | gemini | cursor | codex | codebuddy | opencode | kilo | copilot | vscode | aider | claw | droid | trae | trae-cn | hermes | amp | agents | skills | kiro | pi | devin | antigravity | kimi)
-        bloquear "«graphify $orden …» escribe configuración de asistentes por proyecto; aquí la gestiona ~/dev/graphify-global/install.sh" ;;
+        bloquear "«graphify $orden …» escribe configuración de asistentes por proyecto; aquí la gestiona $kit/install.sh" ;;
     cluster-only)
         tiene_arg --no-label "$@" ||
             bloquear "«graphify cluster-only» sin --no-label nombra las comunidades con un LLM; usa «grafo actualizar»" ;;
@@ -183,5 +183,5 @@ else
 fi
 
 grafos_entorno_seguro
-[ -x "$GRAFOS_GRAPHIFY_BIN" ] || bloquear "no encuentro graphify en $GRAFOS_GRAPHIFY_BIN; ejecuta ~/dev/graphify-global/install.sh"
+[ -x "$GRAFOS_GRAPHIFY_BIN" ] || bloquear "no encuentro graphify en $GRAFOS_GRAPHIFY_BIN; ejecuta $kit/install.sh"
 exec "$GRAFOS_GRAPHIFY_BIN" "$@"
