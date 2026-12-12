@@ -19,6 +19,22 @@ registro=$HOME/.local/share/agentes/guardian/registro.json
 instalar() { bash "$modulo/install.sh" "$@" 2>&1; }
 dato() { python3 -I -c "import json, sys; r = json.load(open(sys.argv[1])); print($1)" "$registro" 2>&1; }
 
+salida=$(CLAUDECODE=1 bash "$modulo/install.sh" 2>&1); rc=$?
+esperar "un agente no la instala" 1 "$rc"
+contiene "el guardián le dice que la instala el usuario" "solo lo hace el usuario" "$salida"
+contiene "y install.sh, que mire arriba" "el guardián no la instaló" "$salida"
+esperar "no deja nada" 0 "$([ -e "$skill" ] && echo 1 || echo 0)"
+
+# ¿Los lanza un agente? Entonces el guardián no le deja instalar ni quitar (eso solo lo hace el usuario): lo que
+# instala corre en la CI o en tu terminal.
+agente=$(PATH=/usr/bin:/bin python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from agentes import guardian
+e, n = guardian.agente_en_la_cadena(); print(n if e == 0 else "")' "$repo/lib" 2>/dev/null)
+if [ -n "$agente" ]; then
+    echo "  — lo que instala se salta: estos tests los lanza un agente ($agente). Corre en la CI o en tu terminal."
+    resumen
+    exit
+fi
+
 salida=$(instalar); rc=$?
 esperar "el commit fijado no pasa SkillSpector: para" 1 "$rc"
 contiene "y dice cómo forzarlo" "install.sh --forzar" "$salida"

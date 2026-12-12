@@ -36,10 +36,10 @@ Nada de esto va a la Drive.
 
 ```bash
 agentes skill escanear <origen>   # lo escanea y dice lo que ha visto; no instala nada
-agentes skill instalar <origen>   # lo escanea y, si pasa, lo instala para Claude, Codex y agy
+agentes skill instalar <origen>   # lo escanea y, si pasa, lo instala para Claude, Codex y agy (tú, no un agente)
 agentes skill revisar [nombre…] [--informe F.md]   # escanea las que ya hay
 agentes skill aceptar <nombre>    # te quedas una instalada que no pasó (tú, en tu terminal)
-agentes skill quitar <nombre>     # quita una que instaló el guardián, de Claude, Codex y agy
+agentes skill quitar <nombre>     # quita una que instaló el guardián, de Claude, Codex y agy (tú, no un agente)
 agentes skill reglas              # las permissions.deny de Claude, para ponerlas a mano
 ```
 
@@ -89,9 +89,14 @@ los tres, desde `lib/agentes/reglas.py` (`REGLAS_INSTALACION`), y valen aunque e
 | Codex | las mismas órdenes, como reglas de `execpolicy` (`~/.codex/rules/agentes.rules`) |
 | Claude Code | `permissions.deny` en `~/.claude/settings.json`: las órdenes (`Bash(…)`) y las escrituras con sus herramientas de archivos (`Edit(…)`) |
 
-Una skill nueva entra con `agentes skill instalar`, que también puede lanzar un agente: la escanea y solo la instala si
-pasa. Si no pasa, solo la fuerzas tú, en tu terminal (`--forzar` o `aceptar`). Un plugin o un MCP se te propone a ti,
+Una skill nueva entra con `agentes skill instalar`, que solo lanzas tú: si lo intenta un agente (Claude Code, Codex o
+agy, por sus variables o por la cadena de procesos), el guardián se niega y le dice qué orden pasarte. La escanea y solo
+la instala si pasa; si no pasa, solo la fuerzas tú, en tu terminal (`--forzar` o `aceptar`). `quitar` también es solo
+tuyo. Un agente sí puede escanear (`agentes skill escanear`) para proponerte una. Un plugin o un MCP se te propone a ti,
 y lo instalas tú.
+
+Un `!` dentro de Claude Code también cuenta como el agente (Claude está en la cadena de procesos): esas órdenes, en tu
+terminal.
 
 ## Límites
 
@@ -124,4 +129,5 @@ bash modules/skillspector/tests/ejecutar.sh
 - `instalar.sh` prueba `install.sh` con un uv falso.
 - `real.sh` prueba el guardián entero con el SkillSpector de verdad, en un HOME temporal: escanea e instala las dos
   skills de `tests/fixtures`. La «maliciosa» no se ejecuta nunca, y su dominio (`.invalid`) no existe. Si no hay
-  escáner, se omite.
+  escáner, se omite. Si lo lanza un agente, comprueba que el guardián no le deja instalar y se salta el resto, que
+  corre en la CI o en tu terminal.

@@ -30,14 +30,15 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - `ledger.py`: ledger JSONL sin colisiones (`~/.cache/agentes/ledger.jsonl`) para ejecuciones, bloqueos, sync y evals.
    - `evaluar.py`: evaluador conductual desacoplado (`agentes eval`) con `None` en fallos técnicos y multi-rollout contrastivo.
    - `reflexionar.py`: bucle *Propose → Probe → Compose* (`agentes reflexionar`) con verificación en sandbox; solo adopta lo que mejora una medida (si ganan varias, las mide también juntas y, si la mezcla no mejora a la mejor, adopta solo esa; el índice `MEMORY.md` se pone al día dentro del sandbox), y `EXPERIENCE.md` cuenta lo que se midió.
-   - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py`, `onboarding.py`, `demo.py`.
+   - No metas datos de Google Workspace (lo que llega por sus API, `gws` o sus MCP) en las suites de `eval`, en `reflexionar` ni en `EXPERIENCE.md`: la *Workspace AI Tools Addendum* de Google prohíbe usarlos para entrenar, ajustar o evaluar modelos.
+   - `generar.py`, `hook.py`, `memoria.py`, `mcp.py`, `revisar.py`, `mantener.py`, `doctor.py` (también avisa si un archivo de credenciales de un agente no es solo tuyo; mira los permisos, nunca el contenido, y no cambia nada), `onboarding.py`, `demo.py`.
 3. **Escudos y Shims Deterministas (`~/.local/bin/`)**
    - `cortafuegos.py` + `shell.py`: parser real de Bash (comillas, heredocs, `$(...)`, `eval`, `xargs`, `find -exec`, redirecciones) aplicando `rules.json` y bloqueo de `~/secrets`. `caminos.py` sigue cada ruta hacia `~/secrets` como la abriría el sistema (llaves, comodines, enlaces, `cd` y `-C`) y niega lo que no puede seguir hasta el final. `largas.py` (lo escribe `scripts/largas.py` desde el `--help` de cada herramienta) lista todas las opciones largas, para leer una abreviatura como `cp --target-dir` igual que el programa.
-   - `guardian.py`: el guardián de las skills. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (un módulo opcional) escanea cada skill antes de que la reciba un agente. `agentes skill instalar` la deja en cuarentena, la escanea y solo instala lo que pasa; la que no pasa entra solo de tu mano, desde tu terminal. `sincronizar` escanea las nuevas o cambiadas antes de repartirlas a Codex y agy. Ningún agente instala skills, plugins ni MCP por su cuenta: el cortafuegos (agy), las reglas de `execpolicy` (Codex) y `permissions.deny` (Claude) bloquean las órdenes que instalan y las escrituras donde viven.
+   - `guardian.py`: el guardián de las skills. [SkillSpector](https://github.com/NVIDIA/SkillSpector) (un módulo opcional) escanea cada skill antes de que la reciba un agente. `agentes skill instalar`, que solo lanzas tú (si lo intenta un agente, se niega), la deja en cuarentena, la escanea y solo instala lo que pasa; la que no pasa entra solo de tu mano, desde tu terminal. `sincronizar` escanea las nuevas o cambiadas antes de repartirlas a Codex y agy (con enlaces; la que no debe usarse por un enlace, como security-audit, va copiada a Codex, y la copia se renueva cuando cambia). Ningún agente instala skills, plugins ni MCP por su cuenta: el cortafuegos (agy), las reglas de `execpolicy` (Codex) y `permissions.deny` (Claude) bloquean las órdenes que instalan y las escrituras donde viven.
    - `codex-shim`: limpia tokens ajenos del host (`AGENTES_NO_SCRUB=1` como escape) y enciende MCP por carpeta dinámicamente (`-c mcp_servers.<nombre>.enabled=true`).
    - `figma-puente`: puente externo ejecutado con canal de credenciales saneado.
 4. **Módulos Opcionales (`modules/`)**
-   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT).
+   - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): multicuenta Google automática por carpeta para `gws`, `gcloud`, `gsutil`, `bq` y `clasp` (MIT). `gcuenta estado` avisa también si gcloud guarda registros en disco, y `gcuenta purgar <id>` borra lo que la máquina guarda de una cuenta que dejas.
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
    - [`modules/skillspector`](modules/skillspector/README.md): instala el escáner del guardián, SkillSpector de NVIDIA (Apache-2.0), con su versión fijada y aislado con uv y Python 3.13, fuera de tu `PATH`.
    - [`modules/security-audit`](modules/security-audit/README.md): la skill security-audit de Cloudflare (MIT) para Claude Code y Codex, fijada en un commit y pasada por el guardián. Nunca corre sola: la auditoría la pides tú, y la skill te dice antes lo que cuesta.
@@ -129,7 +130,7 @@ python3 -I bin/agentes validar templates/brain --surface all --strict
 python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templates/brain
 
 # Suites de módulos opcionales
-bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh
+bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
 bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
 bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está

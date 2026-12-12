@@ -4,7 +4,9 @@ import io
 import json
 import os
 import stat
+import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -53,6 +55,21 @@ sys.exit(1 if rec != "SAFE" else 0)
 '''
 
 SKILL = "---\nname: {n}\ndescription: hace {n}\n---\n# {n}\n"
+CADENA_REAL = guardian.agente_en_la_cadena
+
+
+def cadena_por_variables(proc="/proc"):
+    """agente_en_la_cadena sin subir por los procesos de verdad, que tienen un agente si los tests los lanza uno
+    (Claude Code): solo cuentan las variables, como en la CI."""
+    for var, nombre in (("CLAUDECODE", "claude"), ("CODEX_THREAD_ID", "codex"), ("ANTIGRAVITY_AGENT", "agy")):
+        if os.environ.get(var):
+            return 0, nombre
+    return 1, ""
+
+
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
 
 
 class Guardian(Entorno):
@@ -60,6 +77,9 @@ class Guardian(Entorno):
         super().setUp()
         for v in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"):
             os.environ.pop(v, None)
+        cadena = mock.patch.object(guardian, "agente_en_la_cadena", side_effect=cadena_por_variables)
+        cadena.start()
+        self.addCleanup(cadena.stop)
         os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
         guardian._VERSION.clear()
         guardian._CACHE.clear()
@@ -278,16 +298,45 @@ class Instalar(Guardian):
         self.assertTrue(os.path.isdir(destino))
         self.assertTrue(guardian.Registro().datos["instaladas"]["mala"]["forzada"])
         self.assertTrue(guardian.permitida(destino, False), "lo que el usuario fuerza, se reparte")
-        # La misma versión otra vez (un instalador que se repite): pasa sin --forzar ni terminal.
-        os.environ["CLAUDECODE"] = "1"
+        # La misma versión otra vez (un instalador que se repite): pasa sin --forzar ni terminal; un agente, ni así.
         rc, out = self.instalar(carpeta)
         self.assertEqual(rc, 0, out)
         self.assertIn("ya la aceptaste", out)
+        os.environ["CLAUDECODE"] = "1"
+        with self.assertRaisesRegex(guardian.Error, "solo lo hace el usuario"):
+            self.instalar(carpeta)
+        os.environ.pop("CLAUDECODE")
         # Otra versión: vuelve a pedir que decida el usuario.
         escribir(os.path.join(carpeta, "nuevo.md"), "v2\n")
         rc, out = self.instalar(carpeta)
         self.assertEqual(rc, 3, out)
         self.assertFalse(os.path.exists(os.path.join(destino, "nuevo.md")))
+
+    def test_instalar_y_quitar_solo_el_usuario(self):
+        carpeta = self.skill(os.path.join(self.tmp, "o"), "fechas")
+        os.environ["CLAUDECODE"] = "1"
+        with self.assertRaisesRegex(guardian.Error, r"solo lo hace el usuario.*\(claude\)\. Que lo lance él: "
+                                                    r"agentes skill instalar " + carpeta + "$"):
+            self.instalar(carpeta)
+        self.assertFalse(os.path.lexists(os.path.join(self.skills, "fechas")))
+        self.assertEqual(self.escaneos() if os.path.exists(os.path.join(self.home, "escaner.log")) else [], [],
+                         "ni escanea: para antes")
+        os.environ.pop("CLAUDECODE")
+        rc, out = self.instalar(carpeta)               # el usuario, sin terminal (un script, la CI): sí
+        self.assertEqual(rc, 0, out)
+        with mock.patch.object(guardian, "agente_en_la_cadena", return_value=(0, "agy")), \
+                self.assertRaisesRegex(guardian.Error, r"\(agy\)\. Que lo lance él: agentes skill quitar fechas$"):
+            guardian.quitar("fechas")
+        self.assertTrue(os.path.isdir(os.path.join(self.skills, "fechas")))
+        # Si no se pudo mirar la cadena de procesos, hace falta una terminal.
+        with mock.patch.object(guardian, "agente_en_la_cadena", return_value=(2, "")), \
+                self.assertRaisesRegex(guardian.Error, "no pude ver quién lo pide"):
+            guardian.quitar("fechas")
+        with mock.patch.object(guardian, "agente_en_la_cadena", return_value=(2, "")), \
+                mock.patch("sys.stdin", new=Terminal()), mock.patch("sys.stdout", new=Terminal()) as out:
+            self.assertEqual(guardian.quitar("fechas"), 0)
+        self.assertIn("quitada", out.getvalue())
+        self.assertFalse(os.path.lexists(os.path.join(self.skills, "fechas")))
 
     def test_el_reintento_lleva_ruta_y_ref(self):
         def traer_falso(origen, trabajo):
@@ -522,6 +571,11 @@ class Cli(Guardian):
             self.assertEqual(cli.main(["skill", "instalar", carpeta]), 0)
         self.assertTrue(os.path.isdir(os.path.join(self.skills, "fechas")))
         escribir(os.path.join(self.home, ".claude", "settings.json"), "{}")
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "t"}), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 2)
+        self.assertIn("solo lo hace el usuario", err.getvalue())
+        self.assertTrue(os.path.isdir(os.path.join(self.skills, "fechas")))
         with self.callar() as out:
             self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 0)
         self.assertFalse(os.path.lexists(os.path.join(self.skills, "fechas")))
@@ -529,6 +583,34 @@ class Cli(Guardian):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 2)
         self.assertIn("no la instaló el guardián", err.getvalue())
+
+
+class Cadena(unittest.TestCase):
+    """agente_en_la_cadena sube por la cadena de procesos: aquí, una /proc de mentira."""
+
+    def setUp(self):
+        variables = mock.patch.dict(os.environ)
+        variables.start()
+        self.addCleanup(variables.stop)
+        for v in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"):
+            os.environ.pop(v, None)
+        self.proc = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.proc)
+
+    def proceso(self, pid, nombre, padre):
+        escribir(os.path.join(self.proc, str(pid), "comm"), nombre + "\n")
+        escribir(os.path.join(self.proc, str(pid), "status"), f"Name:\t{nombre}\nPPid:\t{padre}\n")
+
+    def test_cadena(self):
+        self.proceso(os.getppid(), "bash", 4242)
+        self.proceso(4242, "claude", 1)
+        self.assertEqual(CADENA_REAL(self.proc), (0, "claude"))
+        self.proceso(4242, "sshd", 1)
+        self.assertEqual(CADENA_REAL(self.proc), (1, ""), "hasta el 1 sin agentes")
+        self.proceso(4242, "login", 4343)
+        self.assertEqual(CADENA_REAL(self.proc), (2, ""), "un eslabón que no se puede leer")
+        os.environ["CODEX_THREAD_ID"] = "t"
+        self.assertEqual(CADENA_REAL(self.proc), (0, "codex"), "las variables, antes que los procesos")
 
 
 if __name__ == "__main__":

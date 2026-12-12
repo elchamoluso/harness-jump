@@ -2,7 +2,7 @@
 
 - «agentes skill escanear <origen>» baja el origen a la cuarentena (~/.cache/agentes/cuarentena, fuera de la Drive), lo
   escanea con SkillSpector sin LLM y dice lo que ha visto. No instala nada.
-- «agentes skill instalar <origen>» hace lo mismo y, según el veredicto:
+- «agentes skill instalar <origen>» hace lo mismo y, según el veredicto (lo lanza el usuario, nunca un agente):
   - segura: la copia, con los enlaces resueltos, en ~/.claude/skills/<nombre>, apunta de dónde vino y la reparte a
     Codex y agy, como «agentes sincronizar»;
   - con precaución: igual, y enseña el resumen;
@@ -11,6 +11,7 @@
 - «agentes skill revisar» escanea las skills que ya hay: las de Claude, las de sus plugins y las sueltas de Codex y
   agy.
 - «agentes skill aceptar <nombre>» deja pasar una skill instalada que no pasó. Lo hace el usuario, como «--forzar».
+- «agentes skill quitar <nombre>» quita una que instaló el guardián, de Claude, Codex y agy. También solo el usuario.
 - «agentes sincronizar» escanea las skills nuevas o cambiadas (por su huella) antes de repartirlas a Codex y agy, como
   mucho MAX_POR_SINCRONIZAR cada vez:
   - las que no pasan se quedan fuera;
@@ -197,6 +198,17 @@ def terminal_humana() -> Optional[str]:
         return f"lo pide un agente ({nombre})"
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return "no hay una terminal delante"
+    return None
+
+
+def lo_pide_un_agente() -> Optional[str]:
+    """None si no lo pide un agente; si no, el porqué. Para «instalar» y «quitar»: no hace falta una terminal (la CI
+    instala), salvo si no se pudo mirar la cadena de procesos."""
+    estado, nombre = agente_en_la_cadena()
+    if estado == 0:
+        return f"lo pide un agente ({nombre})"
+    if estado == 2 and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return "no pude ver quién lo pide y no hay una terminal delante"
     return None
 
 
@@ -517,13 +529,15 @@ def traer(origen: Dict[str, Optional[str]], trabajo: str) -> Tuple[str, Optional
     malo = enlace_que_sale(carpeta, _raiz_local(carpeta))
     if malo:
         raise Error(f"un enlace sale de su repositorio o de la carpeta: {malo}")
-    _copiar(carpeta, destino)
+    copiar(carpeta, destino)
     return destino, None
 
 
-def _copiar(origen: str, destino: str) -> None:
-    """Copia con los enlaces resueltos (lo que se escanea es lo que se instala), sin .git ni __pycache__."""
+def copiar(origen: str, destino: str) -> None:
+    """Copia con los enlaces resueltos (lo que se escanea es lo que se instala), sin .git ni __pycache__. También la
+    usa codex.py para las skills que Codex recibe copiadas."""
     shutil.copytree(origen, destino, symlinks=False, ignore=shutil.ignore_patterns(*SALTAR))
+
 
 
 def candidatas(raiz: str) -> List[str]:
@@ -585,7 +599,7 @@ def _preparar(origen_txt: str, ref: Optional[str], ruta: Optional[str], skill: O
         base = os.path.basename(os.path.normpath(str(origen["url"])))
         base = base[:-4] if base.endswith(".git") else base
     carpeta = os.path.join(trabajo, "skill", base)
-    _copiar(elegida, carpeta)
+    copiar(elegida, carpeta)
     nombre = nombre_de(carpeta)
     if not NOMBRE_VALIDO.match(nombre):
         raise Error(f"nombre de skill no válido: {nombre!r} (letras, números, «.», «_» y «-»)")
@@ -621,10 +635,15 @@ def escanear(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
 def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = None, skill: Optional[str] = None,
              llm: bool = False, forzar: bool = False, salida: Callable[[str], None] = print,
              repartir: Optional[Callable[[], List[str]]] = None) -> int:
+    orden = " ".join(["agentes skill instalar", shlex.quote(origen_txt)]
+                     + [f"{o} {shlex.quote(v)}" for o, v in (("--ruta", ruta), ("--ref", ref), ("--skill", skill)) if v])
     if forzar:
         porque = terminal_humana()
         if porque:
             raise Error(f"--forzar solo lo usa el usuario, en su terminal ({porque})")
+    porque = lo_pide_un_agente()
+    if porque:
+        raise Error(f"instalar una skill solo lo hace el usuario, en su terminal: {porque}. Que lo lance él: {orden}")
     reg = Registro()
     trabajo = _cuarentena()
     try:
@@ -644,12 +663,8 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
             salida("= esta misma versión ya la aceptaste: la instalo")
         elif veredicto not in PASAN:
             if not forzar:
-                otra_vez = " ".join(["agentes skill instalar", shlex.quote(origen_txt)]
-                                    + [f"{o} {shlex.quote(v)}" for o, v in (("--ruta", ruta), ("--ref", ref),
-                                                                             ("--skill", skill)) if v]
-                                    + ["--forzar"])
                 salida(f"✗ no la instalo. Si después de leer el informe la quieres igualmente, en tu terminal (no un "
-                       f"agente): {otra_vez}")
+                       f"agente): {orden} --forzar")
                 return SALIDA[veredicto]
             if not _confirmar(nombre, "instalarla igualmente"):
                 salida("✗ no coincide: no la instalo")
@@ -659,7 +674,7 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
         vieja = os.path.join(dir_skills_claude(), f".{nombre}.guardian-vieja")
         for p in (nueva, vieja):
             shutil.rmtree(p, ignore_errors=True)
-        _copiar(carpeta, nueva)
+        copiar(carpeta, nueva)
         if os.path.lexists(destino):
             os.rename(destino, vieja)
         os.rename(nueva, destino)
@@ -685,7 +700,11 @@ def instalar(origen_txt: str, ref: Optional[str] = None, ruta: Optional[str] = N
 def quitar(nombre: str, salida: Callable[[str], None] = print,
            repartir: Optional[Callable[[], List[str]]] = None) -> int:
     """Quita de Claude una skill que instaló el guardián (las demás no son suyas) y la reparte, para que Codex y agy la
-    dejen también."""
+    dejen también. Solo el usuario."""
+    porque = lo_pide_un_agente()
+    if porque:
+        raise Error(f"quitar una skill solo lo hace el usuario, en su terminal: {porque}. Que lo lance él: "
+                    f"agentes skill quitar {shlex.quote(nombre)}")
     reg = Registro()
     if nombre not in reg.datos["instaladas"]:
         raise Error(f"«{nombre}» no la instaló el guardián: no la quito")

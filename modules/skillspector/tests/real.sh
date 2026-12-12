@@ -24,6 +24,21 @@ esperar "la maliciosa: escanear sale 3" 3 "$rc"
 contiene "y no se instala" "NO INSTALAR" "$salida"
 contiene "con el robo de variables" "E2" "$salida"
 
+salida=$(CLAUDECODE=1 PATH=/usr/bin:/bin python3 -I "$repo/bin/agentes" skill instalar "$fx/limpia" 2>&1); rc=$?
+esperar "un agente no instala, ni la limpia" 2 "$rc"
+contiene "y le dice que lo lance el usuario" "Que lo lance él: agentes skill instalar" "$salida"
+esperar "ni la deja" 0 "$([ -e "$HOME/.claude/skills/prueba-limpia" ] && echo 1 || echo 0)"
+
+# ¿Los lanza un agente? Entonces el guardián no le deja instalar ni quitar (eso solo lo hace el usuario): lo que
+# instala corre en la CI o en tu terminal.
+agente=$(PATH=/usr/bin:/bin python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from agentes import guardian
+e, n = guardian.agente_en_la_cadena(); print(n if e == 0 else "")' "$repo/lib" 2>/dev/null)
+if [ -n "$agente" ]; then
+    echo "  — lo que instala se salta: estos tests los lanza un agente ($agente). Corre en la CI o en tu terminal."
+    resumen
+    exit
+fi
+
 salida=$(agentes skill instalar "$fx/limpia" 2>&1); rc=$?
 esperar "instalar la limpia" 0 "$rc"
 esperar "queda en ~/.claude/skills" 1 "$([ -f "$HOME/.claude/skills/prueba-limpia/SKILL.md" ] && echo 1)"

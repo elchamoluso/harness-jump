@@ -55,11 +55,11 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
                                        escanea una skill con SkillSpector (carpeta o https://…), sin instalarla
   agentes skill instalar <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--forzar]
                                        la escanea y, si pasa, la instala para Claude, Codex y agy
-                                       (--forzar: solo el usuario, en su terminal)
+                                       (solo el usuario; --forzar, además, en su terminal)
   agentes skill revisar [nombre…] [--informe F.md] [--paralelo N] [--de-nuevo]
                                        escanea las skills que ya hay (las de Claude, sus plugins, Codex y agy)
   agentes skill aceptar <nombre>       deja pasar una skill instalada que no pasó (solo el usuario, en su terminal)
-  agentes skill quitar <nombre>        quita una skill que instaló el guardián (de Claude, Codex y agy)
+  agentes skill quitar <nombre>        quita una skill que instaló el guardián, de Claude, Codex y agy (solo el usuario)
   agentes skill reglas                 las «permissions.deny» del guardián para Claude, en JSON (para ponerlas a
                                        mano si tu ~/.claude/settings.json está en la Drive)
   agentes version

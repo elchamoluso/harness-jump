@@ -62,13 +62,15 @@ REGLAS_DEFECTO: List[Regla] = [
 ]
 
 # Instalar skills, plugins o MCP: ningún agente lo hace por su cuenta (plan del 12-dic-2026). Las skills entran por
-# «agentes skill instalar», que las escanea antes (guardian.py); los plugins y los MCP los instala el usuario. Valen
+# «agentes skill instalar», que las escanea antes (guardian.py) y solo lanza el usuario; los plugins y los MCP también
+# los instala él. Valen
 # siempre, también con una rules.json del Cerebro que sustituya las de fábrica: son una barrera, no una opción. Lo
 # mismo, para Claude Code, en «permissions.deny» (guardian.reglas_claude); y escribir en las carpetas donde viven
 # lo para el cortafuegos de agy (guardian.rutas_protegidas).
-POR_QUE_INSTALAR = ("Los agentes no instalan skills, plugins ni MCP por su cuenta. Una skill entra con «agentes skill "
-                    "instalar <origen>», que antes la escanea con SkillSpector; un plugin o un MCP se le propone al "
-                    "usuario (con el informe de «agentes skill escanear», si es una skill) y lo instala él.")
+POR_QUE_INSTALAR = ("Los agentes no instalan skills, plugins ni MCP por su cuenta. Una skill se le propone al usuario "
+                    "(con el informe de «agentes skill escanear») y la instala él, en su terminal, con «agentes skill "
+                    "instalar <origen>», que antes la escanea con SkillSpector; un plugin o un MCP también se le "
+                    "propone y lo instala él.")
 SKILLS_NPX = ["skills", "skills@latest"]
 REGLAS_INSTALACION: List[Regla] = [
     (["npx", SKILLS_NPX], "forbidden", POR_QUE_INSTALAR,

@@ -645,8 +645,9 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
 
 
 POR_QUE_INSTALACION = ("Eso escribe donde se instalan las skills, los plugins o los MCP de los agentes (o lo del "
-                       "guardián). Una skill entra con «agentes skill instalar <origen>», que antes la escanea con "
-                       "SkillSpector; un plugin o un MCP se le propone al usuario y lo instala él.")
+                       "guardián). Una skill se le propone al usuario y la instala él, en su terminal, con «agentes "
+                       "skill instalar <origen>», que antes la escanea con SkillSpector; un plugin o un MCP también se "
+                       "le propone y lo instala él.")
 
 
 def _instalacion(nombre: str, args: dict, textos: List[Tuple[str, str]], base: str,

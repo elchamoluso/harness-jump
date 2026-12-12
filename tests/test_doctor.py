@@ -37,12 +37,46 @@ class Remedios(Entorno):
         datos = json.loads(r.stdout)
         self.assertEqual(r.returncode, 1 if datos["fallos"] else 0)
         self.assertEqual([s["titulo"] for s in datos["secciones"]],
-                         ["Instalación", "Drive", "Reglas globales", "Agentes y kits", "Hooks", "Codex", "MCP", "Guardián de skills"])
+                         ["Instalación", "Drive", "Reglas globales", "Agentes y kits", "Credenciales de los agentes",
+                          "Hooks", "Codex", "MCP", "Guardián de skills"])
         for s in datos["secciones"]:
             for x in s["lineas"]:
                 self.assertIn(x["estado"], ("ok", "fallo", "aviso", "info"))
                 if x["estado"] in ("fallo", "aviso"):
                     self.assertTrue(x["remedio"], x["texto"])
+
+
+class Credenciales(Entorno):
+    """Los archivos de credenciales de los agentes: solo se miran sus permisos, nunca se abren ni se cambian."""
+
+    def setUp(self):
+        super().setUp()
+        self.agy = os.path.join(self.home, ".gemini", "antigravity-cli", "mcp_oauth_tokens.json")
+        self.codex = os.path.join(self.home, ".codex", "auth.json")
+        for ruta in (self.agy, self.codex):
+            escribir(ruta, "{}")
+            os.chmod(ruta, 0o600)
+        os.chmod(os.environ["AGENTES_CLAUDE_JSON"], 0o600)
+
+    def test_una_abierta_se_avisa_y_no_se_toca(self):
+        os.chmod(self.agy, 0o644)
+        avisos = [x for x in doctor._credenciales() if x.simbolo == "⚠"]
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("agy: ~/.gemini/antigravity-cli/mcp_oauth_tokens.json no es solo tuya (permisos 644", avisos[0].texto)
+        self.assertEqual(avisos[0].remedio, "chmod 600 ~/.gemini/antigravity-cli/mcp_oauth_tokens.json")
+        self.assertEqual(os.stat(self.agy).st_mode & 0o777, 0o644, "el doctor solo avisa")
+        os.chmod(self.codex, 0o620)                                   # escribirla otro también cuenta
+        self.assertEqual(len([x for x in doctor._credenciales() if x.simbolo == "⚠"]), 2)
+
+    def test_cerradas(self):
+        (linea,) = doctor._credenciales()
+        self.assertEqual((linea.simbolo, linea.texto), ("✓", "las credenciales de los agentes solo las lees tú (3 archivos)"))
+
+    def test_sin_archivos(self):
+        for ruta in (self.agy, self.codex, os.environ["AGENTES_CLAUDE_JSON"]):
+            os.remove(ruta)
+        (linea,) = doctor._credenciales()
+        self.assertEqual(linea.simbolo, "·")
 
 
 class Versiones(unittest.TestCase):

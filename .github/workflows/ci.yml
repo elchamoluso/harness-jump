@@ -35,6 +35,7 @@ jobs:
         run: |
           bash modules/gws-cuentas/tests/resolver.sh
           bash modules/gws-cuentas/tests/shim.sh
+          bash modules/gws-cuentas/tests/gcuenta.sh
           bash modules/graphify-global/tests/resolver.sh
           bash modules/graphify-global/tests/shim.sh
       - uses: actions/setup-node@v4

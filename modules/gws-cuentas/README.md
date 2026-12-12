@@ -63,7 +63,7 @@ de dos cuentas a N, añade gcloud y clasp, y hace que la elección sea automáti
    |---|---|
    | `gcuenta` | cuenta de la carpeta actual y por qué |
    | `gcuenta lista` | cuentas y reglas |
-   | `gcuenta estado [--todas]` | comprueba en vivo gws, gcloud y clasp |
+   | `gcuenta estado [--todas]` | comprueba en vivo gws, gcloud y clasp, y avisa si gcloud guarda registros en disco |
    | `gcuenta login <id> <gws\|gcloud\|clasp>` | login con el navegador de esa cuenta, **verificando el email antes de guardar** |
    | `gcuenta entrar <id>` | pestaña para iniciar sesión con esa cuenta en el navegador compartido |
    | `gcuenta nav <id> …` | [agent-browser](https://github.com/vercel-labs/agent-browser) conectado al navegador compartido; `open` añade la cuenta a la URL |
@@ -72,6 +72,7 @@ de dos cuentas a N, añade gcloud y clasp, y hace que la elección sea automáti
    | `gcuenta env [id]` | variables de la cuenta, para `eval` |
    | `gcuenta hook` | texto para el hook de Claude Code (offline) |
    | `gcuenta doctor` | revisa la instalación |
+   | `gcuenta purgar <id> [--ensayo]` | borra lo que la máquina guarda de una cuenta: sus espacios de gws, gcloud y clasp (credenciales, configuración y registros) y su estado en la caché. Solo tú, en tu terminal, escribiendo su email; `--ensayo` dice qué borraría |
 
 5. **Un navegador compartido.** Un solo Chromium (perfil `~/.agent-browser/perfiles/google`)
    tiene la sesión de Google de todas las cuentas y **se queda abierto**. agent-browser **se
@@ -138,7 +139,7 @@ cd ~/dev/gws-cuentas
 ./install.sh             # la primera vez crea ~/.config/gws-cuentas/cuentas.conf desde el ejemplo
 $EDITOR ~/.config/gws-cuentas/cuentas.conf
 ./install.sh             # crea espacios, cepos, shims, skill y hook
-bash tests/resolver.sh && bash tests/shim.sh
+bash tests/resolver.sh && bash tests/shim.sh && bash tests/gcuenta.sh
 ```
 
 La configuración (`config/cuentas.example.conf` tiene un ejemplo comentado):
@@ -178,6 +179,14 @@ gcuenta login <id> gcloud
 
 Es el `gcloud init` de esa cuenta, dentro de su espacio. `gcloud auth login <email>` rechaza
 cualquier otra cuenta antes de guardar nada.
+
+gcloud guarda en `<espacio>/logs` cada orden con su salida, y ahí pueden quedar tokens. Para que no lo haga:
+
+```bash
+GCUENTA=<id> gcloud config set core/disable_file_logging true
+```
+
+`gcuenta estado` avisa mientras siga guardándolos.
 
 ### 3. Proyecto y credencial OAuth en la consola
 
@@ -284,6 +293,10 @@ gcuenta                                                                # ¿qué 
 ```bash
 ./install.sh --desinstalar   # quita shims, hook y skill; deja credenciales y cepos
 ```
+
+Para dejar una cuenta, antes: `gcuenta purgar <id>` borra lo que la máquina guarda de ella, y te dice lo que queda a
+mano: quitarle el acceso en Google (myaccount.google.com/permissions), su sesión en el navegador compartido y su línea
+de la configuración.
 
 ## Licencia
 

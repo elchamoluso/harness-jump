@@ -48,8 +48,9 @@ esperar "--forzar" 0 "$rc"
 esperar "se lo pasa al guardián, que es quien mira si eres tú" "$ORDEN --ref $FIJADO --forzar" "$(llamadas)"
 
 salida=$(RC_AGENTES=2 instalar "$PATH_FALSO"); rc=$?
-esperar "un error del guardián" 1 "$rc"
+esperar "un error del guardián (o un agente, que no instala)" 1 "$rc"
 contiene "dice con qué salió" "salió con 2" "$salida"
+contiene "y que su mensaje está arriba" "el guardián no la instaló" "$salida"
 llamadas >/dev/null
 
 salida=$(HEAD_REMOTO=$NUEVO RC_AGENTES=3 instalar "$PATH_FALSO" --actualizar); rc=$?

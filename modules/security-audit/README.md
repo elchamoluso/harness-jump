@@ -14,10 +14,13 @@ Necesita git, Node 18 o más (para sus scripts) y SkillSpector (`bash modules/sk
 bash modules/security-audit/install.sh
 ```
 
+Lo lanzas tú, en tu terminal: el guardián no deja que un agente instale ni quite skills.
+
 - Trae el commit de `COMMIT` a una cuarentena y copia `skills/security-audit` con los enlaces resueltos (el `cp -rL`
   de su README). La escanea con SkillSpector y la deja en `~/.claude/skills/security-audit`.
-- Codex la ve en su carpeta de skills, como las demás, por un enlace a esa copia. agy no la recibe: no está entre los
-  agentes que Cloudflare probó (OpenCode, Claude Code, Codex y Pi).
+- Codex recibe su propia copia en su carpeta de skills (`agentes sincronizar`), no un enlace como las demás: la skill
+  avisa cuando se llega a ella por un enlace. Esa copia se renueva cuando cambia la de Claude, o si alguien la toca. agy
+  no la recibe: no está entre los agentes que Cloudflare probó (OpenCode, Claude Code, Codex y Pi).
 - No lanza nada ni añade reglas a ningún `AGENTS.md`.
 
 ### SkillSpector no la aprueba
@@ -46,7 +49,8 @@ pregunta. Una versión nueva, sí.
 - `install.sh --actualizar` busca el último commit de su rama principal, lo escanea y, si se instala, lo apunta en
   `COMMIT` (haz commit del cambio). Si no pasa, te da el reintento con ese commit exacto (`--commit <sha> --forzar`),
   el del informe que leíste.
-- `install.sh --desinstalar` (o `agentes skill quitar security-audit`) la quita de Claude y de Codex.
+- `install.sh --desinstalar` (o `agentes skill quitar security-audit`) la quita de Claude y de Codex. También en tu
+  terminal.
 
 ## Usarla
 
@@ -81,7 +85,7 @@ mensajes.
 - En Codex, para lanzar los revisores, la auditoría completa necesita el driver con `--sandbox danger-full-access`
   (lo explica su `DELEGATION.md`). Si no, se para en la autoprueba y dice por qué. Eso lo decides tú en cada sesión: el
   módulo no lo cambia.
-- En Codex llega por un enlace, y `plan-units` avisa de ello. La copia solo cambia con `install.sh`: no la
+- La copia de Claude solo cambia con `install.sh`, y la de Codex, con el `agentes sincronizar` siguiente: no la
   reinstales a mitad de una auditoría.
 - El escaneo de SkillSpector es estático. No es una garantía.
 
@@ -92,4 +96,5 @@ bash modules/security-audit/tests/ejecutar.sh
 ```
 
 `instalar.sh` usa un agentes, un git y un node falsos. `real.sh` usa el guardián y el SkillSpector de verdad en un HOME
-temporal, y baja de GitHub el commit fijado. Se omite si no hay SkillSpector.
+temporal, y baja de GitHub el commit fijado. Se omite si no hay SkillSpector. Si lo lanza un agente, solo comprueba que
+el guardián se niega: lo que instala corre en la CI o en tu terminal.

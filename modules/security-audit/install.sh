@@ -92,7 +92,7 @@ case $rc in
         [ "$commit" = "$fijado" ] || otra=" --commit $commit"
         fallo "no la instalo: SkillSpector no la aprueba. Lee el informe y, si la quieres igualmente, en tu terminal (no un agente): bash $kit/install.sh$otra --forzar"
         ;;
-    *) fallo "agentes skill instalar salió con $rc" ;;
+    *) fallo "el guardián no la instaló (agentes skill instalar salió con $rc): su mensaje está arriba" ;;
 esac
 if [ "$commit" != "$fijado" ]; then
     printf '%s\n' "$commit" >"$kit/COMMIT"

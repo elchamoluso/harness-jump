@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import sys
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
@@ -178,6 +179,35 @@ def _agentes(maquina: Maquina) -> List[Linea]:
     return s
 
 
+def credenciales() -> List[Tuple[str, str]]:
+    """(agente, ruta) de los archivos donde guardan sus credenciales. El doctor solo mira sus permisos: no los abre."""
+    gemini = instalar.dir_gemini()
+    return [("Claude Code", os.path.join(claude.dir_claude(), ".credentials.json")),
+            ("Claude Code", claude.ruta_claude_json()),
+            ("Codex", os.path.join(codex.home_codex(), "auth.json")),
+            ("Gemini CLI", os.path.join(gemini, "oauth_creds.json")),
+            ("agy", os.path.join(gemini, "antigravity-cli", "mcp_oauth_tokens.json"))]
+
+
+def _credenciales() -> List[Linea]:
+    """⚠ por cada archivo de credenciales que no es solo del usuario (600). Avisa y nada más: el chmod lo decide él."""
+    s: List[Linea] = []
+    vistas = 0
+    for agente, ruta in credenciales():
+        try:
+            modo = stat.S_IMODE(os.stat(ruta).st_mode)
+        except OSError:
+            continue
+        vistas += 1
+        if modo & 0o066:
+            s.append(aviso(f"{agente}: {bonita(ruta)} no es solo tuya (permisos {modo:o}; lo seguro es 600)",
+                           f"chmod 600 {bonita(ruta)}"))
+    if not s:
+        s.append(bien(f"las credenciales de los agentes solo las lees tú ({vistas} archivos)") if vistas else
+                 info("no hay credenciales de los agentes en archivos (en macOS, Claude Code las guarda en el llavero)"))
+    return s
+
+
 def _hooks(maquina: Maquina) -> List[Linea]:
     s: List[Linea] = []
     h = claude.hooks()
@@ -333,6 +363,7 @@ def comprobar(maquina: Maquina) -> List[Tuple[str, List[Linea]]]:
         ("Drive", _drive(maquina)),
         ("Reglas globales", _reglas(maquina)),
         ("Agentes y kits", _agentes(maquina)),
+        ("Credenciales de los agentes", _credenciales()),
         ("Hooks", _hooks(maquina)),
         ("Codex", _codex(maquina)),
         ("MCP", _mcp(maquina)),

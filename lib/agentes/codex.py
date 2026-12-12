@@ -454,6 +454,12 @@ def planear_reglas(validar: bool = True, cerebro: Optional[str] = None,
 
 # ---------------------------------------------------------------------- skills
 
+# Las que Codex recibe copiadas, no enlazadas. security-audit (modules/security-audit) avisa cuando se llega a su carpeta
+# por un enlace, y su README la instala con «cp -rL». La copia se renueva cuando cambia la de Claude o cuando alguien la
+# toca (por la huella del guardián, que no depende de la carpeta), y se va cuando se va la de Claude.
+COPIAS = {"security-audit"}
+
+
 def skills_deseadas() -> Dict[str, str]:
     """nombre → carpeta de cada skill global: las de usuario de Claude y las de sus plugins de usuario
     activos (las mismas que ve agy). Fuera las sincronizadas de claude.ai (synced/), que son de Claude."""
@@ -473,6 +479,7 @@ def _plan_skills():
     gestion = os.path.join(home_codex(), ".agentes-skills.json")
     registro = _leer_json(gestion) or {}
     antes: Dict[str, str] = registro.get("enlaces") or {}
+    copias_antes: Dict[str, Dict[str, str]] = registro.get("copias") or {}
     # Si el registro es de otra carpeta (sin «dir», la de antes), esos enlaces se mudan: se quitan de allí los que
     # siguen siendo nuestros (mismo destino) y aquí se crean todos.
     donde = os.path.expanduser(registro.get("dir") or DIR_SKILLS_ANTES)
@@ -483,11 +490,30 @@ def _plan_skills():
         antes = {}
     from . import guardian                    # las que no pasan, y las nuevas sin escanear, no se reparten
     ya = registro.get("enlaces") or {}
-    deseadas = {n: o for n, o in skills_deseadas().items() if guardian.permitida(o, n in ya)}
+    deseadas = {n: o for n, o in skills_deseadas().items() if guardian.permitida(o, n in ya or n in copias_antes)}
     crear: Dict[str, str] = {}
+    copiar: Dict[str, str] = {}
+    copias: Dict[str, Dict[str, str]] = {}
     ocupadas: List[str] = []
     for nombre, objetivo in deseadas.items():
         p = os.path.join(destino, nombre)
+        if nombre in COPIAS:
+            nuestra = nombre in copias_antes or (os.path.islink(p) and nombre in antes)
+            if os.path.lexists(p) and not nuestra:
+                ocupadas.append(nombre)
+                continue
+            try:
+                h = guardian.huella(objetivo)
+                al_dia = (os.path.isdir(p) and not os.path.islink(p)
+                          and (copias_antes.get(nombre) or {}).get("huella") == h and guardian.huella(p) == h)
+            except (guardian.Error, OSError):     # no se puede leer: la copia que hubiera se queda como está
+                if nombre in copias_antes:
+                    copias[nombre] = copias_antes[nombre]
+                continue
+            copias[nombre] = {"origen": objetivo, "huella": h}
+            if not al_dia:
+                copiar[nombre] = objetivo
+            continue
         if os.path.islink(p):
             if os.readlink(p) == objetivo:
                 continue
@@ -501,31 +527,58 @@ def _plan_skills():
             crear[nombre] = objetivo
     quitar = [n for n, o in antes.items() if n not in deseadas
               and os.path.islink(os.path.join(destino, n)) and os.readlink(os.path.join(destino, n)) == o]
-    final = {n: o for n, o in deseadas.items() if n not in ocupadas}
-    return destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar
+    quitar_copias = [n for n in copias_antes if n not in copias and os.path.isdir(os.path.join(destino, n))
+                     and not os.path.islink(os.path.join(destino, n))]
+    final = {n: o for n, o in deseadas.items() if n not in ocupadas and n not in COPIAS}
+    return (destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar, copias_antes, copiar,
+            copias, quitar_copias)
+
+
+def _apartar(p: str) -> None:
+    """Quita una carpeta de skill (o un enlace) sin dejarla a medias: primero la aparta y después la borra."""
+    if os.path.islink(p):
+        os.remove(p)
+    elif os.path.lexists(p):
+        vieja = os.path.join(os.path.dirname(p), f".{os.path.basename(p)}.agentes-vieja")
+        shutil.rmtree(vieja, ignore_errors=True)
+        os.rename(p, vieja)
+        shutil.rmtree(vieja, ignore_errors=True)
 
 
 def planear_skills() -> Optional[Cambio]:
-    destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar = _plan_skills()
-    if not crear and not quitar and not mudar and final == antes and registro.get("dir") == destino:
+    (destino, gestion, registro, antes, crear, quitar, ocupadas, final, donde, mudar, copias_antes, copiar, copias,
+     quitar_copias) = _plan_skills()
+    if (not crear and not quitar and not mudar and not copiar and not quitar_copias and final == antes
+            and copias == copias_antes and registro.get("dir") == destino):
         return None
 
     def aplicar():
+        from . import guardian
         os.makedirs(destino, exist_ok=True)
         for nombre, objetivo in crear.items():
             p = os.path.join(destino, nombre)
             if os.path.islink(p):
                 os.remove(p)
             os.symlink(objetivo, p)
+        for nombre, objetivo in copiar.items():
+            p = os.path.join(destino, nombre)
+            nueva = os.path.join(destino, f".{nombre}.agentes-nueva")
+            shutil.rmtree(nueva, ignore_errors=True)
+            guardian.copiar(objetivo, nueva)          # con los enlaces resueltos, como la instala el guardián
+            _apartar(p)
+            os.rename(nueva, p)
         for nombre in quitar:
             os.remove(os.path.join(destino, nombre))
+        for nombre in quitar_copias:
+            _apartar(os.path.join(destino, nombre))
         for nombre in mudar:
             os.remove(os.path.join(donde, nombre))
-        _escribir_json(gestion, {"dir": destino, "enlaces": final})
+        _escribir_json(gestion, {"dir": destino, "enlaces": final, "copias": copias})
     extra = f"; {len(ocupadas)} ya ocupadas por otras: {', '.join(ocupadas)}" if ocupadas else ""
     extra += f"; {len(mudar)} se mudan desde {DIR_SKILLS_ANTES}" if mudar else ""
-    return (f"Codex: {len(final)} skills globales en {bonita(destino)} (+{len(crear)} −{len(quitar)}{extra})",
-            destino, aplicar)
+    extra += f"; copiadas, no enlazadas: {', '.join(sorted(copias))}" if copias else ""
+    return (f"Codex: {len(final) + len(copias)} skills globales en {bonita(destino)} "
+            f"(+{len(crear) + len(copiar)} −{len(quitar) + len(quitar_copias)}{extra})", destino, aplicar)
 
 
 # ---------------------------------------------------------------------- shim

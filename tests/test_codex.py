@@ -197,6 +197,66 @@ class Skills(EntornoCodex):
         self.assertEqual(os.readlink(os.path.join(self.home, ".codex", "skills", "una")), os.path.join(sk, "una"))
         self.assertIsNone(codex.planear_skills())
 
+    def test_security_audit_va_copiada_y_al_dia(self):
+        """Avisa cuando se llega a su carpeta por un enlace (modules/security-audit): Codex lleva su propia copia."""
+        sk = os.path.join(self.home, ".claude", "skills")
+        origen = os.path.join(sk, "security-audit")
+        escribir(os.path.join(origen, "SKILL.md"), "---\nname: security-audit\n---\n")
+        escribir(os.path.join(origen, "scripts", "advise.cjs"), "v1\n")
+        escribir(os.path.join(sk, "una", "SKILL.md"), "---\nname: una\n---\n")
+        que, _, aplicar = codex.planear_skills()
+        self.assertIn("2 skills globales", que)
+        self.assertIn("copiadas, no enlazadas: security-audit", que)
+        aplicar()
+        copia = os.path.join(self.home, ".codex", "skills", "security-audit")
+        script = os.path.join(copia, "scripts", "advise.cjs")
+        self.assertFalse(os.path.islink(copia))
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".codex", "skills", "una")))
+
+        def leer(ruta):
+            with open(ruta, encoding="utf-8") as fh:
+                return fh.read()
+        self.assertEqual(leer(script), "v1\n")
+        registro = json.loads(leer(os.path.join(self.home, ".codex", ".agentes-skills.json")))
+        self.assertEqual(sorted(registro["enlaces"]), ["una"])
+        self.assertEqual(registro["copias"]["security-audit"]["origen"], origen)
+        self.assertIsNone(codex.planear_skills())
+        escribir(os.path.join(origen, "scripts", "advise.cjs"), "v2\n")      # cambia la de Claude: se renueva
+        codex.planear_skills()[2]()
+        self.assertEqual(leer(script), "v2\n")
+        escribir(script, "tocada\n")                                          # alguien toca la copia: vuelve
+        codex.planear_skills()[2]()
+        self.assertEqual(leer(script), "v2\n")
+        self.assertIsNone(codex.planear_skills())
+        self.assertEqual([n for n in os.listdir(os.path.dirname(copia)) if n.startswith(".")], [], "sin restos")
+        shutil.rmtree(origen)                                                  # si se va la de Claude, la copia también
+        codex.planear_skills()[2]()
+        self.assertFalse(os.path.lexists(copia))
+        self.assertEqual(json.loads(leer(os.path.join(self.home, ".codex", ".agentes-skills.json")))["copias"], {})
+
+    def test_el_enlace_de_antes_pasa_a_copia_y_una_ajena_no_se_pisa(self):
+        sk = os.path.join(self.home, ".claude", "skills")
+        origen = os.path.join(sk, "security-audit")
+        escribir(os.path.join(origen, "SKILL.md"), "---\nname: security-audit\n---\n")
+        destino = os.path.join(self.home, ".codex", "skills")
+        os.makedirs(destino)
+        os.symlink(origen, os.path.join(destino, "security-audit"))
+        escribir(os.path.join(self.home, ".codex", ".agentes-skills.json"),
+                 json.dumps({"dir": destino, "enlaces": {"security-audit": origen}}))   # la enlazaba antes
+        codex.planear_skills()[2]()
+        self.assertFalse(os.path.islink(os.path.join(destino, "security-audit")))
+        self.assertTrue(os.path.isfile(os.path.join(destino, "security-audit", "SKILL.md")))
+        shutil.rmtree(os.path.join(destino, "security-audit"))
+        escribir(os.path.join(self.home, ".codex", ".agentes-skills.json"), json.dumps({"dir": destino}))
+        escribir(os.path.join(destino, "security-audit", "SKILL.md"), "la puso otro")        # ajena: no se toca
+        self.assertIsNone(codex.planear_skills())
+        escribir(os.path.join(sk, "una", "SKILL.md"), "---\nname: una\n---\n")
+        que, _, aplicar = codex.planear_skills()
+        self.assertIn("ya ocupadas por otras: security-audit", que)
+        aplicar()
+        with open(os.path.join(destino, "security-audit", "SKILL.md"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "la puso otro")
+
 
 class Shim(EntornoCodex):
     def test_enlaza_el_shim_y_no_pisa_un_archivo(self):

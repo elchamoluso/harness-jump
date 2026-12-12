@@ -857,7 +857,7 @@
           title: "gws-cuentas (Multicuenta Google)",
           lead: "Selecciona automáticamente qué cuenta Google usan gws, gcloud, gsutil, bq y clasp según la carpeta en la que estás trabajando.",
           problem: "gws, gcloud y clasp usan estado global y se pisan entre cuentas personales, de estudios y de empresa.",
-          files: "bin/cuenta-shim · bin/gcuenta · lib/cuentas.sh (Bash) · 0 refs personales",
+          files: "bin/cuenta-shim · bin/gcuenta (también estado, con los registros de gcloud, y purgar) · lib/cuentas.sh (Bash) · 0 refs personales",
           mit: "Ya es público bajo licencia MIT (elchamoluso/gws-cuentas). Se integrará como módulo activable o dependencia documentada."
         },
         graphify: {
@@ -882,7 +882,7 @@
           tag: "Capa 2 · Motor Local",
           tagClass: "tag-local",
           title: "skillspector (El escáner del guardián)",
-          lead: "SkillSpector de NVIDIA escanea cada skill antes de que llegue a un agente: «agentes skill instalar» solo instala lo que pasa, y «sincronizar» escanea las nuevas o cambiadas antes de repartirlas a Codex y agy.",
+          lead: "SkillSpector de NVIDIA escanea cada skill antes de que llegue a un agente: «agentes skill instalar», que solo lanza el usuario, instala lo que pasa, y «sincronizar» escanea las nuevas o cambiadas antes de repartirlas a Codex y agy.",
           problem: "Una skill de terceros es código y texto que el agente obedece: puede llevarse variables, claves o instrucciones escondidas, y con «npx skills» o un plugin entra sin que nadie la mire.",
           files: "lib/agentes/guardian.py · modules/skillspector/install.sh (uv, Python 3.13, versión fijada) · reglas de instalación en reglas.py",
           mit: "El escáner es de NVIDIA (Apache-2.0) y no se copia: install.sh lo baja de PyPI con su versión fijada. El módulo y el guardián, MIT."
@@ -893,7 +893,7 @@
           title: "security-audit (Auditoría de seguridad)",
           lead: "La skill de Cloudflare convierte a Claude Code o a Codex en un auditor: revisa cada unidad del repo, comprueba cada hallazgo con un segundo agente y da el ataque, el impacto y el arreglo. Nunca corre sola, y antes de lanzar agentes dice lo que costará.",
           problem: "Antes de publicar una app o la web de un cliente, una revisión de seguridad a mano es lenta, y una skill de terceros instalada con cp -r puede cambiar sin que nadie la mire.",
-          files: "modules/security-audit/install.sh · COMMIT (el commit fijado) · agentes skill instalar|quitar (guardian.py)",
+          files: "modules/security-audit/install.sh · COMMIT (el commit fijado) · agentes skill instalar|quitar (guardian.py, solo el usuario) · su copia para Codex (codex.COPIAS)",
           mit: "La skill es de Cloudflare (MIT) y no se copia en el repo: install.sh la baja de GitHub en el commit fijado. El módulo, MIT."
         },
         cortafuegos: {
