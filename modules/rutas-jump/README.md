@@ -90,7 +90,9 @@ RUTAS_ROOT_3="Linux (home)|$HOME|home|2|whitelist:dev"
 RUTAS_BASE="$HOME"      # retro-compat: raíz única si NO hay ningún RUTAS_ROOT_*
 RUTAS_START_DIR=""      # dir de arranque del terminal (vacío = $HOME)
 RUTAS_PORT="7777"       # puerto del dashboard
-RUTAS_TITLE="Rutas"; RUTAS_EMOJI="🗂️"; RUTAS_ACCENT="#0070f3"   # branding
+RUTAS_TITLE="Rutas"     # branding: título,
+RUTAS_EMOJI="🗂️"        # emoji
+RUTAS_ACCENT="#0070f3"  # y color de acento
 ```
 
 Tras editarlo, recarga con `rutas-refresh` o abre una terminal nueva.

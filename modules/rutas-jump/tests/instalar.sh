@@ -163,4 +163,17 @@ mkdir -p "$T/otra/rel"
 esperar "un --base relativo se guarda absoluto y sin barra final" "$T/otra/rel" "$(en_bash "$R/rutas.config.sh" RUTAS_BASE)"
 esperar "no deja temporales" "" "$(ls -A "$T/tmp")"
 
+echo "== loader.sh y rutas-jump-stop"
+esperar "sourcear loader.sh sin RUTAS_START_DIR sale con 0" "0" "$(bash -c '. "$1" >/dev/null 2>&1; echo $?' _ "$R/loader.sh")"
+RUTAS_DIR="$M" bash -c '. "$RUTAS_DIR/rutas.lib.sh"; rutas-jump-stop' >/dev/null 2>&1
+patron=$(sed -n 2p "$T/pkill.args" 2>/dev/null)
+casa() { printf '%s\n' "$1" | grep -cE -- "$patron"; }
+esperar "pkill apunta al servidor de este módulo" "1 1" "$(casa "node $M/serve-dashboard.js") $(casa "/opt/node/bin/node $M/serve-dashboard.js")"
+esperar "y no a un editor, otro clon u otra ruta parecida" "0 0 0 0" "$(casa "vim $M/serve-dashboard.js") \
+$(casa "node /otro/clon/rutas/serve-dashboard.js") $(casa "node ${M//./X}/serve-dashboard.js") $(casa "node $M/serve-dashboard.jsx")"
+
+echo "== README"
+esperar "no junta dos asignaciones en una línea" "" \
+    "$(grep -nE '^[[:space:]]*RUTAS_[A-Z0-9_]+=.*;[[:space:]]*RUTAS_[A-Z0-9_]+=' "$R/README.md")"
+
 resumen

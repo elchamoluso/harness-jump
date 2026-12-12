@@ -199,6 +199,7 @@ sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la �
   entre comillas simples. `--base` se guarda absoluto y sin barra final.
 - El bloque del rc se reconoce por sus marcas ancladas (`# >>> rutas-jump >>>` y `# <<< rutas-jump <<<`):
   si no casan, el instalador no toca el rc ni la configuración.
+- `rutas-jump-stop`, sin unidad ni LaunchAgent, solo mata `node <RUTAS_DIR>/serve-dashboard.js`.
 
 ## Mantener actualizado (opcional)
 
