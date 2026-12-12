@@ -172,6 +172,7 @@ CAMBIA_CARPETA = re.compile(r"^(-C|-D|--chdir|--directory)$")        # env -C, s
 CAMBIA_CARPETA_PEGADA = re.compile(r"^(--chdir|--directory)=(.+)$")
 LLAVES = re.compile(r"\{[^{}]*\}")
 MAX_BASES = 32
+MAX_LLAVES = 256                     # palabras que salen de unas llaves; con más, se miran todas a la vez
 
 
 def _real(ruta: str) -> Optional[str]:
@@ -215,22 +216,24 @@ def _absolutas(valor: str, bases: Sequence[str]) -> List[str]:
     return [os.path.join(b, r) for b in bases if b]
 
 
-def _en_secrets(ruta: str, comodines: bool) -> bool:
+def _en_secrets(ruta: str, comodines: bool, llaves: bool = False) -> bool:
     """¿Está «ruta» (absoluta) en ~/secrets? Sin «.», «..» ni barras repetidas, y con los enlaces resueltos. Con
-    «comodines» (una palabra de la shell), también si sus comodines o sus llaves pueden llevar allí."""
+    «comodines» (una palabra de la shell), también si sus comodines pueden llevar allí; con «llaves», también sus
+    llaves, todas a la vez como comodines (para las que no se pudieron desplegar: salían demasiadas)."""
     secretos = _carpetas_secrets()
     lexica = "/" + os.path.normpath(ruta).lstrip("/")
     candidatas = [lexica, _real(ruta)]
     if any(c and shell.bajo(c, s) for c in candidatas for s in secretos):
         return True
-    if not comodines or not (shell.COMODIN.search(lexica) or shell.llaves(lexica)):
+    con_llaves = comodines and llaves and shell.llaves(lexica)
+    if not comodines or not (shell.COMODIN.search(lexica) or con_llaves):
         return False
-    patron = [p for p in LLAVES.sub("*", lexica).split("/") if p]
+    patron = [p for p in (LLAVES.sub("*", lexica) if con_llaves else lexica).split("/") if p]
     for s in secretos:
         partes = [p for p in s.split("/") if p]
         if len(patron) >= len(partes) and all(fnmatch.fnmatchcase(a, p) for a, p in zip(partes, patron)):
             return True
-    if shell.llaves(lexica):
+    if con_llaves:
         return False
     # ~/enl*/key, con ~/enlace -> ~/secrets: el comodín, hasta su última parte; lo de detrás no cambia adónde lleva.
     partes = lexica.split("/")
@@ -247,8 +250,9 @@ def _en_secrets(ruta: str, comodines: bool) -> bool:
 def _es_secrets(valor: str, bases: Sequence[str] = (), orden: bool = False) -> bool:
     """¿Lleva «valor» a ~/secrets o a algo de dentro? Las rutas relativas, desde cada carpeta de «bases». En una
     palabra de la shell («orden»), también lo que va tras el primer «=» (dd if=…, --file=…) o pegado a una opción
-    corta (-f/…), y adónde llevan sus comodines y sus llaves. Si mirarlo falla, cuenta como que sí: una palabra rara
-    no puede abrir la puerta (C19)."""
+    corta (-f/…), cada palabra que sale de sus llaves, desplegadas antes que la casa, como en bash ({a,b}, {1..3},
+    {~/x,y}; C21), y adónde llevan sus comodines. Si mirarlo falla, cuenta como que sí: una palabra rara no puede
+    abrir la puerta (C19)."""
     try:
         trozos = [valor]
         if orden:
@@ -257,7 +261,11 @@ def _es_secrets(valor: str, bases: Sequence[str] = (), orden: bool = False) -> b
             m = OPCION_PEGADA.match(valor)
             if m:
                 trozos.append(valor[m.end():])
-        return any(_en_secrets(r, orden) for t in trozos for r in _absolutas(t, bases))
+        palabras: List[Tuple[str, bool]] = []          # (palabra, ¿con llaves sin desplegar?)
+        for t in trozos:
+            desplegadas = shell.desplegar_llaves(t, MAX_LLAVES) if orden and shell.llaves(t) else [t]
+            palabras += [(t, True)] if desplegadas is None else [(d, False) for d in desplegadas]
+        return any(_en_secrets(r, orden, llaves) for t, llaves in palabras for r in _absolutas(t, bases))
     except (ValueError, UnicodeError, OSError):
         return True
 

@@ -184,6 +184,24 @@ class Cortafuegos(Entorno):
         for linea in ("env -S 'echo hola'", "env -S 'cat ~/.bashrc'", "sudo -u otro cat ~/.bashrc"):
             self.assertIsNone(self.orden(linea), linea)
 
+    def test_c21_las_llaves_se_despliegan_como_en_bash(self):
+        """C21 (pasada 3 del 12-dic): las llaves se miraban como «*», y «~/{dev,tmp}» parecía ~/secrets. Se despliegan
+        antes que la casa, como en bash; si salen demasiadas palabras, se miran todas a la vez, como antes."""
+        self.assertEqual(shell.desplegar_llaves("a{b,c{d,e}}f"), ["abf", "acdf", "acef"])
+        self.assertEqual(shell.desplegar_llaves("{01..03}"), ["01", "02", "03"])
+        self.assertEqual(shell.desplegar_llaves("{a..e..2}"), ["a", "c", "e"])
+        self.assertEqual(shell.desplegar_llaves("${HOME}/{a,b}"), ["${HOME}/a", "${HOME}/b"])
+        self.assertEqual(shell.desplegar_llaves("{a}x{b,"), ["{a}x{b,"])
+        self.assertIsNone(shell.desplegar_llaves("{1..5000}"))
+        for linea in ("mkdir -p ~/{dev,tmp}", "cat ~/{.bashrc,.profile}", "ls ~/{a..c}", "cp ~/x{,.bak}",
+                      "mkdir -p ~/proj/{src,tests}/{a,b}"):
+            self.assertIsNone(self.orden(linea), linea)
+        muchas = "~/{s,t}{e,f}{c,d}{r,s}{e,f}{t,u}{s,t}{,x}{,y}/key"           # 512: más de las que se despliegan
+        self.assertIsNone(shell.desplegar_llaves(muchas, cortafuegos.MAX_LLAVES))
+        for linea in ("cat ~/{secrets,x}/key", "cat ~/s{e,x}crets/key", "cat {~/secrets,x}/key",
+                      "cat {$HOME/secrets,x}/key", "cat ~/{a..z}ecrets/key", "cat ~/{secr*,x}/key", f"cat {muchas}"):
+            self.assertEqual(self.orden(linea)[0], "deny", linea)
+
     def test_la_salida_del_hook(self):
         def llamada(nombre, **args):
             return cortafuegos.principal(json.dumps({"toolCall": {"name": nombre, "args": args}, "stepIdx": 3}))

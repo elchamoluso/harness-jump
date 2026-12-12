@@ -50,6 +50,97 @@ def bajo(ruta: str, raiz: str) -> bool:
     return ruta == raiz or ruta.startswith(raiz.rstrip("/") + "/")
 
 
+SERIE = re.compile(r"^(?:(-?\d+)\.\.(-?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.(-?\d+))?$")
+
+
+class _Demasiadas(Exception):
+    pass
+
+
+def desplegar_llaves(texto: str, limite: int = 256) -> Optional[List[str]]:
+    """Las palabras que saca bash de las llaves de «texto», en su orden: listas ({a,b}), series ({1..3}, {a..e..2}),
+    unas dentro de otras y seguidas (x{a,b{c,d}}{1,2}). [texto] si no tiene; None si salen más de «limite». Como en
+    bash, «${…}» no se despliega, y unas llaves que no son lista ni serie se quedan como están."""
+    if len(texto) > 4096:
+        return None
+    try:
+        return _desplegar(texto, limite, 0)
+    except _Demasiadas:
+        return None
+
+
+def _desplegar(texto: str, limite: int, hondo: int) -> List[str]:
+    if hondo > 64:
+        raise _Demasiadas
+    llave = _primeras_llaves(texto, limite)
+    if llave is None:
+        return [texto]
+    ini, fin, partes = llave
+    colas = _desplegar(texto[fin + 1:], limite, hondo + 1)
+    salida: List[str] = []
+    for parte in partes:
+        for p in _desplegar(parte, limite, hondo + 1):
+            for c in colas:
+                salida.append(texto[:ini] + p + c)
+                if len(salida) > limite:
+                    raise _Demasiadas
+    return salida
+
+
+def _primeras_llaves(texto: str, limite: int) -> Optional[Tuple[int, int, List[str]]]:
+    """(dónde abren, dónde cierran, sus partes) de las primeras llaves que bash despliega en «texto», o None."""
+    i = 0
+    while i < len(texto):
+        if texto[i] != "{":
+            i += 1
+            continue
+        if i and texto[i - 1] == "$":                       # ${…} es una variable: hasta su «}», nada
+            cierre = texto.find("}", i)
+            if cierre < 0:
+                return None
+            i = cierre + 1
+            continue
+        nivel, comas, j = 0, [], i
+        while j < len(texto):
+            if texto[j] == "{":
+                nivel += 1
+            elif texto[j] == "}":
+                nivel -= 1
+                if not nivel:
+                    break
+            elif texto[j] == "," and nivel == 1:
+                comas.append(j)
+            j += 1
+        if j < len(texto):
+            if comas:
+                cortes = [i] + comas + [j]
+                return i, j, [texto[a + 1:b] for a, b in zip(cortes, cortes[1:])]
+            serie = _serie(texto[i + 1:j], limite)
+            if serie is not None:
+                return i, j, serie
+        i += 1                                              # sin cerrar, o ni lista ni serie: «{» es una letra
+    return None
+
+
+def _serie(cuerpo: str, limite: int) -> Optional[List[str]]:
+    """{1..10}, {01..10} (con ceros, todas igual de anchas), {a..e} y su paso ({1..10..2}), como bash; o None."""
+    m = SERIE.match(cuerpo)
+    if not m:
+        return None
+    paso = abs(int(m.group(5) or 1)) or 1
+    if m.group(1) is not None:
+        a, b = int(m.group(1)), int(m.group(2))
+        if abs(b - a) // paso + 1 > limite:
+            raise _Demasiadas
+        ceros = any(len(x.lstrip("-")) > 1 and x.lstrip("-").startswith("0") for x in (m.group(1), m.group(2)))
+        ancho = max(len(m.group(1)), len(m.group(2))) if ceros else 0
+        return [f"{n:0{ancho}d}" for n in (range(a, b + 1, paso) if a <= b else range(a, b - 1, -paso))]
+    a, b = ord(m.group(3)), ord(m.group(4))
+    if abs(b - a) // paso + 1 > limite:
+        raise _Demasiadas
+    return [chr(n) for n in (range(a, b + 1, paso) if a <= b else range(a, b - 1, -paso))]
+
+
 # --- El lexer ---------------------------------------------------------------------------------------------------
 class Palabra(str):
     """Una palabra de la shell, sin comillas. «subs»: las líneas de sus sustituciones ($(…), `…`, <(…), ${…} y las de
