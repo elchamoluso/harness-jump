@@ -1553,7 +1553,10 @@ def _tar(t: List[str], base: str) -> List[Optional[str]]:
                   "--delete"}:
         salidas += [v for v in archivos if v != "-"]
         if "--remove-files" in nombres:
+            if nombres & {"-C", "--directory", "-T", "--files-from"}:
+                return [None]                # borra según por dónde lleven los -C, o lo que diga una lista (C25)
             salidas += [ARBOL + p for p in pos]
+            salidas += [ARBOL + v if v else None for n, v in ops if n == "--add-file"]    # también lo que añade (C25)
         return salidas
     if nombres & {"-x", "--extract", "--get"}:
         if nombres & {"-O", "--to-stdout"}:

@@ -941,6 +941,21 @@ class Encargos(Entorno):
                 "zip -r out.zip src -x '*.o' '*.c'", "zip -- out.zip a", "wget --warc-tempdir=tmp --warc-file=w http://x/",
                 "install -s a b")
 
+    def test_c25_tar_remove_files_borra_tambien_lo_de_add_file(self):
+        """C25 (pasada 6 del 12-dic): con --remove-files, tar borra también lo que añade --add-file, y desde C10 esa
+        palabra es el valor de la opción, no un posicional: no se miraba, ni en «solo-lectura». Tampoco se sabe qué
+        borra si un -C cambia de carpeta por el camino o la lista viene de -T."""
+        f = self.fuera
+        self.no(f"tar -cf /dev/null --remove-files --add-file {f}/victima",
+                f"tar -cf /dev/null --remove-files --add-file={f}/victima",
+                f"tar -cf /dev/null --remove-f --add-f {f}/victima",
+                f"tar -cf x.tar -C {f} --remove-files victima", "tar -cf x.tar --remove-files -T lista",
+                f"tar -cf /dev/null --remove-files {f}/victima")
+        self.si("tar -cf x.tar --remove-files --add-file a", f"tar -cf x.tar --add-file {f}/leido",
+                f"tar -cf x.tar -C {f} leido", "tar -cf x.tar -T lista", "tar -cf x.tar --remove-files a b")
+        self.alcance({"trabajo": "t1", "raices": [self.repo], "aprobar": "solo-lectura", "tmp": False})
+        self.no(f"tar -cf /dev/null --remove-files --add-file {f}/victima")
+
     @unittest.skipUnless(POLITICA and NODE, "sin el plugin agy (lib/policy.mjs) o sin node en esta máquina")
     def test_codex3_lo_que_el_cortafuegos_no_mira_lo_para_el_broker(self):
         """Opción A de la 3.ª revisión: el cortafuegos solo sigue lo que escriben las órdenes que conoce; flock, una
