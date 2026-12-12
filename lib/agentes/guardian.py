@@ -30,6 +30,8 @@ código. Es una barrera contra los despistes y lo más obvio, no un sandbox: lo 
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
+import copy
 import datetime
 import hashlib
 import json
@@ -41,7 +43,12 @@ import stat
 import subprocess
 import sys
 import tempfile
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover — Windows
+    fcntl = None  # type: ignore[assignment]
 
 from . import claude
 from .runmark import atomic_write_text
@@ -293,27 +300,54 @@ def huella(carpeta: str, reg: Optional["Registro"] = None) -> str:
 
 
 # --- El registro ------------------------------------------------------------------------------------------------------
+SECCIONES = ("escaneos", "firmas", "instaladas", "aceptadas")
+_FALTA = object()
+
+
+def _leer_registro(ruta: str) -> Dict[str, Any]:
+    datos: Any = None
+    texto = leer_texto(ruta)
+    if texto:
+        try:
+            datos = json.loads(texto)
+        except ValueError:
+            datos = None
+    if not isinstance(datos, dict):
+        datos = {}
+    for k in SECCIONES:
+        if not isinstance(datos.get(k), dict):
+            datos[k] = {}
+    datos["version"] = 1
+    return datos
+
+
+@contextlib.contextmanager
+def _cerrojo(ruta: str) -> Iterator[None]:
+    """Un cerrojo entre procesos (flock) sobre «ruta» mientras dura el bloque. Se suelta al cerrar, también si el
+    proceso muere."""
+    fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 class Registro:
     """~/.local/share/agentes/guardian/registro.json: los escaneos (por huella), las firmas, lo instalado y lo
-    aceptado. Los informes de SkillSpector, al lado, en informes/."""
+    aceptado. Los informes de SkillSpector, al lado, en informes/.
+
+    Varias órdenes pueden tenerlo abierto a la vez: un «agentes skill revisar» de una hora mientras el usuario acepta
+    o instala una skill. Por eso guardar() no escribe lo que leyó al empezar: con el cerrojo (registro.lock), relee el
+    archivo, le pone encima solo lo que cambió este proceso desde que lo leyó (o desde su último guardar()) y lo
+    escribe. Lo que escribieron los demás entretanto se queda, y este proceso también lo ve desde ese momento."""
 
     def __init__(self) -> None:
         self.ruta = ruta_registro()
         self.cambiado = False
-        datos: Any = None
-        texto = leer_texto(self.ruta)
-        if texto:
-            try:
-                datos = json.loads(texto)
-            except ValueError:
-                datos = None
-        if not isinstance(datos, dict):
-            datos = {}
-        for k in ("escaneos", "firmas", "instaladas", "aceptadas"):
-            if not isinstance(datos.get(k), dict):
-                datos[k] = {}
-        datos["version"] = 1
-        self.datos: Dict[str, Any] = datos
+        self.datos: Dict[str, Any] = _leer_registro(self.ruta)
+        self.base: Dict[str, Any] = copy.deepcopy(self.datos)     # lo leído: guardar() compara con esto
 
     def escaneo(self, h: str) -> Optional[Dict[str, Any]]:
         """El último escaneo de esa huella con la versión de SkillSpector de ahora, o None."""
@@ -331,11 +365,27 @@ class Registro:
         return e.get("veredicto") if e else None
 
     def guardar(self) -> None:
-        if not self.cambiado:
+        if not self.cambiado or not self.ruta:        # sin ruta: la copia en memoria de un hilo de revisar()
             return
         os.makedirs(os.path.dirname(self.ruta), mode=0o700, exist_ok=True)
-        atomic_write_text(self.ruta, json.dumps(self.datos, indent=1, ensure_ascii=False, sort_keys=True) + "\n",
-                          mode=0o600)
+        with _cerrojo(os.path.join(os.path.dirname(self.ruta), "registro.lock")):
+            datos = _leer_registro(self.ruta)
+            for seccion in SECCIONES:
+                mio, antes, ahora = self.datos[seccion], self.base[seccion], datos[seccion]
+                for clave in set(mio) | set(antes):
+                    valor = mio.get(clave, _FALTA)
+                    if valor == antes.get(clave, _FALTA):
+                        continue
+                    if valor is _FALTA:
+                        ahora.pop(clave, None)
+                    else:
+                        ahora[clave] = valor
+            atomic_write_text(self.ruta, json.dumps(datos, indent=1, ensure_ascii=False, sort_keys=True) + "\n",
+                              mode=0o600)
+        for seccion in SECCIONES:                     # en su sitio: quien tenga una sección a mano la ve al día
+            self.datos[seccion].clear()
+            self.datos[seccion].update(datos[seccion])
+        self.base = copy.deepcopy(self.datos)
         self.cambiado = False
 
 

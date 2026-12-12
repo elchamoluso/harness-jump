@@ -6,7 +6,9 @@ import os
 import stat
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -645,6 +647,116 @@ class Cli(Guardian):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertEqual(cli.main(["skill", "quitar", "fechas"]), 2)
         self.assertIn("no la instaló el guardián", err.getvalue())
+
+
+ESCRITOR = r'''
+import os, sys, time
+sys.path.insert(0, sys.argv[1])
+from agentes import guardian
+seccion, prefijo, n, senal = sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
+reg = guardian.Registro()                  # abierto todo el rato, como un «skill revisar»
+print("listo", flush=True)
+while not os.path.exists(senal):
+    time.sleep(0.01)
+for i in range(n):
+    reg.datos[seccion][f"{prefijo}-{i}"] = {"i": i}
+    reg.cambiado = True
+    reg.guardar()
+'''
+
+
+class RegistroCompartido(Entorno):
+    """Varias órdenes con el registro abierto a la vez. El 12-dic, un «agentes skill revisar» de una hora se comió un
+    «aceptar» y una instalación forzada que el usuario hizo mientras: guardaba lo que había leído al empezar."""
+
+    def guardar(self, reg):
+        reg.cambiado = True
+        reg.guardar()
+
+    def test_un_escaneo_largo_no_se_come_lo_que_acepta_o_instala_el_usuario(self):
+        largo = guardian.Registro()
+        aceptar = guardian.Registro()
+        aceptar.datos["aceptadas"]["h-ad"] = {"nombre": "ad-creative"}
+        self.guardar(aceptar)
+        instalar = guardian.Registro()
+        instalar.datos["instaladas"]["security-audit"] = {"huella": "h-sa", "forzada": True}
+        instalar.datos["aceptadas"]["h-sa"] = {"nombre": "security-audit"}
+        self.guardar(instalar)
+        largo.datos["escaneos"]["h-x"] = {"veredicto": "segura"}
+        self.guardar(largo)
+        datos = guardian.Registro().datos
+        self.assertEqual(sorted(datos["aceptadas"]), ["h-ad", "h-sa"])
+        self.assertIn("security-audit", datos["instaladas"])
+        self.assertIn("h-x", datos["escaneos"])
+        self.assertIn("h-ad", largo.datos["aceptadas"], "y el escaneo largo lo ve desde que guarda")
+        carpeta = guardian.dir_guardian()
+        for nombre in ("registro.json", "registro.lock"):
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.join(carpeta, nombre)).st_mode), 0o600, nombre)
+
+    def test_lo_que_otro_quita_no_vuelve(self):
+        antes = guardian.Registro()
+        antes.datos["instaladas"]["vieja"] = {"huella": "h-v"}
+        self.guardar(antes)
+        largo = guardian.Registro()
+        quitar = guardian.Registro()
+        del quitar.datos["instaladas"]["vieja"]
+        self.guardar(quitar)
+        largo.datos["escaneos"]["h-x"] = {"veredicto": "segura"}
+        self.guardar(largo)
+        self.assertNotIn("vieja", guardian.Registro().datos["instaladas"])
+
+    def test_cada_guardar_lleva_solo_lo_nuevo(self):
+        largo = guardian.Registro()
+        largo.datos["escaneos"]["a"] = {"veredicto": "segura"}
+        self.guardar(largo)
+        otro = guardian.Registro()
+        otro.datos["escaneos"]["a"] = {"veredicto": "no-instalar"}
+        self.guardar(otro)
+        largo.datos["escaneos"]["b"] = {"veredicto": "segura"}
+        self.guardar(largo)
+        escaneos = guardian.Registro().datos["escaneos"]
+        self.assertEqual(escaneos["a"]["veredicto"], "no-instalar", "lo que ya guardó no vuelve a pisar lo de otro")
+        self.assertIn("b", escaneos)
+
+    def test_sin_cambios_no_escribe(self):
+        reg = guardian.Registro()
+        reg.guardar()
+        self.assertFalse(os.path.exists(guardian.ruta_registro()))
+
+    def test_el_cerrojo_hace_esperar_al_otro_proceso(self):
+        os.makedirs(guardian.dir_guardian(), exist_ok=True)
+        senal = os.path.join(self.tmp, "ya")
+        escribir(senal)
+        orden = [sys.executable, "-I", "-c", ESCRITOR, os.path.join(KIT, "lib"), "aceptadas", "h", "1", senal]
+        with guardian._cerrojo(os.path.join(guardian.dir_guardian(), "registro.lock")):
+            p = subprocess.Popen(orden, stdout=subprocess.PIPE, text=True)
+            self.addCleanup(p.kill)
+            self.assertEqual(p.stdout.readline().strip(), "listo")
+            time.sleep(0.5)
+            self.assertIsNone(p.poll(), "espera a que se suelte el cerrojo")
+            self.assertEqual(guardian.Registro().datos["aceptadas"], {})
+        p.communicate(timeout=30)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("h-0", guardian.Registro().datos["aceptadas"])
+
+    def test_dos_procesos_a_la_vez(self):
+        senal = os.path.join(self.tmp, "ya")
+        n = 50
+        procesos = []
+        for seccion, prefijo in (("escaneos", "revisar"), ("aceptadas", "aceptar")):
+            p = subprocess.Popen([sys.executable, "-I", "-c", ESCRITOR, os.path.join(KIT, "lib"), seccion, prefijo,
+                                  str(n), senal], stdout=subprocess.PIPE, text=True)
+            self.addCleanup(p.kill)
+            procesos.append(p)
+        for p in procesos:                   # los dos han leído el registro (vacío) antes de que nadie escriba
+            self.assertEqual(p.stdout.readline().strip(), "listo")
+        escribir(senal)
+        for p in procesos:
+            p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0)
+        datos = guardian.Registro().datos
+        self.assertEqual(set(datos["escaneos"]), {f"revisar-{i}" for i in range(n)})
+        self.assertEqual(set(datos["aceptadas"]), {f"aceptar-{i}" for i in range(n)})
 
 
 class Cadena(unittest.TestCase):

@@ -26,7 +26,7 @@ mañana sale una versión maliciosa de alguna de sus ~76 dependencias, aquí no 
 |---|---|
 | El escáner | `~/.local/share/agentes/bin/skillspector`, fuera del `PATH`. El guardián lo llama por esa ruta, y ninguna variable puede cambiárselo por otro |
 | Su entorno | `~/.local/share/agentes/uv-tools/` |
-| El registro (escaneos, instaladas, aceptadas) | `~/.local/share/agentes/guardian/registro.json` (solo lo lee el usuario: 0600) |
+| El registro (escaneos, instaladas, aceptadas) | `~/.local/share/agentes/guardian/registro.json` (solo lo lee el usuario: 0600). Con su cerrojo, `registro.lock`, varias órdenes lo escriben a la vez sin pisarse: cada una pone solo lo suyo |
 | Los informes de SkillSpector | `~/.local/share/agentes/guardian/informes/` |
 | La cuarentena | `~/.cache/agentes/cuarentena/`: lo que se baja se escanea aquí, y se borra al terminar |
 
