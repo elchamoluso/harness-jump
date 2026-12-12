@@ -14,16 +14,31 @@ import re
 from dataclasses import dataclass
 from typing import Any, List, Tuple
 
-# (tipo, patrón). Del más concreto al más general: sk-ant- antes que sk-.
+# Una clave privada PEM (RSA, EC, OPENSSH, PKCS#8, cifrada…) o PGP («PRIVATE KEY BLOCK»).
+_PEM_TIPO = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?"
+_PEM_BEGIN = r"-----BEGIN " + _PEM_TIPO + r"-----"
+# Un salto de línea, de verdad o escrito: «\n» dentro de un JSON (el private_key de una cuenta de servicio).
+_SALTO = r"(?:\r?\n|\\r\\n|\\n)"
+# Sin END (un texto cortado), una línea de la clave: una cabecera PEM o PGP («Proc-Type: 4,ENCRYPTED», «Version: …»),
+# o base64: larga, o corta y al final de su línea (la última), para no llevarse la primera palabra de lo que siga.
+_PEM_LINEA = (r"(?:" + _SALTO + r")+[ \t]*(?:[A-Za-z][A-Za-z0-9-]*:[ \t][^\r\n\\]*|[A-Za-z0-9+/=]{20,}"
+              r"|[A-Za-z0-9+/=]+[ \t]*(?=[\r\n\\\"'`,;)\]}]|\Z))")
+
+# (tipo, patrón). Del más concreto al más general: sk-ant- antes que sk-. Si dos se solapan, se funden en un tramo
+# (buscar), así que el orden solo decide el nombre cuando dos tramos miden lo mismo.
 PATRONES: Tuple[Tuple[str, "re.Pattern[str]"], ...] = tuple((tipo, re.compile(p)) for tipo, p in (
-    ("clave privada PEM", r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
+    # El bloque entero, de BEGIN a END: el cuerpo no lleva cinco guiones seguidos, así que llega al primer END sin
+    # volver atrás más de una vez por cabecera.
+    ("clave privada PEM", _PEM_BEGIN + r"[^-]*(?:-(?!----)[^-]*)*-----END " + _PEM_TIPO + r"-----"),
+    ("clave privada PEM", _PEM_BEGIN + r"(?:" + _PEM_LINEA + r")*"),
     ("clave de Anthropic", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
     # Con al menos un dígito y 32 caracteres: un nombre como «sk-review-pull-requests» no es una clave.
     ("clave de OpenAI", r"\bsk-(?:proj-|svcacct-|admin-)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}"),
     ("token de GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})"),
-    ("clave de Google", r"\bAIza[0-9A-Za-z_-]{35}"),
+    ("clave de Google", r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])"),
     ("secreto OAuth de Google", r"\bGOCSPX-[A-Za-z0-9_-]{20,}"),
-    ("token OAuth de Google", r"\bya29\.[0-9A-Za-z_-]{20,}"),
+    # Con puntos dentro (ya29.c.…, de gcloud o de una cuenta de servicio), pero sin el punto que cierra una frase.
+    ("token OAuth de Google", r"\bya29\.[0-9A-Za-z_.-]{19,}[0-9A-Za-z_-]"),
     ("clave de AWS", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     ("token de Slack", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     ("clave de Stripe", r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
@@ -43,18 +58,30 @@ class Hallazgo:
 
 
 def buscar(texto: str) -> List[Hallazgo]:
-    """Los secretos que parece haber en «texto», sin solaparse, en orden."""
+    """Los secretos que parece haber en «texto», en orden y sin solaparse: dos tramos que se solapan se funden en uno
+    (un «Bearer …» que lleva dentro un «ya29.…» se tacha entero), con el nombre del más largo."""
     if not texto:
         return []
+    tramos = [(m.start(), m.end(), orden, tipo) for orden, (tipo, patron) in enumerate(PATRONES)
+              for m in patron.finditer(texto) if m.end() > m.start()]
+    # Por dónde empiezan; a igual comienzo, el más largo y, si miden lo mismo, el patrón de antes.
+    tramos.sort(key=lambda t: (t[0], -t[1], t[2]))
+    fundidos: List[List[Any]] = []          # [inicio, fin, tipo, largo del tramo que le da el tipo]
+    for inicio, fin, _, tipo in tramos:
+        if fundidos and inicio < fundidos[-1][1]:
+            ultimo = fundidos[-1]
+            ultimo[1] = max(ultimo[1], fin)
+            if fin - inicio > ultimo[3]:
+                ultimo[2], ultimo[3] = tipo, fin - inicio
+            continue
+        fundidos.append([inicio, fin, tipo, fin - inicio])
     hallados: List[Hallazgo] = []
-    ocupado: List[Tuple[int, int]] = []
-    for tipo, patron in PATRONES:
-        for m in patron.finditer(texto):
-            if any(m.start() < f and i < m.end() for i, f in ocupado):
-                continue
-            ocupado.append((m.start(), m.end()))
-            hallados.append(Hallazgo(tipo, m.start(), m.end(), texto.count("\n", 0, m.start()) + 1))
-    return sorted(hallados, key=lambda h: h.inicio)
+    linea, contado = 1, 0                   # las líneas, contadas una sola vez: un texto largo no es cuadrático
+    for inicio, fin, tipo, _ in fundidos:
+        linea += texto.count("\n", contado, inicio)
+        contado = inicio
+        hallados.append(Hallazgo(tipo, inicio, fin, linea))
+    return hallados
 
 
 def hay(texto: str) -> bool:

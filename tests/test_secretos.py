@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import apoyo  # noqa: F401
@@ -20,6 +21,19 @@ GOOGLE = "AI" + "za" + "S" * 35
 AWS = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
 PEM = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
 BEARER = "Authorization: " + "Bearer " + "abc.DEF-ghi_" * 3
+# Un token OAuth de Google como los de gcloud o de una cuenta de servicio: con puntos dentro.
+YA29 = "ya" + "29." + "c." + "b0AXv0zT" + "Kq7" * 8 + "." + "Hx2_" * 6 + "-Zw9" * 4
+
+
+def pem(tipo="", cuerpo=4, cabeceras=(), fin=True):
+    """Un bloque PEM de mentira: cabecera, cabeceras PEM opcionales (con su línea en blanco), líneas base64 y END."""
+    lineas = ["-----BEGIN " + tipo + "PRIVATE KEY" + (" BLOCK" if tipo == "PGP " else "") + "-----"]
+    if cabeceras:
+        lineas += list(cabeceras) + [""]
+    lineas += [("MIIEvQIB" + str(i) + "Kq7/" * 14)[:64] for i in range(cuerpo)] + ["=Zx9Q"]
+    if fin:
+        lineas.append("-----END " + tipo + "PRIVATE KEY" + (" BLOCK" if tipo == "PGP " else "") + "-----")
+    return "\n".join(lineas)
 
 
 class Buscar(unittest.TestCase):
@@ -43,6 +57,89 @@ class Buscar(unittest.TestCase):
         self.assertNotIn(GITHUB, t)
         self.assertEqual(t, "cat ~/x [secreto tachado: clave de OpenAI] y [secreto tachado: token de GitHub]")
         self.assertEqual(secretos.tachar_todo({"a": [f"x {AWS}"], "n": 3}), {"a": ["x [secreto tachado: clave de AWS]"], "n": 3})
+
+
+class ClavesPEM(unittest.TestCase):
+    """P1-1 (revisión 4): de una clave PEM se tachaba la cabecera y el cuerpo quedaba en claro."""
+
+    def assertSinClave(self, texto):
+        for trozo in ("MIIEvQIB", "Kq7/", "Zx9Q", "PRIVATE KEY", "Proc-Type", "DEK-Info", "Version"):
+            self.assertNotIn(trozo, texto)
+
+    def test_el_bloque_entero_de_begin_a_end(self):
+        for tipo in ("", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED ", "PGP "):
+            with self.subTest(tipo=tipo):
+                t = secretos.tachar(f"antes\n{pem(tipo)}\ndespués\n")
+                self.assertEqual(t, "antes\n[secreto tachado: clave privada PEM]\ndespués\n")
+
+    def test_con_cabeceras_pem_o_pgp(self):
+        for tipo, cabeceras in (("RSA ", ("Proc-Type: 4,ENCRYPTED", "DEK-Info: AES-128-CBC,0A1B2C3D4E5F6A7B")),
+                                ("PGP ", ("Version: GnuPG v2", "Comment: https://example.org/clave"))):
+            for fin in (True, False):
+                with self.subTest(tipo=tipo, fin=fin):
+                    t = secretos.tachar(f"x {pem(tipo, cabeceras=cabeceras, fin=fin)}\n")
+                    self.assertEqual(t, "x [secreto tachado: clave privada PEM]\n")
+
+    def test_dentro_de_un_json_con_los_saltos_escritos(self):
+        """El private_key de una cuenta de servicio de Google: la clave va en una cadena, con «\\n»."""
+        datos = json.dumps({"type": "service_account", "private_key": pem() + "\n", "client_id": "123"})
+        t = secretos.tachar(datos)
+        self.assertSinClave(t)
+        self.assertEqual(json.loads(t)["private_key"], "[secreto tachado: clave privada PEM]\n")
+        self.assertEqual(json.loads(t)["client_id"], "123")
+        cortado = secretos.tachar(json.dumps({"k": pem(fin=False)})[:-9])
+        self.assertSinClave(cortado)
+
+    def test_sin_end_tambien_las_lineas_que_siguen(self):
+        for final in ("", "\n", "\n\nY aquí sigue el texto.\n", "\n\"} y más"):
+            with self.subTest(final=final):
+                t = secretos.tachar("x\n" + pem(fin=False) + final)
+                self.assertSinClave(t)
+                self.assertEqual(t, "x\n[secreto tachado: clave privada PEM]" + final)
+
+    def test_sin_retroceso_catastrofico(self):
+        cabecera = "-----BEGIN " + "RSA PRIVATE KEY-----"
+        b64 = ("MIIEvQIB" + "Kq7/" * 14)[:64]
+        for nombre, texto in (
+            ("un bloque sin END", cabecera + ("\n" + b64) * 16_000),
+            ("muchas cabeceras sin END", (cabecera + "\n") * 35_000),
+            ("una cabecera y un megabyte sin guiones", cabecera + "x" * 1_000_000),
+            ("guiones de cuatro en cuatro", cabecera + "----x" * 200_000),
+            ("saltos de línea", cabecera + "\n" * 1_000_000),
+            ("saltos escritos", cabecera + "\\n" * 500_000),
+            ("comienzos de cabecera", "-----BEGIN " * 90_000),
+            ("bloques enteros", (pem("RSA ") + "\n") * 2_500),
+        ):
+            with self.subTest(nombre=nombre):
+                t0 = time.perf_counter()
+                secretos.buscar(texto)
+                self.assertLess(time.perf_counter() - t0, 1.0)
+
+
+class Solapes(unittest.TestCase):
+    """P1-2 (revisión 4): «ya29.» con puntos se escapaba, y un tramo corto que se solapaba anulaba al largo."""
+
+    def test_ya29_con_puntos_y_sin_comerse_el_punto_final(self):
+        self.assertEqual(secretos.tachar(f"el token {YA29}."), "el token [secreto tachado: token OAuth de Google].")
+        corto = "ya" + "29." + "c.b0" + "Ab3_" * 6
+        self.assertEqual(secretos.tachar(f"({corto})"), "([secreto tachado: token OAuth de Google])")
+
+    def test_aiza_con_limite_al_final(self):
+        self.assertEqual([h.tipo for h in secretos.buscar(f"key={GOOGLE}&x=1")], ["clave de Google"])
+        self.assertEqual(secretos.buscar(GOOGLE + "Qz9"), [])          # 42 caracteres no son una clave de Google
+
+    def test_un_bearer_que_contiene_otro_secreto_se_tacha_entero(self):
+        for dentro in (YA29, GOOGLE + "-mas-token-9", AWS + ".resto-del-token-42"):
+            with self.subTest(dentro=dentro[:6]):
+                t = secretos.tachar(f"curl -H 'Authorization: Bearer {dentro}' https://x")
+                self.assertEqual(t, "curl -H 'Authorization: [secreto tachado: token Bearer]' https://x")
+
+    def test_los_solapes_se_funden(self):
+        [h] = secretos.buscar(f"Bearer {AWS}.resto-del-token-42 y más")
+        self.assertEqual((h.tipo, h.inicio), ("token Bearer", 0))
+        hallados = secretos.buscar(f"a {GITHUB}\nb {YA29}\nc {OPENAI}")
+        self.assertEqual([(h.tipo, h.linea) for h in hallados],
+                         [("token de GitHub", 1), ("token OAuth de Google", 2), ("clave de OpenAI", 3)])
 
 
 class Escrituras(unittest.TestCase):
