@@ -22,6 +22,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `rutas.generated.sh` | Aliases `cd-*` autogenerados (raíz + nivel 2) | **Autogenerado** · gitignored |
 | `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
+| `config.js` | Lector compartido de `rutas.config.sh` con reglas de comillas de bash (`readConfig`; Node, **runtime sin npm**) | Estable |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
 | `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave`; nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
 | `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/` | Raramente |
@@ -189,8 +190,8 @@ sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la �
 ## Instalador y configuración
 
 `rutas.config.sh` lo sourcean bash y zsh (`loader.sh`, `regenerate-rutas.sh`) y lo lee `readConfig` de
-`generate-dashboard.js` **con las mismas reglas de comillas** (y `$HOME`), sin ejecutarlo. Reglas
-(`tests/instalar.sh`; no quites nada):
+`config.js` (usado por `generate-dashboard.js` y `serve-dashboard.js`) **con las mismas reglas de comillas**
+(y `$HOME`), sin ejecutarlo. Reglas (`tests/instalar.sh`; no quites nada):
 
 - `install.sh` **no reescribe** `rutas.config.sh`: al reinstalar cambia en su sitio solo `RUTAS_BASE`,
   `RUTAS_PORT`, `RUTAS_TITLE`, `RUTAS_EMOJI` y `RUTAS_ACCENT`, y solo las que cambian. Lo demás

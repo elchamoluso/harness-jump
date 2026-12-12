@@ -44,7 +44,7 @@ esc_dq() {
 # Para lo que se imprime para copiar y pegar en una terminal: entre comillas simples.
 esc_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 # Lo que va entre comillas en rutas.config.sh o en el rc no puede llevar saltos de línea: partiría la
-# asignación, y generate-dashboard.js lee la configuración línea a línea.
+# asignación, y config.js (generate-dashboard.js y serve-dashboard.js) la lee línea a línea.
 una_linea() {
     case "$2" in
         *$'\n'* | *$'\r'*) echo "✗ $1 no puede llevar un salto de línea." >&2; exit 1 ;;

@@ -302,6 +302,7 @@ install.sh              Instalador cross-platform
 loader.sh               Punto de entrada (lo sourcea tu shell rc)
 regenerate-rutas.sh     Escanea la base → genera los aliases cd-*
 rutas.lib.sh            Funciones (rutas-jump, rutas-help, rutas-refresh…)
+config.js               Lector compartido de rutas.config.sh con reglas de bash (Node, runtime sin npm)
 generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
 serve-dashboard.js      Sirve el dashboard por HTTP (Node, runtime sin npm)
 dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/

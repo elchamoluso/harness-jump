@@ -118,4 +118,56 @@ contiene "avisa de que lo ignora" "RUTAS_HOST" "$(cat "$T/serve2.log")"
 kill "$srv2" 2>/dev/null
 wait "$srv2" 2>/dev/null
 
+echo "== el puerto de rutas.config.sh se lee como bash"
+puerto3=$(puerto_libre)
+cat >"$R/rutas.config.sh" <<EOF
+RUTAS_ROOT_1="Uno|$U||2|"
+RUTAS_PORT='$puerto3'
+EOF
+env -u RUTAS_PORT node "$R/serve-dashboard.js" >"$T/serve3.log" 2>&1 &
+srv3=$!
+trap 'kill "$srv3" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 50); do
+    curl -fs "http://127.0.0.1:$puerto3/health" >/dev/null 2>&1 && break
+    kill -0 "$srv3" 2>/dev/null || break
+    sleep 0.1
+done
+esperar "con comillas simples en rutas.config.sh responde en ese puerto" "ok" "$(curl -fs "http://127.0.0.1:$puerto3/health" 2>/dev/null)"
+kill "$srv3" 2>/dev/null
+wait "$srv3" 2>/dev/null
+
+puerto_otro=$(puerto_libre)
+puerto4=$(puerto_libre)
+while [ "$puerto4" = "$puerto_otro" ]; do puerto4=$(puerto_libre); done
+cat >"$R/rutas.config.sh" <<EOF
+RUTAS_ROOT_1="Uno|$U||2|"
+RUTAS_PORT="$puerto_otro"
+RUTAS_PORT=$puerto4
+EOF
+env -u RUTAS_PORT node "$R/serve-dashboard.js" >"$T/serve4.log" 2>&1 &
+srv4=$!
+trap 'kill "$srv4" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 50); do
+    curl -fs "http://127.0.0.1:$puerto4/health" >/dev/null 2>&1 && break
+    kill -0 "$srv4" 2>/dev/null || break
+    sleep 0.1
+done
+esperar "con dos asignaciones en rutas.config.sh gana la última" "ok" "$(curl -fs "http://127.0.0.1:$puerto4/health" 2>/dev/null)"
+kill "$srv4" 2>/dev/null
+wait "$srv4" 2>/dev/null
+
+puerto5=$(puerto_libre)
+while [ "$puerto5" = "$puerto4" ]; do puerto5=$(puerto_libre); done
+RUTAS_PORT=$puerto5 node "$R/serve-dashboard.js" >"$T/serve5.log" 2>&1 &
+srv5=$!
+trap 'kill "$srv5" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 50); do
+    curl -fs "http://127.0.0.1:$puerto5/health" >/dev/null 2>&1 && break
+    kill -0 "$srv5" 2>/dev/null || break
+    sleep 0.1
+done
+esperar "RUTAS_PORT del entorno sigue mandando sobre rutas.config.sh" "ok" "$(curl -fs "http://127.0.0.1:$puerto5/health" 2>/dev/null)"
+kill "$srv5" 2>/dev/null
+wait "$srv5" 2>/dev/null
+
 resumen
