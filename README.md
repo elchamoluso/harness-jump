@@ -22,7 +22,7 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 
 1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (global rules), `proyectos.json` (project map, silos, `@Project` delegated memory), `mcp.json` (glob-scoped MCP servers), `rules.json` (configurable firewall rules), `sub_agents/*/AGENT.md` (declarative subagents), `evals/starter.json`, `maquinas/*.md`, and `memoria/`.
-2. **Zero-Dependency Core Engine (`lib/agentes/` · 33 Python modules, ~10.900 LOC)**
+2. **Zero-Dependency Core Engine (`lib/agentes/` · 34 Python modules, ~12.000 LOC)**
    - `surface.py`: declarative `SurfaceSpec` registry (`claude`, `codex`, `agy`, `opencode`).
    - `runmark.py`: atomic writes (`fsync` + `os.replace`) and SHA-256 tree fingerprinting.
    - `envguard.py`: subprocess credential scrubbing (`scrub_env` + `agentes env-exec`).
@@ -85,7 +85,7 @@ agentes sincronizar
 ## Testing
 
 ```bash
-# Core test suite (239 unit & integration tests in isolated temp dirs)
+# Core test suite (273 unit & integration tests in isolated temp dirs)
 bash tests/ejecutar.sh
 
 # Optional module suites (242 assertions total)

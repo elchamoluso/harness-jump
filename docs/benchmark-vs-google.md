@@ -20,16 +20,16 @@ Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `h
 | # | Dimensión | Baseline | `cerebro-harness` (Actual) | Google `harness2` | Dif. Actual | Diagnóstico resumido |
 |---:|---|---:|---:|---:|---:|---|
 | **c1** | **System Prompt / Instrucciones jerárquicas** | 9.5 | **10.0** | 8.5 | **+1.5** | Cascada `Cerebro → Unidad → Subcarpeta` + `CLAUDE.md` puntero + topes reales (24K/256K) + `ContextTree.layout` compacto e inyección de `sub_agents/`. |
-| **c2** | **Guardrails (Seguridad determinista)** | 9.5 | **10.0** | 7.0 | **+3.0** | Parser Bash completo (`shell.py`, 2.243 LOC), `PreToolUse`, `execpolicy`, cepos `000`, `rules.json` y `scrub_env()` en `figma-puente`, `codex-shim` y `evals`. |
+| **c2** | **Guardrails (Seguridad determinista)** | 9.5 | **10.0** | 7.0 | **+3.0** | Parser Bash completo (`shell.py`, 2.308 LOC), `PreToolUse`, `execpolicy`, cepos `000`, `rules.json` y `scrub_env()` en `figma-puente`, `codex-shim` y `evals`. |
 | **c3** | **Memory (Memoria y continuidad)** | 8.5 | **9.5** | 8.0 | **+1.5** | Dos niveles (`Cerebro` vs `<Proyecto>`), silos, `@Proyecto`, `handoffs/`, trazabilidad `harness_fingerprint`/`evidencia` y `EXPERIENCE.md` contrastada. |
 | **c4** | **Tool Guidance & MCP Governance** | 9.0 | **9.0** | 7.5 | **+1.5** | `mcp.json` por globs + excepciones + adaptación a 3 CLIs + `gws-cuentas` por carpeta + trazabilidad en `ledger.jsonl`. |
 | **c5** | **Skills (Ecosistema y curación)** | 8.0 | **9.5** | 8.5 | **+1.0** | Curación de cupo + `validar.py` (`check_skills`, `autotrigger`, compilación Python en memoria sin `__pycache__`, `_check_script_refs`). |
-| **c6** | **Scripts & Determinismo** | 8.5 | **9.5** | 8.5 | **+1.0** | 33 módulos sin deps + `runmark.atomic_write_text` + `tree_fingerprint` + `agentes validar` + `agentes ledger` + cron `mantener`. |
+| **c6** | **Scripts & Determinismo** | 8.5 | **9.5** | 8.5 | **+1.0** | 34 módulos sin deps + `runmark.atomic_write_text` + `tree_fingerprint` + `agentes validar` + `agentes ledger` + cron `mantener`. |
 | **c7** | **Subagents & Orquestación** | 6.0 | **8.5** | **9.0** | -0.5 | Contrato declarativo `sub_agents/*/AGENT.md` (`check_subagents`), plantilla `reviewer`, inyección multi-CLI y rollouts contrastivos; falta paralelismo ACP nativo en core. |
 | **c8** | **Plugins & Abstracción de Superficie** | 6.5 | **9.0** | **9.0** | 0.0 | `SurfaceSpec` declarativo (`surface.py`) para `claude`, `codex`, `agy` y `opencode` (`agentes surfaces`). |
 | **op1** | **Portabilidad multi-PC y multi-proyecto** | 9.5 | **9.5** | 4.0 | **+5.5** | Vive sobre Google Drive (Linux/ChromeOS/macOS NFC-NFD) con `agentes init` y `maquina.conf`. `harness2` es un runner de benchmarks. |
 | **op2** | **Auto-mejora recursiva (Harnessing)** | 3.5 | **9.0** | **9.5** | -0.5 | `reflexionar.py` (*Propose → Probe → Compose*, *omitted-is-inherited*, modos `parallel`/`sequential`, `EXPERIENCE.md`); aún sin optimizador LLM automático. |
-| **op3** | **Evaluación conductual y Verificación** | 4.0 | **9.5** | **9.5** | 0.0 | **481 tests** (239 core + 242 módulos) + `evaluar.py` (`agentes eval`, fallo técnico = `None` nunca `0`, `judge_cmd` desacoplado, multi-rollout, `--compare`). |
+| **op3** | **Evaluación conductual y Verificación** | 4.0 | **9.5** | **9.5** | 0.0 | **515 tests** (273 core + 242 módulos) + `evaluar.py` (`agentes eval`, fallo técnico = `None` nunca `0`, `judge_cmd` desacoplado, multi-rollout, `--compare`). |
 | **op4** | **Onboarding Open Source (terceros)** | 4.5 | **9.5** | 8.0 | **+1.5** | MIT 100% clean-room (0 fugas personales), `templates/brain/`, `agentes init --brain-template`, `agentes demo` **10/10** offline y CI GitHub Actions. |
 | | **PUNTUACIÓN TOTAL** | 87.0 | **112.5 / 120** | **97.0 / 120** | **+15.5** | **93,8% vs 80,8%** (**+25,5 pts** sobre el baseline) — Supera a `harness2` combinando seguridad/portabilidad en producción con evals y recursión. |
 
@@ -42,7 +42,7 @@ Evaluamos los **8 componentes canónicos (`c1..c8`)** definidos por Google en `h
 1. **Seguridad determinista y operativa real (`9.5` vs `7.0`):**
    - `harness2` admite en su README (*Web access*) que el ejecutor corre sin restricciones de red y que Codex corre con su sandbox desactivado.
    - Tu harness implementa defensa en profundidad real:
-     - `lib/agentes/shell.py` (**2.243 LOC**) descompone comandos Bash reales (comillas, heredocs, `$(…)`, `bash -c`, `eval`, `xargs`, `find -exec` y redirecciones de escritura) antes de permitir su ejecución en `agy` (`cortafuegos.py`, `PreToolUse`).
+     - `lib/agentes/shell.py` (**2.308 LOC**) descompone comandos Bash reales (comillas, heredocs, `$(…)`, `bash -c`, `eval`, `xargs`, `find -exec` y redirecciones de escritura) antes de permitir su ejecución en `agy` (`cortafuegos.py`, `PreToolUse`).
      - `lib/agentes/codex.py` valida las reglas contra `codex execpolicy check` antes de escribir `~/.codex/rules/agentes.rules`.
      - `gws-cuentas` coloca cepos con modo `000` en `~/.config/gws` y `~/.config/gcloud` e impide que un agente envíe correo sin `--draft` o ejecute `auth login`.
 2. **Portabilidad multi-máquina y uso diario multi-proyecto (`9.5` vs `4.0`):**

@@ -22,7 +22,7 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 
 1. **Plano de Control en la Nube (`templates/brain/` → `SharedDrives/Cerebro/`)**
    - `AGENTS.md` (reglas comunes), `proyectos.json` (mapa de proyectos, silos, memoria delegada `@Proyecto`), `mcp.json` (catálogo MCP por globs), `rules.json` (reglas configurables del cortafuegos), `sub_agents/*/AGENT.md` (subagentes declarativos), `evals/starter.json`, `maquinas/*.md` y `memoria/`.
-2. **Motor Core sin dependencias (`lib/agentes/` · 33 módulos Python, ~10.900 LOC)**
+2. **Motor Core sin dependencias (`lib/agentes/` · 34 módulos Python, ~12.000 LOC)**
    - `surface.py`: registro declarativo `SurfaceSpec` (`claude`, `codex`, `agy`, `opencode`).
    - `runmark.py`: escrituras atómicas (`fsync` + `os.replace`) y huella SHA-256 de árbol.
    - `envguard.py`: saneamiento de entorno por subproceso (`scrub_env` + `agentes env-exec`).
@@ -65,7 +65,7 @@ agentes sincronizar
 ## Tests
 
 ```bash
-# Suite principal (239 tests unitarios y de integración en carpetas temporales aisladas)
+# Suite principal (273 tests unitarios y de integración en carpetas temporales aisladas)
 bash tests/ejecutar.sh
 
 # Demo offline (10 checks) + validador estático + evals starter

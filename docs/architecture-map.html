@@ -466,8 +466,8 @@
         </div>
         <div class="kpi">
           <div class="label">Motor Core</div>
-          <div class="value">~10.900 LOC</div>
-          <div class="sub">33 módulos Python · 0 dependencias · 239 tests core OK</div>
+          <div class="value">~12.000 LOC</div>
+          <div class="sub">34 módulos Python · 0 dependencias · 273 tests core OK</div>
         </div>
         <div class="kpi">
           <div class="label">Ecosistema total</div>
@@ -534,7 +534,7 @@
               <button class="node-card" data-node="agentes_core">
                 <div class="node-title">agentes-global (Core)</div>
                 <div class="node-desc">Sincroniza los 3 CLIs, inyecta contexto, revisa toda la Drive y hace backup diario cada 2h.</div>
-                <div class="node-tech">33 módulos Python · ~10.900 LOC · 239 tests</div>
+                <div class="node-tech">34 módulos Python · ~12.000 LOC · 273 tests</div>
               </button>
               <button class="node-card" data-node="gws_cuentas">
                 <div class="node-title">gws-cuentas (Opcional)</div>
@@ -561,7 +561,7 @@
               <button class="node-card" data-node="cortafuegos">
                 <div class="node-title">Cortafuegos &amp; Parser Bash</div>
                 <div class="node-desc">Bloquea secretos, logins, envíos de correo sin borrador y pide OK antes de git push.</div>
-                <div class="node-tech">shell.py (2.243 LOC) · cortafuegos.py · reglas.py</div>
+                <div class="node-tech">shell.py (2.308 LOC) · largas.py · cortafuegos.py · reglas.py</div>
               </button>
               <button class="node-card" data-node="shims">
                 <div class="node-title">Shims y Cepos 000</div>
@@ -701,7 +701,7 @@
         <div class="score-card">
           <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">Verificación reproducible</div>
           <div class="score-big" style="color:var(--shield);">481 <span style="font-size:1rem;color:var(--muted);">tests · 10/10 demo</span></div>
-          <div class="sub" style="font-size:0.85rem;color:var(--soft);">239 tests core + 242 de módulos + starter evals 6/6 + 0 fugas de privacidad.</div>
+          <div class="sub" style="font-size:0.85rem;color:var(--soft);">273 tests core + 242 de módulos + starter evals 6/6 + 0 fugas de privacidad.</div>
           <div class="bar-bg"><div class="bar-fill" style="width:100%;background:var(--shield);"></div></div>
         </div>
       </div>
@@ -846,7 +846,7 @@
           title: "agentes-global (Motor Core)",
           lead: "Motor en Python puro (0 dependencias externas) que sincroniza reglas, ejecuta el hook SessionStart, audita la Drive entera, inicia carpetas nuevas y corre mantenimiento cada 2h.",
           problem: "Mantiene coherentes a Claude Code, Codex y agy sin escribir configuraciones ejecutables dentro de Google Drive.",
-          files: "33 módulos en lib/agentes/ (~10.900 LOC) · 3 binarios · 239 tests unitarios + demo 10/10",
+          files: "34 módulos en lib/agentes/ (~12.000 LOC) · 3 binarios · 273 tests unitarios + demo 10/10",
           mit: "Extraído en repositorio limpio (clean-room MIT) con Python 3.9+, SurfaceSpec, validar, ledger, eval y reflexionar."
         },
         gws_cuentas: {
@@ -873,7 +873,7 @@
           title: "Cortafuegos & Parser real de Bash",
           lead: "Analiza cada comando antes de ejecutarse (incluso comillas, heredocs, subshells y eval) para bloquear acceso a secretos, logins directos y envíos de correo sin revisión.",
           problem: "Las instrucciones en texto no son controles reales: bajo permisos relajados los agentes ejecutan comandos peligrosos si nadie los frena.",
-          files: "lib/agentes/shell.py (2.243 LOC) · cortafuegos.py (508 LOC) · reglas.py (29 LOC)",
+          files: "lib/agentes/shell.py (2.308 LOC) · largas.py (360 LOC) · cortafuegos.py (721 LOC) · reglas.py (195 LOC)",
           mit: "Reglas de ejemplo externas en Cerebro/rules.json (0 reglas privadas en código; defaults genéricos seguros)."
         },
         shims: {
@@ -955,7 +955,7 @@
         { id: "c1", name: "c1 · System Prompt e Instrucciones jerárquicas", you: 10.0, google: 8.5, winner: "you",
           note: "Cascada Cerebro -> Unidad -> Subcarpeta con puntero CLAUDE.md, topes 24K/256K, ContextTree.layout compacto e inyección de subagentes." },
         { id: "c2", name: "c2 · Guardrails (Seguridad determinista)", you: 10.0, google: 7.0, winner: "you",
-          note: "Parser Bash real (shell.py 2.243 LOC), PreToolUse, execpolicy, cepos 000, rules.json y envguard.scrub_env() en figma-puente, codex-shim y evals." },
+          note: "Parser Bash real (shell.py 2.308 LOC), PreToolUse, execpolicy, cepos 000, rules.json y envguard.scrub_env() en figma-puente, codex-shim y evals." },
         { id: "c3", name: "c3 · Memory y Continuidad", you: 9.5, google: 8.0, winner: "you",
           note: "Dos niveles (Cerebro vs Proyecto), silos, @Proyecto, handoffs, trazabilidad harness_fingerprint/evidencia y EXPERIENCE.md contrastada." },
         { id: "c4", name: "c4 · Tool Guidance & Gobernanza MCP", you: 9.0, google: 7.5, winner: "you",
@@ -963,7 +963,7 @@
         { id: "c5", name: "c5 · Skills (Ecosistema y validación)", you: 9.5, google: 8.5, winner: "you",
           note: "Curación de cupo + validar.py: check_skills, autotrigger, compilación Python en memoria sin __pycache__ y check de referencias." },
         { id: "c6", name: "c6 · Scripts & Determinismo", you: 9.5, google: 8.5, winner: "you",
-          note: "33 módulos sin deps, runmark.atomic_write_text, tree_fingerprint, agentes validar, agentes ledger y cron mantener cada 2h." },
+          note: "34 módulos sin deps, runmark.atomic_write_text, tree_fingerprint, agentes validar, agentes ledger y cron mantener cada 2h." },
         { id: "c7", name: "c7 · Subagents & Orquestación", you: 8.5, google: 9.0, winner: "google",
           note: "Contrato declarativo sub_agents/*/AGENT.md, plantilla reviewer, inyección multi-CLI y multi-rollout; falta paralelismo ACP nativo en core." },
         { id: "c8", name: "c8 · Plugins & Abstracción de Superficie", you: 9.0, google: 9.0, winner: "tie",
@@ -973,7 +973,7 @@
         { id: "op2", name: "op2 · Auto-mejora recursiva (Harnessing loop)", you: 9.0, google: 9.5, winner: "google",
           note: "reflexionar.py automatiza Propose -> Probe -> Compose (parallel/sequential) con omitted-is-inherited y EXPERIENCE.md." },
         { id: "op3", name: "op3 · Evaluación conductual y Verificación", you: 9.5, google: 9.5, winner: "tie",
-          note: "481 tests (239 core + 242 módulos) + evaluar.py (agentes eval, fallo técnico = None nunca 0, judge_cmd desacoplado, multi-rollout)." },
+          note: "515 tests (273 core + 242 módulos) + evaluar.py (agentes eval, fallo técnico = None nunca 0, judge_cmd desacoplado, multi-rollout)." },
         { id: "op4", name: "op4 · Onboarding Open Source para terceros", you: 9.5, google: 8.0, winner: "you",
           note: "MIT 100% clean-room (0 fugas), templates/brain/, agentes init --brain-template, agentes demo 10/10 offline y CI GitHub Actions." }
       ];

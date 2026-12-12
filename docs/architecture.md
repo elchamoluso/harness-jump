@@ -31,14 +31,14 @@ flowchart TB
     subgraph LOCAL["CAPA 2 · EL MOTOR LOCAL · Instalación mínima por PC"]
         direction LR
         CONF["~/.config/agentes/\nmaquina.conf\n(ID máquina + montaje Drive)"]
-        AG["cerebro-harness (Core)<br/>33 módulos Python · ~10.900 LOC · 0 deps · 239 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
+        AG["cerebro-harness (Core)<br/>34 módulos Python · ~12.000 LOC · 0 deps · 273 tests<br/>• sincronizar / hook / revisar / validar<br/>• eval / reflexionar / ledger / demo"]
         GWS["gws-cuentas (Opcional · MIT)\n~1.250 LOC Bash\n• 1 cuenta Google por carpeta\n• cepos 000 + navegador CDP"]
         GRAF["graphify-global (Opcional)\n~1.024 LOC Bash · sin LLM\n• AST (40 lenguajes) + .md fuera de Drive\n• grafo global cross-proyecto"]
     end
 
     subgraph SHIELDS["CAPA 3 · ESCUDOS Y PUENTES · Control determinista"]
         direction LR
-        FW["Cortafuegos unificado\n• PreToolUse en agy (shell.py 2.243 LOC)\n• execpolicy en Codex (agentes.rules)\n• deny/ask en Claude\n• bloquea ~/secrets, logins, git push y envío directo"]
+        FW["Cortafuegos unificado\n• PreToolUse en agy (shell.py 2.308 LOC)\n• execpolicy en Codex (agentes.rules)\n• deny/ask en Claude\n• bloquea ~/secrets, logins, git push y envío directo"]
         SHIMS["Shims en ~/.local/bin\n• cuenta-shim (gws / gcloud / clasp)\n• codex-shim (MCP por carpeta)\n• graphify-shim (bloquea LLM)\n• figma-puente (agy → Codex/Claude)"]
     end
 
@@ -142,7 +142,7 @@ flowchart LR
 | `handoffs.md` | Índice agregado y autogenerado de handoffs abiertos en los proyectos. |
 | `memoria/` | Índice `MEMORY.md` (<17 KB) y notas atómicas sobre el funcionamiento del propio sistema. |
 
-### 6.2 Motor Core (`lib/agentes/` — 33 módulos Python + 3 binarios, ~10.900 LOC, 0 dependencias)
+### 6.2 Motor Core (`lib/agentes/` — 34 módulos Python + 3 binarios, ~12.000 LOC, 0 dependencias)
 
 | Grupo | Módulos | Responsabilidad |
 |---|---|---|
