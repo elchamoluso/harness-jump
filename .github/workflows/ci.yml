@@ -37,3 +37,14 @@ jobs:
           bash modules/gws-cuentas/tests/shim.sh
           bash modules/graphify-global/tests/resolver.sh
           bash modules/graphify-global/tests/shim.sh
+      - uses: actions/setup-node@v4
+        if: matrix.python-version == '3.11'
+        with:
+          node-version: "20"
+      - name: Optional module suite (rutas-jump)
+        if: matrix.python-version == '3.11'
+        run: |
+          # zsh, so the syntax suite also checks the scripts the way macOS loads them
+          command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
+          bash modules/rutas-jump/tests/sintaxis.sh
+          bash modules/rutas-jump/tests/generar.sh
