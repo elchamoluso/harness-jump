@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Not part of the extension (empaquetar-extension.py leaves it out): it tells Node that these .js files are ES modules, for node --check and the tests.",
+  "type": "module"
+}

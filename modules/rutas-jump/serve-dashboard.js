@@ -26,8 +26,9 @@
  *                            Exige la cabecera X-Rutas: 1 (la manda el botón «Actualizar»).
  *                            La API rechaza un Origin ajeno o una petición cross-site.
  *   GET  /health          -> ok
- *   /api/ext/*            -> la API de la extensión de Chrome (abajo). Solo para el Origin chrome-extension://<id> de
- *                            una extensión de la lista; ni el panel ni ninguna web llegan.
+ *   /api/ext/*            -> la API de la extensión de Chrome (abajo). Solo para lo que pide una extensión con permiso
+ *                            para 127.0.0.1 (Sec-Fetch-Site: none y Sec-Fetch-Mode: cors); ni el panel ni ninguna web
+ *                            llegan.
  *     GET  /api/ext/datos      -> regenera (la rápida, como una carga) y devuelve datos.json: el DATA del panel.
  *     GET  /api/ext/resolver   -> ?url=…&titulo=…&miga=… (una por miga): la carpeta del índice que está abierta en
  *                                 esa página de Google Drive, Dropbox u OneDrive (resolver.js).
@@ -37,7 +38,6 @@
  */
 'use strict';
 const http = require('http');
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -247,37 +247,18 @@ function estadoLlave() {
 }
 
 // ---------------- la extensión de Chrome ----------------
-// /api/ext/* solo atiende a las extensiones de la lista, por su Origin (chrome-extension://<id>), que ninguna web
-// puede poner. Sin CORS: la extensión lee las respuestas por su permiso de host, y nadie más.
+// /api/ext/* solo atiende lo que únicamente puede pedir una extensión de Chrome con permiso para 127.0.0.1. A sus
+// peticiones Chrome les pone Sec-Fetch-Site: none y Sec-Fetch-Mode: cors, y a un POST, además, su Origin
+// chrome-extension://<id> (comprobado con Chrome 158). Una web no puede poner ni falsear ninguna Sec-Fetch-*: las suyas
+// dicen cross-site o same-site, y lo que tecleas en la barra va en modo navigate. Sin CORS: la extensión lee la
+// respuesta por su permiso de host, y nadie más.
 //
-// La lista: la extensión de este repo, cuyo ID sale de la clave pública de extension/manifest.json igual que lo
-// calcula Chrome (los 16 primeros bytes del SHA-256 de la clave, en hexadecimal escrito con las letras de la «a» a la
-// «p»), y las de RUTAS_EXTENSION_IDS (en el entorno o en rutas.config.sh), separadas por comas.
-function idDeClave(clave) {
-  const der = Buffer.from(String(clave).replace(/\s+/g, ''), 'base64');
-  if (der.length < 64) return '';
-  return crypto.createHash('sha256').update(der).digest('hex').slice(0, 32)
-    .replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
-}
-function idsDeExtension() {
-  const ids = new Set();
-  try {
-    const m = JSON.parse(fs.readFileSync(path.join(DIR, 'extension', 'manifest.json'), 'utf8'));
-    const id = m && typeof m.key === 'string' ? idDeClave(m.key) : '';
-    if (id) ids.add(id);
-  } catch (e) { /* este clon no trae la extensión */ }
-  const lista = [process.env.RUTAS_EXTENSION_IDS, readConfig(path.join(DIR, 'rutas.config.sh')).RUTAS_EXTENSION_IDS];
-  for (const s of lista.join(',').split(',')) {
-    const id = s.trim().toLowerCase();
-    if (/^[a-p]{32}$/.test(id)) ids.add(id);
-    else if (id) console.error('AVISO: se ignora el ID de extensión ' + JSON.stringify(s.trim()) + ': un ID de Chrome son 32 letras de la a a la p.');
-  }
-  return ids;
-}
-const EXT_IDS = idsDeExtension();
-function deLaExtension(req) {
-  const m = /^chrome-extension:\/\/([a-p]{32})$/.exec(String(req.headers.origin || ''));
-  return !!m && EXT_IDS.has(m[1]);
+// No se mira QUÉ extensión es: en un GET, Chrome no manda su Origin. Tampoco protegería nada: una extensión con permiso
+// para 127.0.0.1 puede leer igualmente el panel (/), con los mismos datos.
+function deUnaExtension(req) {
+  if (req.headers['sec-fetch-site'] !== 'none' || req.headers['sec-fetch-mode'] !== 'cors') return false;
+  const origin = req.headers.origin;
+  return origin === undefined || /^chrome-extension:\/\/[a-p]{32}$/.test(String(origin));
 }
 
 const resolutor = crearResolutor({ archivo: DATOS, env: ENV });
@@ -291,7 +272,7 @@ function metodo(res, req, permitido) {
 }
 
 function atenderExtension(req, res, url) {
-  if (!deLaExtension(req)) { sendJSON(res, 403, { error: 'origen no permitido' }); return; }
+  if (!deUnaExtension(req)) { sendJSON(res, 403, { error: 'origen no permitido' }); return; }
   if (url === '/api/ext/datos') {
     if (!metodo(res, req, 'GET')) return;
     regenerar(false).then(() => fs.readFile(DATOS, (err, buf) => {

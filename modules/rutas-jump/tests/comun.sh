@@ -15,7 +15,7 @@ mkdir -p "$R"
 # copia: los tests miran $R, nunca $modulo, y así pasan también en un clon instalado (tests/aislamiento.sh).
 (cd "$modulo" && tar cf - --exclude=./tests --exclude=./node_modules --exclude=./rutas.config.sh \
     --exclude=./rutas.generated.sh --exclude=./dashboard.html --exclude=./datos.json --exclude=./custom-aliases.sh \
-    --exclude=./commands.local.json --exclude=./.serve.log --exclude='*.tmp' --exclude='.rutas.generated.sh.*' .) \
+    --exclude=./commands.local.json --exclude=./.serve.log --exclude=./dist --exclude='*.tmp' --exclude='.rutas.generated.sh.*' .) \
     | (cd "$R" && tar xf -)
 
 pasa=0

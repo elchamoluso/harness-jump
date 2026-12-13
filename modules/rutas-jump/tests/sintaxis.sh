@@ -27,9 +27,17 @@ echo "== node --check"
 for f in build.js config.js generate-dashboard.js resolver.js serve-dashboard.js ui/dashboard.bundle.js; do
     esperar "$f" "ok" "$(node --check "$R/$f" 2>&1 && echo ok)"
 done
+for f in "$R"/extension/*.js "$R"/extension/lib/*.js; do
+    esperar "extension/${f#"$R/extension/"}" "ok" "$(node --check "$f" 2>&1 && echo ok)"
+done
+
+echo "== python3"
+esperar "empaquetar-extension.py" "ok" \
+    "$(python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$R/empaquetar-extension.py" 2>&1 && echo ok)"
 
 echo "== JSON"
-for f in commands.json launchers.json package.json package-lock.json; do
+for f in commands.json launchers.json package.json package-lock.json extension/manifest.json extension/package.json \
+    extension/_locales/en/messages.json extension/_locales/es/messages.json extension/_locales/pt_PT/messages.json; do
     esperar "$f" "ok" "$(node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$R/$f" 2>&1 && echo ok)"
 done
 

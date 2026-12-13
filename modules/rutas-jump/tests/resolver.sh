@@ -129,14 +129,15 @@ UC1|Formación/UC1" "$(node -e '
     }' "$R/resolver.js")"
 
 puerto_libre() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
-ext_id=abcdefghijklmnopabcdefghijklmnop
+# Como pide Chrome desde una extensión (tests/servidor.sh).
+ext=(-H 'Sec-Fetch-Site: none' -H 'Sec-Fetch-Mode: cors')
 export XATTR_LOG="$T/xattr.log"
 : >"$XATTR_LOG"
 # servir <ids>: arranca el servidor con el xattr falso y esos IDs, y deja su dirección en $u.
 servir() {
     local p
     p=$(puerto_libre)
-    XATTR_IDS=$1 PATH="$T/bin:$PATH" RUTAS_EXTENSION_IDS=$ext_id RUTAS_PORT=$p node "$R/serve-dashboard.js" >>"$T/serve.log" 2>&1 &
+    XATTR_IDS=$1 PATH="$T/bin:$PATH" RUTAS_PORT=$p node "$R/serve-dashboard.js" >>"$T/serve.log" 2>&1 &
     srv=$!
     u="http://127.0.0.1:$p"
     for _ in $(seq 100); do curl -fs "$u/health" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -147,7 +148,7 @@ trap 'kill "$srv" 2>/dev/null; rm -rf "$T"' EXIT
 # resolver <url> [título] [miga…]: «método|exacta|carpetas|motivo», con las carpetas sin «$T/» delante y en NFC.
 resolver() {
     local args m
-    args=(--get -s -H "Origin: chrome-extension://$ext_id" --data-urlencode "url=$1" --data-urlencode "titulo=${2-}")
+    args=(--get -s "${ext[@]}" --data-urlencode "url=$1" --data-urlencode "titulo=${2-}")
     if [ $# -gt 2 ]; then for m in "${@:3}"; do args+=(--data-urlencode "miga=$m"); done; fi
     curl "${args[@]}" "$u/api/ext/resolver" | T="$T" node -e '
         let s = "";
@@ -167,7 +168,7 @@ esperar "por el ID, con el nombre de la pestaña" "id|exacta|$ga/My Drive/Formac
 esperar "el nombre en NFC encuentra la carpeta en NFD" "id|exacta|$ga/My Drive/Formación|-" \
     "$(resolver "$dr/1FormacionIDxxxxxxxx" "Formación - Google Drive")"
 esperar "y devuelve su ruta tal cual está en el índice (en NFD)" "$G/My Drive/Formaci${o_nfd}n" \
-    "$(curl --get -s -H "Origin: chrome-extension://$ext_id" --data-urlencode "url=$dr/1FormacionIDxxxxxxxx" \
+    "$(curl --get -s "${ext[@]}" --data-urlencode "url=$dr/1FormacionIDxxxxxxxx" \
         --data-urlencode "titulo=Formación - Google Drive" "$u/api/ext/resolver" |
         node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).carpetas[0].abs))')"
 esperar "con el título de otra carpeta, también (lee todo el índice)" "id|exacta|$ga/My Drive/Formación/UC1|-" \
@@ -183,7 +184,7 @@ esperar "un ID que no es de nadie, igual" "id|-|-|no-encontrada" "$(resolver "$d
 esperar "My Drive, con dos cuentas: las dos, y elige el usuario" "raiz|-|$ga/My Drive,$go/My Drive|-" \
     "$(resolver "https://drive.google.com/drive/u/0/my-drive" "My Drive - Google Drive")"
 esperar "con el número de la sesión, para recordar la elección" "1 equipo" \
-    "$(curl --get -s -H "Origin: chrome-extension://$ext_id" --data-urlencode "url=https://drive.google.com/drive/u/1/folders/1AssetsEquipoxxxxxxx" \
+    "$(curl --get -s "${ext[@]}" --data-urlencode "url=https://drive.google.com/drive/u/1/folders/1AssetsEquipoxxxxxxx" \
         "$u/api/ext/resolver" | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { const r = JSON.parse(s); console.log(r.cuenta + " " + r.carpetas[0].seccion); })')"
 esperar "una página que no es una carpeta" "-|-|-|no-es-carpeta" "$(resolver "https://drive.google.com/drive/recent" "Recentes - Google Drive")"
 esperar "una web que no es una nube" "-|-|-|no-es-nube" "$(resolver "https://example.org/drive/folders/1UC1IDxxxxxxxxxxxxxx" "UC1")"
@@ -224,7 +225,7 @@ esperar "la raíz de OneDrive" "raiz|-|CloudStorage/OneDrive-Contoso|-" "$(resol
 echo "== límites"
 largo=$(node -e 'console.log("https://drive.google.com/drive/folders/" + "x".repeat(5000))')
 esperar "una URL de más de 4096 caracteres → 400" "400" \
-    "$(curl --get -s -o /dev/null -w '%{http_code}' -H "Origin: chrome-extension://$ext_id" --data-urlencode "url=$largo" "$u/api/ext/resolver")"
+    "$(curl --get -s -o /dev/null -w '%{http_code}' "${ext[@]}" --data-urlencode "url=$largo" "$u/api/ext/resolver")"
 
 kill "$srv" 2>/dev/null
 wait "$srv" 2>/dev/null

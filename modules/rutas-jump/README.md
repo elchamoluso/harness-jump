@@ -39,6 +39,9 @@ en la terminal.
   configurables por ti.
 - **Configurable** — tu carpeta base, el puerto y el título en un solo archivo; con la marca de harness-jump o con tu
   emoji y tu color.
+- **Extensión de Chrome** — lo mismo desde la web de Google Drive: en la página de una carpeta, un panel lateral y un
+  botón copian el comando que abre tu agente en su copia local. Dropbox y OneDrive, como experimentales. Ver
+  [La extensión de Chrome](#-la-extensión-de-chrome).
 
 ---
 
@@ -221,9 +224,9 @@ de siempre.
 ### La API de la extensión de Chrome
 
 El servidor tiene además una API para la extensión de Chrome de rutas-jump (`extension/`), que lleva el panel a
-Google Drive, Dropbox y OneDrive. Solo responde al `Origin` `chrome-extension://<id>` de una extensión de la lista: la de
-`extension/` (su ID sale de la clave de su `manifest.json`) y las de `RUTAS_EXTENSION_IDS`. Ni el panel ni una web
-llegan a ella, y no manda cabeceras CORS.
+Google Drive, Dropbox y OneDrive. Solo responde a lo que pide una extensión de Chrome con permiso para 127.0.0.1: Chrome
+les pone `Sec-Fetch-Site: none` y `Sec-Fetch-Mode: cors`, y ninguna web puede poner ni falsear esas cabeceras. Ni el
+panel ni una web llegan a ella, y no manda cabeceras CORS.
 
 | Ruta | Qué hace |
 |---|---|
@@ -270,6 +273,41 @@ Cárgalo con `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rutas-
 - Si tus raíces están en Google Drive, macOS pide permiso para que `node` lea sus archivos. Sin él, la
   regeneración se queda esperando y, al vencer el tope, se sirve la última versión.
 - Tras actualizar `serve-dashboard.js`, reinícialo: `launchctl kickstart -k gui/$(id -u)/com.rutas-jump`.
+
+---
+
+## 🧩 La extensión de Chrome
+
+La extensión «Phidi · harness-jump» (`extension/`, Manifest V3) lleva el dashboard a la web de tu nube. En la página de
+una carpeta de Google Drive, busca su copia local en el índice de rutas-jump y te da el comando que abre tu agente allí,
+con la CLI, el modo y los modificadores de siempre:
+
+- **Un panel lateral** (el icono de la extensión): «Esta carpeta», con su ruta y cómo se encontró; «Buscar»,
+  «Favoritos» y «Comandos», como en el dashboard; el estado del servidor y de la bóveda.
+- **Un botón en la página**, abajo a la derecha (a 88 px del borde, para no tapar la barra lateral de Drive): copia el
+  comando con un clic y, si lleva un modificador que no pide permiso, lo dice con palabras. «⋯» abre el panel. Se
+  arrastra por Phidi, y un clic en Phidi (o Intro, o las flechas) lo lleva a otra esquina. Si no hay comando que
+  copiar, el botón dice por qué y abre el panel. Se apaga en las opciones.
+
+La carpeta se encuentra por el ID de Google Drive en macOS (exacta) y, donde no lo hay (ChromeOS), por las migas de la
+página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Si la carpeta
+no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus raíces), te lo dice y te ofrece buscarla.
+
+**Instalarla** (descomprimida, sin npm):
+
+1. Arranca rutas-jump (`rutas-jump`): la extensión habla con él.
+2. En Chrome, `chrome://extensions` → «Modo de desarrollador» → «Cargar descomprimida» → la carpeta
+   `modules/rutas-jump/extension/` de tu clon.
+3. Si tu rutas-jump no está en el puerto 7777, ponlo en las opciones de la extensión («Probar» comprueba la conexión).
+4. Dropbox y OneDrive se activan en las opciones: Chrome te pide permiso para leer ese sitio.
+
+Tiene el mismo ID en todos los equipos (la `key` de su manifest), así que conserva tus ajustes aunque la cargues desde
+otra carpeta. **Privacidad:** solo habla con rutas-jump en 127.0.0.1 y no manda nada fuera del equipo. Nunca ejecuta
+nada: copia el comando al portapapeles cuando haces clic. Los modificadores con aviso (como
+`--dangerously-skip-permissions`) se quedan en la memoria del navegador y vuelven a su valor por defecto al cerrarlo.
+
+`python3 empaquetar-extension.py` deja el zip para la Chrome Web Store en `dist/` (sin la `key`, que la tienda no
+acepta). Las notas para agentes están en `extension/AGENTS.md`.
 
 ---
 
@@ -330,6 +368,9 @@ config.js               Lector compartido de rutas.config.sh con reglas de bash 
 generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
 serve-dashboard.js      Sirve el dashboard por HTTP, y la API de la extensión (Node, runtime sin npm)
 resolver.js             De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
+extension/              La extensión de Chrome (MV3): panel lateral, botón en la página, opciones e idiomas
+marca-extension.sh      Copia la marca de design/ a extension/ (--comprobar: que esté al día)
+empaquetar-extension.py El zip de la extensión para la Chrome Web Store, en dist/
 dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
 src/                    UI React + React Spectrum (edítala aquí)
 src/logos/              Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro

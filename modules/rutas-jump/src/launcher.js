@@ -5,6 +5,7 @@
 // módulo, y Rows/SearchResults), así que pasarlo por props obligaría a cambiar la firma de
 // renderNode y a atravesar componentes intermedios que no usan el dato.
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { leerPrefs, prefsAGuardar } from '../extension/lib/rutas.js';
 
 const LauncherContext = createContext({ cli: null, comando: () => '' });
 export const LauncherProvider = LauncherContext.Provider;
@@ -12,43 +13,16 @@ export function useLauncher() { return useContext(LauncherContext); }
 
 const LS_KEY = 'rutas-jump:lanzadores';
 
-function esWarn(cli, id) {
-  return (cli.toggles || []).some((t) => t.id === id && t.warn);
-}
-
-// Los toggles marcados `warn` NO se leen de disco: arrancan SIEMPRE en su `default`. Con
-// `default: true` (el caso de --dangerously-skip-permissions y el bypass de codex) eso significa
-// que el comando copiado los lleva siempre, y desmarcarlos vale solo para esta sesión.
-// Los demás toggles sí se recuerdan; su `default` solo aplica la primera vez, cuando no hay nada
-// guardado para esa CLI.
+// Los toggles `warn` nunca se leen de disco: la regla (leerPrefs y prefsAGuardar) está en extension/lib/rutas.js, la
+// misma que usa la extensión de Chrome. Aquí solo se lee y se escribe el localStorage.
 export function cargarPrefs(clis) {
   let raw = {};
   try { raw = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) {}
-  const out = {};
-  for (const cli of clis) {
-    const p = raw[cli.id];
-    const modos = (cli.modos || []).map((m) => m.id);
-    const ids = (cli.toggles || []).map((t) => t.id);
-    const warnPorDefecto = (cli.toggles || []).filter((t) => t.warn && t.default).map((t) => t.id);
-    const resto = p
-      ? (p.toggles || []).filter((id) => ids.includes(id) && !esWarn(cli, id))
-      : (cli.toggles || []).filter((t) => !t.warn && t.default).map((t) => t.id);
-    out[cli.id] = {
-      modo: modos.includes(p && p.modo) ? p.modo : (modos[0] || ''),
-      toggles: warnPorDefecto.concat(resto),
-    };
-  }
-  return out;
+  return leerPrefs(raw, clis);
 }
 
 export function guardarPrefs(prefs, clis) {
-  const out = {};
-  for (const cli of clis) {
-    const p = prefs[cli.id];
-    if (!p) continue;
-    out[cli.id] = { modo: p.modo, toggles: (p.toggles || []).filter((id) => !esWarn(cli, id)) };
-  }
-  try { localStorage.setItem(LS_KEY, JSON.stringify(out)); } catch (e) {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(prefsAGuardar(prefs, clis))); } catch (e) {}
 }
 
 // Estado de la bóveda. Se refresca al montar y al recuperar el foco de la ventana: el PIN se

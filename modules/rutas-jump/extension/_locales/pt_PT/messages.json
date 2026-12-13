@@ -1,0 +1,510 @@
+{
+  "nombre": {
+    "message": "Phidi · harness-jump"
+  },
+  "descripcion": {
+    "message": "Copia o comando que abre o seu agente na cópia local desta pasta da nuvem. Só fala com o rutas-jump no seu computador."
+  },
+  "accion_titulo": {
+    "message": "Abrir o painel do harness-jump"
+  },
+  "estado_conectando": {
+    "message": "A ligar ao servidor local…"
+  },
+  "estado_conectado": {
+    "message": "Ligado a $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "estado_buscando": {
+    "message": "A procurar esta pasta…"
+  },
+  "estado_actualizando": {
+    "message": "A atualizar o índice…"
+  },
+  "estado_apagado": {
+    "message": "Servidor local desligado"
+  },
+  "estado_origen": {
+    "message": "O servidor local recusa a extensão"
+  },
+  "estado_antiguo": {
+    "message": "O rutas-jump é anterior à extensão"
+  },
+  "estado_error": {
+    "message": "Algo correu mal"
+  },
+  "boveda_cerrada": {
+    "message": "Cofre bloqueado ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "boveda_abierta": {
+    "message": "Cofre desbloqueado ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "boveda_en_claro": {
+    "message": "Cofre sem proteção ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "vistas": {
+    "message": "Vistas"
+  },
+  "vista_carpeta": {
+    "message": "Esta pasta"
+  },
+  "vista_buscar": {
+    "message": "Pesquisar"
+  },
+  "vista_favoritos": {
+    "message": "Favoritos"
+  },
+  "vista_comandos": {
+    "message": "Comandos"
+  },
+  "seccion_carpeta": {
+    "message": "Esta pasta"
+  },
+  "seccion_elegida": {
+    "message": "Pasta"
+  },
+  "seccion_agente": {
+    "message": "Agente"
+  },
+  "seccion_sesion": {
+    "message": "Sessão"
+  },
+  "boton_copiar_comando": {
+    "message": "Copiar comando"
+  },
+  "boton_copiar_cd": {
+    "message": "Copiar cd"
+  },
+  "boton_copiar_ruta": {
+    "message": "Copiar caminho"
+  },
+  "boton_copiar_alias": {
+    "message": "Copiar $ALIAS$",
+    "placeholders": {
+      "alias": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_copiado": {
+    "message": "Copiado"
+  },
+  "toast_copiado": {
+    "message": "Copiado. Cole-o no terminal."
+  },
+  "toast_copiado_warn": {
+    "message": "Copiado (sem pedir permissão). Cole-o no terminal."
+  },
+  "toast_no_copiado": {
+    "message": "Não foi possível copiar. Selecione o comando e copie-o."
+  },
+  "accion_nueva": {
+    "message": "Nova sessão no $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "accion_continuar": {
+    "message": "Continuar no $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "accion_reanudar": {
+    "message": "Retomar no $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "modo_nueva": {
+    "message": "Nova"
+  },
+  "modo_continuar": {
+    "message": "Continuar"
+  },
+  "modo_reanudar": {
+    "message": "Retomar"
+  },
+  "toggle_skip": {
+    "message": "Ignorar permissões"
+  },
+  "toggle_bypass": {
+    "message": "Sem sandbox nem aprovações"
+  },
+  "toggle_opus": {
+    "message": "Modelo opus"
+  },
+  "toggle_sandbox": {
+    "message": "Sandbox"
+  },
+  "toggle_search": {
+    "message": "Pesquisa na web"
+  },
+  "aviso_warn": {
+    "message": "O agente vai executar comandos sem perguntar. Use-o apenas em pastas de confiança."
+  },
+  "aviso_lanzador": {
+    "message": "Esta raiz abre com o seu próprio lançador, $LANZADOR$, que traz as suas confirmações: as flags que as ignoram ficam de fora.",
+    "placeholders": {
+      "lanzador": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_lanzador_otra": {
+    "message": "Esta raiz abre com o seu próprio lançador, $LANZADOR$, que envolve o Claude Code: escolha o Claude Code para copiar o comando.",
+    "placeholders": {
+      "lanzador": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_sin_clis": {
+    "message": "Não há agentes neste computador: adicione-os em launchers.json."
+  },
+  "aviso_boveda_cerrada": {
+    "message": "O cofre $AMBITO$ está bloqueado: o comando começa por llave unlock $AMBITO$. O PIN escreve-o no terminal.",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_boveda_sin_pendrive": {
+    "message": "O cofre $AMBITO$ está bloqueado e a pen USB não está ligada. Ligue-a; o comando desbloqueia-o.",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_boveda_en_claro": {
+    "message": "$N$ das $TOTAL$ credenciais de $AMBITO$ não estão cifradas no disco. Verifique-as à mão no terminal antes de desbloquear.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      },
+      "ambito": {
+        "content": "$3"
+      }
+    }
+  },
+  "aviso_boveda_abierta": {
+    "message": "Cofre $AMBITO$ desbloqueado: o comando segue direto. No fim:",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "comando_que_se_copia": {
+    "message": "O comando que é copiado"
+  },
+  "metodo_id": {
+    "message": "Encontrada pelo ID do Drive"
+  },
+  "metodo_ruta": {
+    "message": "Encontrada pelo caminho no endereço"
+  },
+  "metodo_migas": {
+    "message": "Encontrada pelo trilho de navegação"
+  },
+  "metodo_titulo": {
+    "message": "Encontrada pelo nome da pasta"
+  },
+  "metodo_raiz": {
+    "message": "A raiz desta unidade"
+  },
+  "metodo_elegida": {
+    "message": "Escolhida por si"
+  },
+  "boton_otra_carpeta": {
+    "message": "Escolher outra"
+  },
+  "boton_elegir_esta": {
+    "message": "Escolher esta pasta"
+  },
+  "boton_cancelar": {
+    "message": "Cancelar"
+  },
+  "boton_buscar": {
+    "message": "Pesquisar pastas"
+  },
+  "boton_reintentar": {
+    "message": "Tentar de novo"
+  },
+  "boton_volver": {
+    "message": "Voltar"
+  },
+  "boton_actualizar": {
+    "message": "Atualizar o índice"
+  },
+  "boton_opciones": {
+    "message": "Opções"
+  },
+  "boton_panel_7777": {
+    "message": "Abrir o painel do rutas-jump"
+  },
+  "actualizado": {
+    "message": "Índice atualizado."
+  },
+  "actualizar_fallo": {
+    "message": "Não foi possível atualizar o índice."
+  },
+  "vacio_apagado_titulo": {
+    "message": "O servidor local está desligado"
+  },
+  "vacio_apagado_texto": {
+    "message": "Inicie o rutas-jump neste computador e tente novamente."
+  },
+  "vacio_origen_titulo": {
+    "message": "O servidor local recusa a extensão"
+  },
+  "vacio_origen_texto": {
+    "message": "Reinicie o rutas-jump. Se continuar, confirme nas opções que a porta é a dele."
+  },
+  "vacio_antiguo_titulo": {
+    "message": "Este rutas-jump é anterior à extensão"
+  },
+  "vacio_antiguo_texto": {
+    "message": "Atualize o harness-jump ($CMD$) e reinicie o rutas-jump. Se outro programa usa esta porta, mude-a nas opções.",
+    "placeholders": {
+      "cmd": {
+        "content": "$1"
+      }
+    }
+  },
+  "vacio_error_titulo": {
+    "message": "Algo correu mal"
+  },
+  "vacio_error_texto": {
+    "message": "O servidor local respondeu com um erro. Tente novamente; se continuar, veja o registo."
+  },
+  "vacio_otra_titulo": {
+    "message": "Abra uma pasta da nuvem"
+  },
+  "vacio_otra_texto": {
+    "message": "Abra uma pasta no Google Drive (ou no Dropbox ou no OneDrive, se os ativou nas opções), ou pesquise-a."
+  },
+  "vacio_no_carpeta_titulo": {
+    "message": "Esta página não é uma pasta"
+  },
+  "vacio_no_carpeta_texto": {
+    "message": "Abra uma pasta, ou pesquise-a."
+  },
+  "vacio_fuera_titulo": {
+    "message": "Esta pasta não está no índice"
+  },
+  "vacio_fuera_texto": {
+    "message": "Pode estar mais funda do que o índice alcança, ou fora das pastas que o rutas-jump indexa. Pesquise-a."
+  },
+  "vacio_sin_raices_titulo": {
+    "message": "Não há raiz para esta nuvem"
+  },
+  "vacio_sin_raices_texto": {
+    "message": "O rutas-jump não tem nenhuma raiz do $NUBE$ neste computador. Adicione uma em rutas.config.sh.",
+    "placeholders": {
+      "nube": {
+        "content": "$1"
+      }
+    }
+  },
+  "nube_gdrive": {
+    "message": "Google Drive"
+  },
+  "nube_dropbox": {
+    "message": "Dropbox"
+  },
+  "nube_onedrive": {
+    "message": "OneDrive"
+  },
+  "vacio_varias_titulo": {
+    "message": "$N$ pastas coincidem",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "vacio_varias_texto": {
+    "message": "Escolha uma; este navegador vai lembrar-se dela."
+  },
+  "buscar_etiqueta": {
+    "message": "Pesquisar pastas"
+  },
+  "buscar_ejemplo": {
+    "message": "Nome ou caminho"
+  },
+  "buscar_ayuda": {
+    "message": "Escreva parte do nome ou do caminho de uma pasta. Prima / para pesquisar a partir de qualquer ponto do painel."
+  },
+  "buscar_nada": {
+    "message": "Nenhuma pasta nem comando coincide com $Q$.",
+    "placeholders": {
+      "q": {
+        "content": "$1"
+      }
+    }
+  },
+  "buscar_mas": {
+    "message": "Mostram-se as primeiras $N$. Escreva mais para afinar.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "favoritos_vacio_titulo": {
+    "message": "Não há favoritos"
+  },
+  "favoritos_vacio_texto": {
+    "message": "Os seus favoritos são os seus próprios alias, os de custom-aliases.sh."
+  },
+  "comandos_vacio_titulo": {
+    "message": "Não há comandos"
+  },
+  "boton_arrastrar": {
+    "message": "Mover o botão: arraste-o, ou clique para outro canto"
+  },
+  "boton_pagina_abrir": {
+    "message": "Abrir o painel"
+  },
+  "boton_pagina_warn": {
+    "message": "$CLI$ · sem pedir permissão",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_abrir_panel": {
+    "message": "Abrir o painel do harness-jump"
+  },
+  "boton_pagina_solo_claude": {
+    "message": "Aqui, só o Claude Code"
+  },
+  "boton_pagina_elegir": {
+    "message": "$N$ pastas: escolha uma",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_pagina_fuera": {
+    "message": "Não está no índice"
+  },
+  "boton_pagina_sin_raices": {
+    "message": "Sem raiz para esta nuvem"
+  },
+  "boton_pagina_apagado": {
+    "message": "Servidor local desligado"
+  },
+  "boton_pagina_origen": {
+    "message": "O servidor recusa a extensão"
+  },
+  "boton_pagina_antiguo": {
+    "message": "Atualize o rutas-jump"
+  },
+  "boton_pagina_error": {
+    "message": "Algo correu mal"
+  },
+  "opciones_titulo": {
+    "message": "Opções do harness-jump"
+  },
+  "opciones_servidor": {
+    "message": "Servidor local"
+  },
+  "opciones_servidor_ayuda": {
+    "message": "O rutas-jump escuta em 127.0.0.1, na porta 7777 se não alterou RUTAS_PORT. A extensão não fala com mais nada."
+  },
+  "opciones_puerto": {
+    "message": "Porta"
+  },
+  "opciones_probar": {
+    "message": "Testar"
+  },
+  "opciones_prueba_bien": {
+    "message": "Ligado a $HOST$ · $N$ pastas",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
+  "opciones_prueba_mal": {
+    "message": "Ninguém responde em $HOST$. O rutas-jump está a correr?",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "opciones_boton": {
+    "message": "Botão na página"
+  },
+  "opciones_boton_interruptor": {
+    "message": "Mostrar o botão nas pastas da nuvem"
+  },
+  "opciones_boton_ayuda": {
+    "message": "Um botão pequeno que copia o comando com um clique. Arraste-o pelo Phidi para o mover, ou clique no Phidi para o levar a outro canto."
+  },
+  "opciones_nubes": {
+    "message": "Nuvens"
+  },
+  "opciones_dropbox": {
+    "message": "Dropbox (experimental)"
+  },
+  "opciones_onedrive": {
+    "message": "OneDrive e SharePoint (experimental)"
+  },
+  "opciones_nubes_ayuda": {
+    "message": "Ao ativar uma nuvem, o Chrome pede permissão para ler as páginas desse site. A extensão só lê o endereço, o título e o trilho das páginas de pastas, e só os envia para 127.0.0.1."
+  },
+  "opciones_id": {
+    "message": "O ID desta extensão"
+  },
+  "opciones_id_ayuda": {
+    "message": "O Chrome obtém-no da chave do manifest.json: é o mesmo em todos os computadores."
+  },
+  "opciones_privacidad": {
+    "message": "Privacidade"
+  },
+  "opciones_privacidad_texto": {
+    "message": "Nada sai deste computador: a extensão só fala com o rutas-jump em 127.0.0.1. Nunca executa nada; copia texto para a área de transferência quando clica."
+  },
+  "opciones_guardado": {
+    "message": "Guardado"
+  }
+}

@@ -1,0 +1,50 @@
+/* en-pagina.css — el botón de la página, dentro de su shadow root. fondo.js lo pone detrás de marca/harness-jump.css (con
+   :root cambiado por :host), así que aquí solo va lo propio del botón, con los tokens del design system. */
+
+/* Nada de la página llega dentro: un !important de :host gana a cualquier regla de fuera. */
+:host { all: initial !important; }
+:host {
+  --hj-font-ui: "Phidi Lexend", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --hj-font-display: "Phidi Lexend", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[hidden] { display: none !important; }
+
+.boton {
+  position: fixed; right: 88px; bottom: 24px; z-index: 2147483646;
+  display: flex; align-items: center; gap: var(--hj-space-1);
+  padding: var(--hj-space-1);
+  border: 1px solid var(--hj-line); border-radius: calc(var(--hj-radius-lg) + 4px);
+  background: var(--hj-raised); color: var(--hj-ink); box-shadow: var(--hj-shadow-lg);
+  font-size: var(--hj-text-sm); line-height: var(--hj-leading-snug);
+}
+
+.agarre {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--hj-radius-sm); cursor: grab; touch-action: none;
+}
+.agarre:hover { background: var(--hj-surface-2); }
+.agarre:focus-visible { outline: 2px solid var(--hj-focus); outline-offset: 2px; }
+.agarre:active { cursor: grabbing; }
+.agarre svg { width: 26px; height: 26px; }
+
+.principal { min-height: 44px; padding: var(--hj-space-1) var(--hj-space-4) var(--hj-space-1) var(--hj-space-1); font-size: var(--hj-text-sm); }
+.principal .hj-launch__logo { position: relative; width: 34px; height: 34px; }
+.principal .hj-launch__label small { font-weight: var(--hj-weight-regular); opacity: 0.9; }
+/* Un flag `warn` va en el comando: un punto ámbar sobre el logo, y la nota en el nombre accesible. */
+.principal[data-warn] .hj-launch__logo::after {
+  content: ""; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--hj-warn); box-shadow: 0 0 0 2px var(--hj-on-accent);
+}
+
+.aviso { min-height: 44px; max-width: 260px; padding: var(--hj-space-1) var(--hj-space-4); text-align: start; }
+.aviso__texto { display: grid; gap: 2px; min-width: 0; font-weight: var(--hj-weight-semibold); line-height: 1.2; }
+.aviso__texto small {
+  overflow: hidden; color: var(--hj-muted); font-size: var(--hj-text-xs); font-weight: var(--hj-weight-regular);
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.mas svg { width: 16px; height: 16px; }
+
+.hj-toast { position: absolute; right: 0; bottom: calc(100% + var(--hj-space-2)); white-space: nowrap; }
+.boton[data-lado="izquierda"] .hj-toast { right: auto; left: 0; }
+.boton[data-alto="arriba"] .hj-toast { bottom: auto; top: calc(100% + var(--hj-space-2)); }
+.hj-toast svg { width: 28px; height: 28px; flex: none; }
