@@ -166,7 +166,8 @@ def _agentes(maquina: Maquina) -> List[Linea]:
         s.append(info("agy no se permite en esta máquina"))
     elif shutil.which("agy"):
         v = versiones.preguntar(shutil.which("agy") or "agy")    # solo si se permite: si no, ni se ejecuta
-        s.append(_version_probada("agy", v, f"agy {v or '?'} en el PATH"))
+        solo = " (solo en encargos de Claude)" if maquina.solo_en_encargos("agy") else ""
+        s.append(_version_probada("agy", v, f"agy {v or '?'} en el PATH{solo}"))
     else:
         s.append(aviso("agy no está en el PATH",
                        f"instala agy, o quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
@@ -218,7 +219,12 @@ def _hooks(maquina: Maquina) -> List[Linea]:
              else fallo("Claude: un CLAUDE.md de arriba le apaga los AGENTS.md", SINCRONIZAR))
     s.append(bien("temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
              else aviso("falta el temporizador agentes-mantener", SINCRONIZAR))
-    if instalar.agy_aqui(maquina):
+    if instalar.agy_aqui(maquina) and maquina.solo_en_encargos("agy"):
+        s.append(bien("agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")
+                 if e["hook_agy"] else fallo("agy: le faltan sus hooks, y con ellos el cortafuegos", SINCRONIZAR))
+        s.append(info("agy: solo en encargos de Claude (solo_encargos|agy): el cortafuegos niega todo fuera de ellos "
+                      "y los MCP; sin skills, MCP del catálogo ni figma-puente"))
+    elif instalar.agy_aqui(maquina):
         s.append(bien("agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")
                  if e["hook_agy"] else fallo("agy: le faltan sus hooks", SINCRONIZAR))
         s.append(bien(f"agy: skills globales en su carpeta curada ({instalar.DIR_SKILLS_AGY})") if e["skills_agy"]
@@ -230,6 +236,8 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                       "y figma-puente"))
     else:
         s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
+    if maquina.permite("agy") and maquina.sin_agy:
+        s += _sin_agy(maquina)
     if any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
         s.append(aviso("Claude: siguen los avisos PreToolUse de graphify",
                        f"{_modulo_opcional('graphify-global')} los quita"))
@@ -244,6 +252,21 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                 if prob.nivel == "error":
                     s.append(fallo(f"hooks inválidos en {bonita(ruta_hk)}: {prob.mensaje}",
                                    f"corrige ese archivo; los hooks del kit los rehace «{SINCRONIZAR}»"))
+    return s
+
+
+def _sin_agy(maquina: Maquina) -> List[Linea]:
+    from . import sin_agy
+    nombres = ", ".join(maquina.sin_agy)
+    try:
+        v = sin_agy.Vetadas(maquina)
+        s: List[Linea] = [bien(f"agy: RGPD, nada con {nombres} (sin_agy): {len(v.raices)} carpetas")]
+    except Exception as e:  # noqa: BLE001
+        s = [fallo(f"agy: RGPD (sin_agy), sin saber qué carpetas son: {e}. Mientras, el cortafuegos lo niega todo",
+                   "comprueba que la Drive responde; después, «agentes doctor»")]
+    s.append(bien("plugin agy: la puerta de sin_agy en ~/.config/agy-plugin/gate.json")
+             if instalar.puerta_plugin_agy(maquina) is None
+             else fallo("plugin agy: le falta la puerta de sin_agy", SINCRONIZAR))
     return s
 
 
@@ -264,7 +287,8 @@ def _mcp(maquina: Maquina) -> List[Linea]:
         s.append(aviso(f"Claude: faltan {n} registro(s) de {len(huecos)} servidor(es)", "agentes mcp claude --aplicar"))
     else:
         s.append(bien("Claude: registrados en las carpetas de su alcance que conoce"))
-    if instalar.agy_aqui(maquina):          # si agy no se permite o no está instalado, ni se mira
+    # Si agy no se permite, no está instalado o va solo en encargos de Claude (sin MCP), ni se mira.
+    if instalar.agy_aqui(maquina) and not maquina.solo_en_encargos("agy"):
         s.append(bien("agy: los del catálogo en ~/.gemini/config/mcp_config.json") if mcp.planear_agy(maquina) is None
                  else fallo("agy: mcp_config.json desfasado", SINCRONIZAR))
     return s

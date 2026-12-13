@@ -9,7 +9,8 @@
 - El temporizador agentes-mantener: systemd de usuario en Linux, launchd en la Mac.
 
 Solo para los agentes que se permiten en la máquina («agentes|…» en maquina.conf), y nada dentro de la Drive:
-si ~/.claude/settings.json es un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca.
+si ~/.claude/settings.json es un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca. Donde
+agy va solo en encargos de Claude («solo_encargos|agy»), de agy solo se ponen los hooks.
 
 Todo idempotente. Se escribe solo lo que cambia, de forma atómica, y la primera vez que se pisa un
 archivo hecho a mano queda una copia «.antes-agentes» al lado.
@@ -53,6 +54,11 @@ def agy_instalado() -> bool:
 def agy_aqui(maquina) -> bool:
     """agy se permite en esta máquina y está instalado: lo que deciden igual sincronizar, doctor y el reparto de skills."""
     return maquina.permite("agy") and agy_instalado()
+
+
+def skills_a_agy(maquina) -> bool:
+    """¿Se le reparten skills a agy? No donde solo trabaja en encargos de Claude («solo_encargos|agy»)."""
+    return agy_aqui(maquina) and not maquina.solo_en_encargos("agy")
 
 
 def _leer_json(ruta: str):
@@ -168,6 +174,34 @@ def hooks_agy() -> Optional[Cambio]:
     datos[NOMBRE_HOOK_AGY] = deseado
     return ("agy: hooks SessionStart «agentes hook agy» y PreToolUse «agentes cortafuegos agy»", ruta,
             lambda: _escribir_json(ruta, datos))
+
+
+def dir_plugin_agy() -> str:
+    return os.environ.get("AGY_PLUGIN_CONFIG_DIR") or os.path.expanduser("~/.config/agy-plugin")
+
+
+def puerta_plugin_agy(maquina) -> Optional[Cambio]:
+    """Con «sin_agy|…», ~/.config/agy-plugin/gate.json: la orden que el plugin agy lanza, con la carpeta y las raíces,
+    antes de un trabajo, una revisión o una pregunta («agentes puerta agy», sin_agy.py). Sin «sin_agy», se quita la
+    que puso el kit."""
+    ruta = os.path.join(dir_plugin_agy(), "gate.json")
+    actual = _leer_json(ruta) if os.path.exists(ruta) else None
+    nuestra = isinstance(actual, dict) and actual.get("_kit") == "agentes-global"
+    if not maquina.sin_agy:
+        if not nuestra:
+            return None
+        return ("plugin agy: fuera la puerta de sin_agy (~/.config/agy-plugin/gate.json)", ruta, lambda: os.remove(ruta))
+    deseado = {"_kit": "agentes-global",
+               "_por_que": "sin_agy en maquina.conf (RGPD): el plugin agy pregunta antes de lanzar nada",
+               "command": [os.path.expanduser(ORDEN["agy"].split()[0]), "puerta", "agy"]}
+    if actual == deseado:
+        return None
+    if os.path.exists(ruta) and not nuestra:
+        def no_la_piso():
+            raise RuntimeError(f"{ruta} no la puso el kit: no la piso")
+        return ("plugin agy: hay otra gate.json; no la piso", ruta, no_la_piso)
+    return ("plugin agy: la puerta de sin_agy en ~/.config/agy-plugin/gate.json (agentes puerta agy)", ruta,
+            lambda: _escribir_json(ruta, deseado))
 
 
 # Plugins de Claude cuyas skills solo funcionan dentro de él: no se reparten a agy ni a Codex. codex-plugin-cc
@@ -509,7 +543,14 @@ def planear(maquina=None) -> List[Cambio]:
     from . import codex, mcp
     from .maquina import cargar
     maquina = maquina or cargar()
-    agy = [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()] if agy_aqui(maquina) else []
+    agy: List[Optional[Cambio]] = []
+    if agy_aqui(maquina):
+        # Solo en encargos de Claude («solo_encargos|agy»): sus reglas (generar.py) y sus hooks, que llevan el
+        # cortafuegos. Ni skills, ni MCP del catálogo, ni figma-puente.
+        agy = ([hooks_agy()] if maquina.solo_en_encargos("agy")
+               else [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()])
+    if maquina.permite("agy"):
+        agy.append(puerta_plugin_agy(maquina))
     return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])
