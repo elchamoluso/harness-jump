@@ -90,9 +90,10 @@
   border-radius: var(--hj-radius-xs); background: var(--hj-logo-plate);
 }
 .hj-cli__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The border in accent-text, not accent: 5.5:1 against the surface (WCAG 1.4.11 asks 3:1; accent gives 2.2:1). */
 .hj-cli__opt:has(input:checked) {
-  border-color: var(--hj-accent); background: var(--hj-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--hj-accent);
+  border-color: var(--hj-accent-text); background: var(--hj-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--hj-accent-text);
 }
 .hj-cli__opt:has(input:focus-visible) { outline: 2px solid var(--hj-focus); outline-offset: 2px; }
 

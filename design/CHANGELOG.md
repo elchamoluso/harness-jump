@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Agent picker:** the checked tile's border is `--hj-accent-text`, not `--hj-accent`: 5.5:1 against the surface
+  instead of 2.2:1, so it meets WCAG 1.4.11 (3:1 for the parts of a control).
+
 ## 1.0.0 · 2026-12-13
 
 The first brand of harness-jump, chosen from five directions drawn and measured in context (the favicon in a tab, the
