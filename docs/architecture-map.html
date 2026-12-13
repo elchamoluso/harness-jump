@@ -1,40 +1,45 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mapa visual de harness-jump · Arquitectura y comparación con harness2</title>
+  <link rel="icon" href="../design/assets/favicon/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../design/assets/fonts/fonts.css" />
+  <link rel="stylesheet" href="../design/tokens/harness-jump.css" />
   <style>
+    /* La marca de harness-jump (design/): sus tokens en oscuro, sus letras y los colores de las cuatro capas. */
     :root {
-      --bg: #0b101b;
-      --bg-elev: #121928;
-      --bg-card: #172133;
-      --bg-hover: #1e2a40;
-      --border: #28354d;
-      --text: #e6edf7;
-      --muted: #9aa9c1;
-      --soft: #cbd5e1;
-      --cloud: #38bdf8;
-      --cloud-bg: rgba(56, 189, 248, 0.12);
-      --local: #34d399;
-      --local-bg: rgba(52, 211, 153, 0.12);
-      --shield: #fbbf24;
-      --shield-bg: rgba(251, 191, 36, 0.12);
-      --agent: #a78bfa;
-      --agent-bg: rgba(167, 139, 250, 0.12);
-      --danger: #f87171;
+      --bg: var(--hj-bg);
+      --bg-elev: var(--hj-surface);
+      --bg-card: var(--hj-surface-2);
+      --bg-hover: var(--hj-raised);
+      --border: var(--hj-line);
+      --text: var(--hj-ink);
+      --muted: var(--hj-muted);
+      --soft: color-mix(in oklab, var(--hj-ink) 80%, var(--hj-muted));
+      --cloud: var(--hj-layer-cloud);
+      --cloud-bg: color-mix(in srgb, var(--hj-layer-cloud) 12%, transparent);
+      --local: var(--hj-layer-local);
+      --local-bg: color-mix(in srgb, var(--hj-layer-local) 12%, transparent);
+      --shield: var(--hj-layer-shield);
+      --shield-bg: color-mix(in srgb, var(--hj-layer-shield) 12%, transparent);
+      --agent: var(--hj-iris-text);
+      --agent-bg: color-mix(in srgb, var(--hj-layer-agent) 16%, transparent);
+      --danger: var(--hj-danger-text);
       --google: #60a5fa;
-      --win: #34d399;
-      --radius: 14px;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --win: var(--hj-accent-text);
+      --radius: var(--hj-radius-lg);
+      --mono: var(--hj-font-mono);
+      --sans: var(--hj-font-ui);
     }
 
     * { box-sizing: border-box; }
+    button { font-family: inherit; }
     body {
       margin: 0;
       font-family: var(--sans);
-      background: radial-gradient(circle at top right, #16223b 0%, var(--bg) 48%);
+      background: radial-gradient(circle at top right, color-mix(in oklab, var(--hj-accent) 14%, var(--bg)) 0%, var(--bg) 48%);
       color: var(--text);
       line-height: 1.55;
       min-height: 100vh;
@@ -42,7 +47,7 @@
 
     header.topbar {
       border-bottom: 1px solid var(--border);
-      background: rgba(11, 16, 27, 0.88);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
       backdrop-filter: blur(10px);
       position: sticky;
       top: 0;
@@ -59,10 +64,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 16px 0;
+      padding: 16px 20px;
     }
+    .brand .hj-brand { margin-bottom: 6px; }
     .brand h1 {
       margin: 0;
+      font-family: var(--hj-font-display);
       font-size: 1.22rem;
       letter-spacing: -0.01em;
     }
@@ -88,12 +95,12 @@
       cursor: pointer;
       transition: all 0.16s ease;
     }
-    .tab-btn:hover { background: var(--bg-hover); color: #fff; }
+    .tab-btn:hover { background: var(--bg-hover); color: var(--text); }
     .tab-btn.active {
-      background: #2563eb;
-      border-color: #3b82f6;
-      color: #fff;
-      box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
+      background: var(--hj-accent);
+      border-color: var(--hj-accent);
+      color: var(--hj-on-accent);
+      box-shadow: 0 4px 16px color-mix(in srgb, var(--hj-accent) 35%, transparent);
     }
 
     main { padding: 26px 0 64px; }
@@ -140,7 +147,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .pill-btn.active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+    .pill-btn.active { background: var(--hj-accent-soft); border-color: var(--hj-accent); color: var(--text); }
 
     /* Layout Tab 1 */
     .arch-grid {
@@ -206,9 +213,9 @@
     }
     .node-card:hover { background: var(--bg-hover); transform: translateY(-1px); }
     .node-card.selected {
-      border-color: #60a5fa;
-      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
-      background: #1d2b44;
+      border-color: var(--hj-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--hj-accent) 25%, transparent);
+      background: var(--hj-accent-soft);
     }
     .node-title { font-weight: 700; font-size: 0.94rem; margin-bottom: 4px; }
     .node-desc { font-size: 0.81rem; color: var(--muted); }
@@ -216,8 +223,8 @@
       margin-top: 8px;
       font-family: var(--mono);
       font-size: 0.74rem;
-      color: #93c5fd;
-      background: rgba(15, 23, 42, 0.7);
+      color: var(--hj-accent-text);
+      background: var(--hj-code-bg);
       padding: 4px 7px;
       border-radius: 6px;
       display: none;
@@ -258,7 +265,7 @@
     }
     .detail-block p, .detail-block ul { margin: 0; font-size: 0.88rem; color: var(--text); }
     .detail-block ul { padding-left: 18px; }
-    .mono { font-family: var(--mono); font-size: 0.82rem; color: #93c5fd; word-break: break-word; }
+    .mono { font-family: var(--mono); font-size: 0.82rem; color: var(--hj-accent-text); word-break: break-word; }
 
     /* Tab 2: Flow & Parity */
     .flow-card {
@@ -285,9 +292,9 @@
       color: var(--soft);
     }
     .step-chip.active {
-      background: #1e3a8a;
-      border-color: #60a5fa;
-      color: #fff;
+      background: var(--hj-accent-soft);
+      border-color: var(--hj-accent);
+      color: var(--text);
     }
     .step-num { font-size: 0.74rem; text-transform: uppercase; opacity: 0.8; display: block; }
     .step-name { font-weight: 700; font-size: 0.88rem; }
@@ -342,7 +349,7 @@
     .score-big { font-size: 2.1rem; font-weight: 800; line-height: 1.1; margin: 6px 0; }
     .bar-bg {
       height: 10px;
-      background: #0f172a;
+      background: var(--hj-code-bg);
       border-radius: 999px;
       overflow: hidden;
       margin-top: 8px;
@@ -367,7 +374,7 @@
     @media (max-width: 780px) { .dim-head { grid-template-columns: 1fr; } }
     .dual-bars { display: flex; flex-direction: column; gap: 6px; }
     .mini-bar-row { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; }
-    .mini-track { flex: 1; height: 8px; background: #0f172a; border-radius: 999px; overflow: hidden; }
+    .mini-track { flex: 1; height: 8px; background: var(--hj-code-bg); border-radius: 999px; overflow: hidden; }
     .mini-fill-you { height: 100%; background: var(--local); }
     .mini-fill-google { height: 100%; background: var(--google); }
     .badge-delta {
@@ -377,9 +384,9 @@
       padding: 4px 9px;
       border-radius: 999px;
     }
-    .delta-pos { background: rgba(52, 211, 153, 0.16); color: var(--win); }
-    .delta-neg { background: rgba(96, 165, 250, 0.16); color: var(--google); }
-    .delta-zero { background: rgba(148, 163, 184, 0.16); color: var(--soft); }
+    .delta-pos { background: color-mix(in srgb, var(--win) 16%, transparent); color: var(--win); }
+    .delta-neg { background: color-mix(in srgb, var(--google) 16%, transparent); color: var(--google); }
+    .delta-zero { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--soft); }
     .dim-body {
       display: none;
       margin-top: 12px;
@@ -392,8 +399,8 @@
 
     .note-box {
       margin-top: 18px;
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: color-mix(in srgb, var(--cloud) 8%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cloud) 35%, transparent);
       border-radius: var(--radius);
       padding: 14px 16px;
       font-size: 0.88rem;
@@ -412,7 +419,7 @@
       border-radius: var(--radius);
       padding: 16px;
     }
-    .stage-card.highlight { border-color: var(--local); box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.25); }
+    .stage-card.highlight { border-color: var(--local); box-shadow: 0 0 0 1px color-mix(in srgb, var(--local) 25%, transparent); }
     .stage-score { font-family: var(--mono); font-size: 0.84rem; color: var(--local); font-weight: 700; }
 
     .cleanup-grid {
@@ -432,9 +439,9 @@
       font-size: 0.76rem;
       padding: 2px 7px;
       border-radius: 6px;
-      background: #0f172a;
+      background: var(--hj-code-bg);
       border: 1px solid var(--border);
-      color: #fcd34d;
+      color: var(--hj-warn-text);
       margin: 2px 3px 2px 0;
     }
   </style>
@@ -443,7 +450,8 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div class="brand">
-        <h1>harness-jump · Mapa Visual de Arquitectura</h1>
+        <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+        <h1>Mapa visual de arquitectura</h1>
         <p>Sistema multi-agente sobre Google Drive o una carpeta local · MIT · comparación de funciones con harness2 (sin afiliación)</p>
       </div>
       <nav class="tabs" aria-label="Vistas del mapa">
