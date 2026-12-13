@@ -78,7 +78,8 @@ EOF
 bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
 node "$R/generate-dashboard.js" >/dev/null 2>&1
 esperar "genera bien" "0" "$?"
-salida=$(U="$U" HTML="$R/dashboard.html" node - <<'EOF'
+# El guion, en un archivo: el bash 3.2 de macOS no entiende la comilla invertida suelta de un heredoc dentro de $(…).
+cat >"$T/casos.js" <<'EOF'
 const d = require(process.env.AYUDA).datos(process.env.HTML);
 const U = process.env.U;
 const casos = [["it's", 'cd-its'], ['it\'s/sub "dos"', 'cd-its-sub-dos'], ['it\'s/sub "dos"', 'cd-fav-comillas'],
@@ -94,7 +95,7 @@ const raros = Object.keys(d.aliasByPath).filter((k) => /\\['"$`\\]|'\\''/.test(k
 if (raros.length) console.log('rutas con escapes sin deshacer: ' + JSON.stringify(raros));
 console.log('fin');
 EOF
-)
+salida=$(U="$U" HTML="$R/dashboard.html" node "$T/casos.js")
 esperar "cada alias, en la ruta real de su carpeta; los favoritos, también" "fin" "$salida"
 
 echo "== escritura de rutas.generated.sh"

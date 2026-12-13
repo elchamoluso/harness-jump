@@ -54,9 +54,12 @@ tiene_control() {
     [[ "$1" == *[[:cntrl:]]* ]]
 }
 
-# El aviso va citado con %q, para que los caracteres de control del nombre no lleguen crudos a la terminal.
+# Cita con %q, para que los caracteres de control de un nombre no lleguen crudos a la terminal. En el locale C:
+# con uno UTF-8, el bash 3.2 de macOS escapa solo algunos bytes de una letra con tilde y deja un UTF-8 roto.
+citar() { (LC_ALL=C; printf '%q' "$1"); }
+
 avisar_control() {
-    printf 'AVISO: se salta %q: su nombre lleva un salto de línea u otro carácter de control.\n' "$1" >&2
+    printf 'AVISO: se salta %s: su nombre lleva un salto de línea u otro carácter de control.\n' "$(citar "$1")" >&2
 }
 
 # Carpetas que NO generan alias: ocultas, screencast con fecha, Icon\r de Mac, duplicados "(N)".
@@ -87,8 +90,9 @@ emit_alias() {
     local name="$1" var="$2" path_dq="$3"
     [[ "$name" =~ ^cd-[A-Za-z0-9_-]+$ ]] || return 0
     tiene_control "$path_dq" && return 0
-    local body="cd \"\$${var}/${path_dq}\""
-    body="${body//\'/\'\\\'\'}"
+    local body="cd \"\$${var}/${path_dq}\"" q="'" qq="'\\''"
+    # La comilla y su escape, en variables: con \' escrito en el reemplazo, el bash 3.2 de macOS deja la barra.
+    body="${body//$q/$qq}"
     printf "alias %s='%s'\n" "$name" "$body"
 }
 
@@ -112,7 +116,8 @@ for entry in "${roots[@]}"; do
     while [ "${#r_base}" -gt 1 ] && [ "${r_base%/}" != "$r_base" ]; do r_base="${r_base%/}"; done
     [ -d "$r_base" ] || continue
     if ! [[ "$r_prefix" =~ ^[A-Za-z0-9_]*$ ]]; then
-        printf 'AVISO: se salta la raíz %q: su prefijo %q no vale (solo letras, números y _).\n' "$r_label" "$r_prefix" >&2
+        printf 'AVISO: se salta la raíz %s: su prefijo %s no vale (solo letras, números y _).\n' \
+            "$(citar "$r_label")" "$(citar "$r_prefix")" >&2
         continue
     fi
     r_labels+=("$r_label"); r_bases+=("$r_base"); r_prefixes+=("$r_prefix")
