@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/assets/banners/readme-dark.svg">
+  <img alt="harness-jump: un cerebro portátil para tus agentes de código" src="design/assets/banners/readme-light.svg">
+</picture>
+
 # harness-jump
 
 > **Un único cerebro portátil en Google Drive para Claude Code, OpenAI Codex y Antigravity (`agy`).**
@@ -42,7 +47,30 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
    - [`modules/graphify-global`](modules/graphify-global/README.md): grafos AST + Markdown fuera de Drive y sin llamadas a LLM.
    - [`modules/skillspector`](modules/skillspector/README.md): instala el escáner del guardián, SkillSpector de NVIDIA (Apache-2.0), con su versión fijada y aislado con uv y Python 3.13, fuera de tu `PATH`.
    - [`modules/security-audit`](modules/security-audit/README.md): la skill security-audit de Cloudflare (MIT) para Claude Code y Codex, fijada en un commit y pasada por el guardián. Nunca corre sola: la auditoría la pides tú, y la skill te dice antes lo que cuesta.
-   - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, y un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar rutas (bash + Node).
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar el comando que abre tu agente en cualquier carpeta, y una extensión de Chrome que hace lo mismo desde la web de Google Drive (Dropbox y OneDrive, experimentales): un panel lateral y un botón en la página de la carpeta. La extensión solo habla con el dashboard en 127.0.0.1 y nunca ejecuta nada (bash + Node).
+
+**rutas-jump en uso** (datos de demostración): la extensión de Chrome en una carpeta de Google Drive, con su panel
+lateral y el botón de la página, y el dashboard local.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.webp">
+  <img alt="La extensión de Chrome de rutas-jump en una carpeta de Google Drive: el panel lateral arma el comando que abre Claude Code en esa carpeta, y el botón de la página lo copia" src="docs/screenshots/extension-light.webp" width="880">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.webp">
+  <img alt="El dashboard de rutas-jump en 127.0.0.1: el árbol de carpetas de una Drive, cada una con su alias cd-* y un botón que copia el comando para abrir Claude Code en ella" src="docs/screenshots/dashboard-light.webp" width="880">
+</picture>
+
+---
+
+## Design system
+
+harness-jump tiene identidad propia: **Phidi**, una araña saltadora que ancla un hilo de seguridad antes de saltar (un
+salto con arnés), Lexend y Martian Mono, y una paleta turquesa medida para el contraste (AA o más en claro y en oscuro)
+y para el daltonismo. Todo lo de [`design/`](design/README.md) sale de código: los tokens (JSON → CSS), el logo, los
+favicons, los iconos de la extensión, los banners y los componentes CSS que comparten el dashboard de rutas-jump y la
+extensión de Chrome. Abre `design/index.html` para verlo en vivo (la documentación del design system está en inglés).
 
 ---
 
@@ -163,7 +191,7 @@ python3 -I bin/agentes eval templates/brain/evals/starter.json --harness templat
 # Suites de módulos opcionales
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh && bash modules/gws-cuentas/tests/alias.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
-bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump; necesita node
+bash modules/rutas-jump/tests/ejecutar.sh   # todas las suites de rutas-jump, también la de la extensión; necesita node
 bash modules/skillspector/tests/ejecutar.sh # el escáner del guardián: install.sh con un uv falso, y el de verdad si está
 bash modules/security-audit/tests/ejecutar.sh # agentes, git y node falsos; después, el guardián de verdad si hay SkillSpector
 

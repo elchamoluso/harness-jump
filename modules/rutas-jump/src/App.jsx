@@ -4,7 +4,7 @@
 // La navegación es POR CLI: cada entrada de la barra lateral enseña el MISMO árbol de
 // carpetas, pero el botón de copiar de cada fila saca el comando montado para esa CLI, con
 // los modificadores de la banda superior y el `llave unlock` delante si hace falta.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Provider, defaultTheme, Grid, View, SearchField, ToastContainer } from '@adobe/react-spectrum';
 import Sidebar from './components/Sidebar';
 import RutasView from './components/RutasView';
@@ -12,7 +12,7 @@ import ComandosView from './components/ComandosView';
 import SearchResults from './components/SearchResults';
 import FlagsBar from './components/FlagsBar';
 import VaultBanner from './components/VaultBanner';
-import { useSystemColorScheme, injectAccentOverride } from './theme';
+import { useSystemColorScheme, setSchemeAttribute } from './theme';
 import { LauncherProvider, useVault, cargarPrefs, guardarPrefs } from './launcher';
 import { buildCommand, seccionDe } from './data';
 
@@ -29,7 +29,8 @@ export default function App({ data }) {
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
 
-  useEffect(() => { injectAccentOverride(); }, []);
+  // Antes de pintar: las variables de la marca de cada tema cuelgan de este atributo de <html>.
+  useLayoutEffect(() => { setSchemeAttribute(scheme); }, [scheme]);
   useEffect(() => { guardarPrefs(prefs, clis); }, [prefs, clis]);
 
   // Atajo "/" enfoca la búsqueda; Escape la limpia (port del dashboard vanilla).

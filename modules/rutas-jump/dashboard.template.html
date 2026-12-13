@@ -4,15 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3FAF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)">
+<!-- El favicon: el símbolo pequeño de harness-jump (design/assets/favicon/favicon.svg), en línea: el servidor solo
+     sirve «/». Un RUTAS_EMOJI propio lo cambia por el emoji (abajo). -->
+<link id="favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%20role%3D%22img%22%20aria-label%3D%22harness-jump%22%3E%3Ctitle%3Eharness-jump%3C%2Ftitle%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%2314C3B1%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%2212%22%20width%3D%2256%22%20height%3D%2244%22%20rx%3D%2220%22%20fill%3D%22%2315161A%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2228%22%20width%3D%2212%22%20height%3D%2212%22%20rx%3D%223%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2236%22%20y%3D%2228%22%20width%3D%2212%22%20height%3D%2212%22%20rx%3D%223%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Crect%20x%3D%2220%22%20y%3D%2232%22%20width%3D%224%22%20height%3D%224%22%20fill%3D%22%2315161A%22%2F%3E%3Crect%20x%3D%2240%22%20y%3D%2232%22%20width%3D%224%22%20height%3D%224%22%20fill%3D%22%2315161A%22%2F%3E%3C%2Fsvg%3E">
 <title>Rutas — Dashboard local</title>
 <style>
-  /* CSS crítica mínima. Todo el estilo de componentes viene del CSS de React Spectrum
-     inlineado DENTRO del bundle. Aquí solo: layout a pantalla completa, color del accent
-     leído del DATA, y un fondo pre-paint para evitar el flash blanco antes de montar. */
+  /* CSS crítica mínima. Todo el estilo de componentes viene del CSS de React Spectrum y de la
+     marca (theme.js), DENTRO del bundle. Aquí solo: layout a pantalla completa y el fondo de la
+     marca antes de pintar, para evitar el flash blanco antes de montar. */
   html, body, #root { margin: 0; height: 100%; }
   #root { min-height: 100vh; }
-  body { background: #1d1d1d; }
-  @media (prefers-color-scheme: light) { body { background: #f5f6f8; } }
+  body { background: #111316; }
+  @media (prefers-color-scheme: light) { body { background: #F3FAF8; } }
   /* Fallback visible si el bundle no cargó (no debería pasar en una instalación correcta). */
   #boot-fallback { display: none; padding: 24px; font: 14px/1.5 system-ui, sans-serif; color: #888; }
 </style>
@@ -23,13 +28,21 @@
   <!-- 1) DATA: se reinyecta en cada escaneo (node-only). Mantiene el escaping de siempre. -->
   <script>/*__DATA__*/</script>
 
-  <!-- 2) Inyección del accent ANTES de montar (theme.js lo lee como --rutas-accent). -->
+  <!-- 2) La marca propia (RUTAS_ACCENT, RUTAS_EMOJI) ANTES de montar: theme.js lee --rutas-accent. -->
   <script>
     (function () {
       try {
         var b = (window.DATA && window.DATA.brand) || {};
-        if (b.accent) document.documentElement.style.setProperty('--rutas-accent', b.accent);
-        document.title = (b.emoji || '🗂️') + ' ' + (b.title || 'Rutas') + ' — Dashboard local';
+        var root = document.documentElement;
+        // Un acento propio manda sobre el turquesa de la marca (theme.js elige el texto que va encima).
+        if (b.accent) root.style.setProperty('--rutas-accent', b.accent);
+        // Un emoji propio va delante del título y hace de favicon en lugar del símbolo.
+        if (b.emoji) {
+          var e = String(b.emoji).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="88">' + e + '</text></svg>';
+          document.getElementById('favicon').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+        }
+        document.title = (b.emoji ? b.emoji + ' ' : '') + (b.title || 'Rutas') + ' — Dashboard local';
         // Si en 3s no montó React, muestra el fallback (diagnóstico).
         setTimeout(function () {
           var fb = document.getElementById('boot-fallback');

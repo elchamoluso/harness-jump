@@ -26,6 +26,14 @@
  *                            Exige la cabecera X-Rutas: 1 (la manda el botón «Actualizar»).
  *                            La API rechaza un Origin ajeno o una petición cross-site.
  *   GET  /health          -> ok
+ *   /api/ext/*            -> la API de la extensión de Chrome (abajo). Solo para lo que pide una extensión con permiso
+ *                            para 127.0.0.1 (Sec-Fetch-Site: none y Sec-Fetch-Mode: cors); ni el panel ni ninguna web
+ *                            llegan.
+ *     GET  /api/ext/datos      -> regenera (la rápida, como una carga) y devuelve datos.json: el DATA del panel.
+ *     GET  /api/ext/resolver   -> ?url=…&titulo=…&miga=… (una por miga): la carpeta del índice que está abierta en
+ *                                 esa página de Google Drive, Dropbox u OneDrive (resolver.js).
+ *     GET  /api/ext/llave      -> lo mismo que /api/llave.
+ *     POST /api/ext/actualizar -> lo mismo que /api/regenerate, también con X-Rutas: 1.
  *   Lo demás              -> 404 (sin el HTML)
  */
 'use strict';
@@ -35,9 +43,11 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { readConfig } = require('./config');
+const { crearResolutor } = require('./resolver');
 
 const DIR = __dirname;
 const HTML = path.join(DIR, 'dashboard.html');
+const DATOS = path.join(DIR, 'datos.json');
 const GEN = path.join(DIR, 'generate-dashboard.js');
 const REGEN = path.join(DIR, 'regenerate-rutas.sh');
 
@@ -135,7 +145,7 @@ function limpiarTemporales() {
   let nombres = [];
   try { nombres = fs.readdirSync(DIR); } catch (e) { return; }
   for (const n of nombres) {
-    if (!/^dashboard\.html\.\d+\.tmp$/.test(n)) continue;
+    if (!/^(dashboard\.html|datos\.json)\.\d+\.tmp$/.test(n)) continue;
     const f = path.join(DIR, n);
     try { if (Date.now() - fs.statSync(f).mtimeMs > 60000) fs.unlinkSync(f); } catch (e) { /* ya no está */ }
   }
@@ -236,6 +246,67 @@ function estadoLlave() {
   return { instalada: ambitos.length > 0, pendrive: pendrivePresente(), ambitos };
 }
 
+// ---------------- la extensión de Chrome ----------------
+// /api/ext/* solo atiende lo que únicamente puede pedir una extensión de Chrome con permiso para 127.0.0.1. A sus
+// peticiones Chrome les pone Sec-Fetch-Site: none y Sec-Fetch-Mode: cors, y a un POST, además, su Origin
+// chrome-extension://<id> (comprobado con Chrome 158). Una web no puede poner ni falsear ninguna Sec-Fetch-*: las suyas
+// dicen cross-site o same-site, y lo que tecleas en la barra va en modo navigate. Sin CORS: la extensión lee la
+// respuesta por su permiso de host, y nadie más.
+//
+// No se mira QUÉ extensión es: en un GET, Chrome no manda su Origin. Tampoco protegería nada: una extensión con permiso
+// para 127.0.0.1 puede leer igualmente el panel (/), con los mismos datos.
+function deUnaExtension(req) {
+  if (req.headers['sec-fetch-site'] !== 'none' || req.headers['sec-fetch-mode'] !== 'cors') return false;
+  const origin = req.headers.origin;
+  return origin === undefined || /^chrome-extension:\/\/[a-p]{32}$/.test(String(origin));
+}
+
+const resolutor = crearResolutor({ archivo: DATOS, env: ENV });
+// Lo que trae la página es corto: una URL, un título y unas migas. Más que esto, no es una página de una nube.
+const LIMITES = { url: 4096, titulo: 1024, migas: 64, miga: 1024 };
+
+function metodo(res, req, permitido) {
+  if (req.method === permitido) return true;
+  responder(res, 405, 'application/json; charset=utf-8', JSON.stringify({ error: 'método no permitido' }), { Allow: permitido });
+  return false;
+}
+
+function atenderExtension(req, res, url) {
+  if (!deUnaExtension(req)) { sendJSON(res, 403, { error: 'origen no permitido' }); return; }
+  if (url === '/api/ext/datos') {
+    if (!metodo(res, req, 'GET')) return;
+    regenerar(false).then(() => fs.readFile(DATOS, (err, buf) => {
+      if (err) { sendJSON(res, 500, { error: 'no hay datos.json: ejecuta node generate-dashboard.js' }); return; }
+      responder(res, 200, 'application/json; charset=utf-8', buf);
+    }));
+    return;
+  }
+  if (url === '/api/ext/resolver') {
+    if (!metodo(res, req, 'GET')) return;
+    let q;
+    try { q = new URL(req.url, 'http://127.0.0.1').searchParams; } catch (e) { sendJSON(res, 400, { error: 'petición mal formada' }); return; }
+    const entrada = { url: q.get('url') || '', titulo: q.get('titulo') || '', migas: q.getAll('miga') };
+    if (entrada.url.length > LIMITES.url || entrada.titulo.length > LIMITES.titulo || entrada.migas.length > LIMITES.migas
+        || entrada.migas.some((m) => m.length > LIMITES.miga)) {
+      sendJSON(res, 400, { error: 'demasiado largo' }); return;
+    }
+    (fs.existsSync(DATOS) ? Promise.resolve() : regenerar(false))
+      .then(() => resolutor.resolver(entrada))
+      .then((r) => sendJSON(res, 200, r), () => sendJSON(res, 500, { error: 'no se pudo resolver' }));
+    return;
+  }
+  if (url === '/api/ext/llave') {
+    if (!metodo(res, req, 'GET')) return;
+    sendJSON(res, 200, estadoLlave()); return;
+  }
+  if (url === '/api/ext/actualizar') {
+    if (!metodo(res, req, 'POST')) return;
+    if (req.headers['x-rutas'] !== '1') { sendJSON(res, 403, { error: 'falta la cabecera X-Rutas' }); return; }
+    regenerar(true).then((ok) => sendJSON(res, ok ? 200 : 500, { ok })); return;
+  }
+  sendJSON(res, 404, { error: 'no existe' });
+}
+
 // ---------------- servidor ----------------
 const server = http.createServer((req, res) => {
   // Lo primero, el Host: con uno ajeno no sale nada, ni el HTML con window.DATA.
@@ -243,6 +314,9 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
 
   if (url === '/health') { sendText(res, 200, 'ok'); return; }
+
+  // La API de la extensión tiene su propia puerta (su Origin); la del panel, la suya (abajo).
+  if (url.startsWith('/api/ext/')) { atenderExtension(req, res, url); return; }
 
   if (url.startsWith('/api/')) {
     // Defensa en profundidad frente al CSRF, además de X-Rutas: nada de otra web llega a la API.

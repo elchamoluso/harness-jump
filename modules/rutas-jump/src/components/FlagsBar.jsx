@@ -21,6 +21,7 @@ export default function FlagsBar({ cli, modo, toggles, onModo, onToggles }) {
       <Flex direction="row" gap="size-200" alignItems="center" wrap UNSAFE_style={{ rowGap: 8 }}>
         <Text UNSAFE_style={ETIQUETA}>Arranque</Text>
         <ActionGroup
+          UNSAFE_className="rutas-seg"
           density="compact"
           selectionMode="single"
           disallowEmptySelection
@@ -34,12 +35,16 @@ export default function FlagsBar({ cli, modo, toggles, onModo, onToggles }) {
           <>
             <Text UNSAFE_style={ETIQUETA}>Extras</Text>
             <ActionGroup
+              UNSAFE_className="rutas-extras"
               density="compact"
               selectionMode="multiple"
               selectedKeys={toggles}
               onSelectionChange={(keys) => onToggles([...keys])}
             >
-              {extras.map((t) => <Item key={t.id}>{(t.warn ? '⚠ ' : '') + t.label}</Item>)}
+              {/* Los warn, con su clase: puestos, salen en ámbar (theme.js). */}
+              {extras.map((t) => t.warn
+                ? <Item key={t.id} textValue={'⚠ ' + t.label}><Text UNSAFE_className="rutas-warn">{'⚠ ' + t.label}</Text></Item>
+                : <Item key={t.id}>{t.label}</Item>)}
             </ActionGroup>
           </>
         ) : null}

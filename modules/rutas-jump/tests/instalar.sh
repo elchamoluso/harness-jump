@@ -76,13 +76,26 @@ esperar "y la línea del crontab, a su regenerate-rutas.sh" "$M/regenerate-rutas
 esperar "sin ejecutar nada" "nada" "$(marca)"
 rm -f "$HOME/.bashrc" "$HOME/.bashrc.rutasjump.bak"
 
+echo "== una instalación nueva, sin --emoji ni --accent, no los escribe: el panel lleva la marca"
+rm -f "$R/rutas.config.sh"
+bash "$R/install.sh" --base "$B" --yes --no-shell >/dev/null 2>&1
+esperar "termina bien" "0" "$?"
+esperar "sin RUTAS_EMOJI ni RUTAS_ACCENT en rutas.config.sh" "" "$(grep -E 'RUTAS_(EMOJI|ACCENT)=' "$R/rutas.config.sh")"
+esperar "y el panel, con los dos vacíos" "
+
+Rutas" "$(en_panel emoji acento titulo)"
+cp "$R/rutas.config.sh" "$T/config.nueva"
+bash "$R/install.sh" --yes --no-shell >/dev/null 2>&1
+esperar "reinstalar no los añade" "igual" "$(iguales "$T/config.nueva" "$R/rutas.config.sh")"
+esperar "sin ejecutar nada" "nada" "$(marca)"
+
 echo "== readConfig lee rutas.config.sh como bash"
 mkdir -p "$HOME/raiz/x"
 cat >"$R/rutas.config.sh" <<'EOF'
 RUTAS_ROOT_1='Uno '\''comillas'\'' $HOME y "dobles"|'"$HOME"'/raiz|uno|2|'
 export RUTAS_LANZADOR_UNO="lz \"x\" \$y \`z\` \\ w $HOME"
 RUTAS_TITLE="Título $HOME y ${HOME}"
-RUTAS_EMOJI=🗂️ # un comentario
+RUTAS_EMOJI=🦊 # un comentario
 RUTAS_ACCENT="#123456"; RUTAS_LLAVE_AMBITO='personal'  # dos en una línea
 RUTAS_CLIS=claude,codex
 EOF

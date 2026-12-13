@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/servidor.sh — serve-dashboard.js frente a otras webs: DNS rebinding (un Host ajeno), peticiones
-# cross-site que dispararían escaneos de la Drive, CSRF a la API y clickjacking. Sin red: el servidor
-# escucha en un puerto libre de 127.0.0.1 y se para al acabar.
+# cross-site que dispararían escaneos de la Drive, CSRF a la API y clickjacking; y la API de la extensión, solo para
+# lo que pide una extensión de Chrome. Sin red: el servidor escucha en un puerto libre de 127.0.0.1 y se para al acabar.
 . "$(dirname "$(readlink -f "$0")")/comun.sh"
 
 U="$T/raiz"
@@ -33,7 +33,7 @@ envejecer() { node -e 'const t = Date.now() / 1000 - 3600; require("fs").utimesS
 
 ajeno="Host: evil.example:$puerto"
 echo "== un Host ajeno (DNS rebinding) no recibe nada"
-for ruta in / /index.html /otra /favicon.ico /health /api/llave; do
+for ruta in / /index.html /otra /favicon.ico /health /api/llave /api/ext/datos; do
     esperar "$ruta → 403" "403" "$(pedir "$ruta" -H "$ajeno")"
     no_contiene "$ruta, sin el HTML ni los datos" "window.DATA" "$(cuerpo)"
 done
@@ -96,6 +96,53 @@ esperar "el preflight no autoriza a nadie (sin Access-Control-Allow-Origin)" "" 
 esperar "el panel (su Origin, same-origin) sí regenera" "200" \
     "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H "Origin: http://localhost:$puerto" -H 'Sec-Fetch-Site: same-origin')"
 esperar "y /api/llave le responde" "200" "$(pedir /api/llave -H 'Sec-Fetch-Site: same-origin')"
+
+echo "== la API de la extensión: solo lo que pide una extensión de Chrome"
+# Así llegan las peticiones de una extensión con permiso para 127.0.0.1 (comprobado con Chrome 158): el GET, sin Origin;
+# el POST, con el suyo. Ninguna web puede poner las Sec-Fetch-*.
+get=(-H 'Sec-Fetch-Site: none' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Dest: empty')
+post=("${get[@]}" -H 'Origin: chrome-extension://abcdefghijklmnopabcdefghijklmnop')
+esperar "un Host ajeno no llega, ni como la extensión" "403" "$(pedir /api/ext/datos -H "$ajeno" "${get[@]}")"
+no_contiene "sin los datos" '"sections"' "$(cuerpo)"
+esperar "sin Sec-Fetch (un script, curl) → 403" "403" "$(pedir /api/ext/datos)"
+no_contiene "sin los datos" '"sections"' "$(cuerpo)"
+esperar "tecleada en la barra (navigate) → 403" "403" \
+    "$(pedir /api/ext/datos -H 'Sec-Fetch-Site: none' -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document')"
+esperar "desde el panel (same-origin) → 403" "403" \
+    "$(pedir /api/ext/datos -H "Origin: http://127.0.0.1:$puerto" -H 'Sec-Fetch-Site: same-origin' -H 'Sec-Fetch-Mode: cors')"
+esperar "desde una web (cross-site) → 403" "403" \
+    "$(pedir /api/ext/datos -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: cors')"
+esperar "con none, pero el Origin de una web → 403" "403" "$(pedir /api/ext/datos "${get[@]}" -H 'Origin: https://evil.example')"
+esperar "con none, pero un Origin chrome-extension:// sin ID → 403" "403" \
+    "$(pedir /api/ext/datos "${get[@]}" -H 'Origin: chrome-extension://no-vale')"
+esperar "el GET de la extensión → 200" "200" "$(pedir /api/ext/datos "${get[@]}")"
+esperar "con datos.json tal cual" "igual" "$(cmp -s "$T/cuerpo" "$R/datos.json" && echo igual || echo distinto)"
+esperar "y con el Origin de la extensión, también" "200" "$(pedir /api/ext/datos "${post[@]}")"
+esperar "/api/ext/llave → 200" "200" "$(pedir /api/ext/llave "${get[@]}")"
+contiene "con el estado de la bóveda" '"instalada"' "$(cuerpo)"
+esperar "/api/ext/resolver → 200" "200" "$(pedir '/api/ext/resolver?url=https%3A%2F%2Fdrive.google.com%2Fdrive%2Frecent' "${get[@]}")"
+contiene "con su respuesta" '"motivo":"no-es-carpeta"' "$(cuerpo)"
+esperar "POST /api/ext/actualizar sin X-Rutas → 403" "403" "$(pedir /api/ext/actualizar -X POST "${post[@]}")"
+esperar "con ella → 200" "200" "$(pedir /api/ext/actualizar -X POST "${post[@]}" -H 'X-Rutas: 1')"
+esperar "y desde una web, con X-Rutas → 403" "403" \
+    "$(pedir /api/ext/actualizar -X POST -H 'X-Rutas: 1' -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: cors')"
+esperar "GET /api/ext/actualizar → 405" "405" "$(pedir /api/ext/actualizar "${get[@]}")"
+esperar "con Allow: POST" "POST" "$(cabecera Allow)"
+esperar "POST /api/ext/datos → 405" "405" "$(pedir /api/ext/datos -X POST "${post[@]}")"
+esperar "/api/ext/otra → 404" "404" "$(pedir /api/ext/otra "${get[@]}")"
+for ruta in /api/ext/datos /api/ext/resolver /api/ext/llave; do
+    pedir "$ruta" "${get[@]}" >/dev/null
+    esperar "$ruta: sin CORS" "" "$(cabecera Access-Control-Allow-Origin)"
+    esperar "$ruta: X-Frame-Options" "DENY" "$(cabecera X-Frame-Options)"
+    esperar "$ruta: nosniff" "nosniff" "$(cabecera X-Content-Type-Options)"
+done
+pedir /api/ext/datos -X OPTIONS -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: cors' \
+    -H 'Access-Control-Request-Method: GET' >/dev/null
+esperar "el preflight de una web no autoriza a nadie" "" "$(cabecera Access-Control-Allow-Origin)"
+pedir /api/ext/datos -X OPTIONS "${post[@]}" -H 'Access-Control-Request-Method: GET' >/dev/null
+esperar "ni el de la extensión, que no lo necesita" "" "$(cabecera Access-Control-Allow-Origin)"
+esperar "y la API del panel no regenera para la extensión: /api/regenerate → 403" "403" \
+    "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' "${post[@]}")"
 
 kill "$srv" 2>/dev/null
 wait "$srv" 2>/dev/null

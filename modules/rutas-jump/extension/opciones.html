@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harness-jump</title>
+<link rel="stylesheet" href="marca/fuentes/fonts.css">
+<link rel="stylesheet" href="marca/harness-jump.css">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="opciones.js"></script>
+</head>
+<body class="hj-app">
+  <main class="opciones">
+    <span class="hj-brand"><img class="hj-brand__symbol" src="marca/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+    <h1 data-i18n="opciones_titulo"></h1>
+
+    <section class="hj-card" aria-labelledby="t-servidor">
+      <h2 id="t-servidor" data-i18n="opciones_servidor"></h2>
+      <p data-i18n="opciones_servidor_ayuda"></p>
+      <div class="puerto">
+        <label class="hj-label" for="puerto" data-i18n="opciones_puerto"></label>
+        <input class="hj-input" id="puerto" type="number" min="1" max="65535" inputmode="numeric">
+        <button type="button" class="hj-btn hj-btn--secondary" id="probar" data-i18n="opciones_probar"></button>
+        <span class="hj-status" id="prueba" role="status" hidden></span>
+      </div>
+    </section>
+
+    <section class="hj-card" aria-labelledby="t-boton">
+      <h2 id="t-boton" data-i18n="opciones_boton"></h2>
+      <label class="hj-switch">
+        <input type="checkbox" role="switch" id="boton">
+        <span class="hj-switch__track"></span>
+        <span class="hj-switch__text"><span class="hj-switch__label" data-i18n="opciones_boton_interruptor"></span></span>
+      </label>
+      <p data-i18n="opciones_boton_ayuda"></p>
+    </section>
+
+    <section class="hj-card" aria-labelledby="t-nubes">
+      <h2 id="t-nubes" data-i18n="opciones_nubes"></h2>
+      <label class="hj-switch">
+        <input type="checkbox" role="switch" checked disabled>
+        <span class="hj-switch__track"></span>
+        <span class="hj-switch__text"><span class="hj-switch__label">Google Drive</span><code>drive.google.com</code></span>
+      </label>
+      <label class="hj-switch">
+        <input type="checkbox" role="switch" id="nube-dropbox">
+        <span class="hj-switch__track"></span>
+        <span class="hj-switch__text"><span class="hj-switch__label" data-i18n="opciones_dropbox"></span><code>www.dropbox.com</code></span>
+      </label>
+      <label class="hj-switch">
+        <input type="checkbox" role="switch" id="nube-onedrive">
+        <span class="hj-switch__track"></span>
+        <span class="hj-switch__text"><span class="hj-switch__label" data-i18n="opciones_onedrive"></span><code>onedrive.live.com · *.sharepoint.com</code></span>
+      </label>
+      <p data-i18n="opciones_nubes_ayuda"></p>
+    </section>
+
+    <section class="hj-card" aria-labelledby="t-id">
+      <h2 id="t-id" data-i18n="opciones_id"></h2>
+      <p class="mono" id="id-extension"></p>
+      <p data-i18n="opciones_id_ayuda"></p>
+    </section>
+
+    <section class="hj-card" aria-labelledby="t-privacidad">
+      <h2 id="t-privacidad" data-i18n="opciones_privacidad"></h2>
+      <p data-i18n="opciones_privacidad_texto"></p>
+    </section>
+  </main>
+  <div class="hj-toast" id="tostada" role="status" hidden><img class="hj-toast__symbol" src="marca/symbol.svg" alt=""><span></span></div>
+</body>
+</html>

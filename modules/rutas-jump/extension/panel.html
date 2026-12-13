@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harness-jump</title>
+<link rel="stylesheet" href="marca/fuentes/fonts.css">
+<link rel="stylesheet" href="marca/harness-jump.css">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="panel.js"></script>
+</head>
+<body class="hj-app">
+  <header class="cabecera">
+    <span class="hj-brand"><img class="hj-brand__symbol" src="marca/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+    <span class="acciones">
+      <button type="button" class="hj-btn hj-btn--ghost hj-btn--icon hj-btn--sm" id="actualizar" data-foco="actualizar" data-i18n-titulo="boton_actualizar"><i class="ic ic-refresh" aria-hidden="true"></i></button>
+      <button type="button" class="hj-btn hj-btn--ghost hj-btn--icon hj-btn--sm" id="opciones" data-foco="opciones" data-i18n-titulo="boton_opciones"><i class="ic ic-more" aria-hidden="true"></i></button>
+    </span>
+  </header>
+  <div class="estado">
+    <span class="hj-status" id="conexion" data-state="busy" role="status"></span>
+    <span class="hj-status" id="boveda" hidden></span>
+  </div>
+  <div class="vistas" role="tablist" id="vistas"></div>
+  <main id="contenido" role="tabpanel"></main>
+  <footer class="pie">
+    <span id="version"></span>
+    <button type="button" class="enlace" id="abrir-7777" data-i18n="boton_panel_7777"></button>
+  </footer>
+  <div class="hj-toast" id="tostada" role="status" hidden><img class="hj-toast__symbol" src="marca/symbol.svg" alt=""><span></span></div>
+</body>
+</html>

@@ -1,0 +1,202 @@
+{
+  "name": "harness-jump design tokens",
+  "version": "1.0.0",
+  "updated": "2026-12-13",
+  "about": "The source of truth for the harness-jump brand: colour, type, space, radius, shadow and motion. Edit this file, then run `python3 design/build/tokens.py` to rewrite the CSS and tokens.js. Colour references use the form `group.step` (for example `teal.500`).",
+  "brand": {
+    "project": "harness-jump",
+    "mascot": "Phidi",
+    "mascot_species": "a jumping spider (genus Phidippus)",
+    "extension_name": "Phidi · harness-jump",
+    "story": "Before a jumping spider leaps, it anchors a silk safety line. Phidi does the same: a jump with a harness, which is what the kit does for your agents."
+  },
+  "color": {
+    "neutral": {
+      "0":   {"hex": "#FFFFFF", "name": "White",  "use": "Surfaces in light mode"},
+      "25":  {"hex": "#F3FAF8", "name": "Mist",   "use": "The light background"},
+      "50":  {"hex": "#EEF4F2", "name": "Snow",   "use": "Text in dark mode; the inverse surface"},
+      "75":  {"hex": "#E8F3F0", "name": "Frost",  "use": "Sunken areas and hovers in light mode"},
+      "100": {"hex": "#DCEBE7", "name": "Rime",   "use": "Hairlines in light mode"},
+      "300": {"hex": "#9AA7A4", "name": "Lichen", "use": "Secondary text in dark mode"},
+      "400": {"hex": "#879190", "name": "Pebble", "use": "Input borders in light mode (3:1)"},
+      "500": {"hex": "#626B6C", "name": "Slate",  "use": "Input borders in dark mode (3:1); the rim of Phidi's body"},
+      "600": {"hex": "#56605E", "name": "Moss",   "use": "Secondary text in light mode"},
+      "800": {"hex": "#2A3035", "name": "Shale",  "use": "Hairlines and the raised segment in dark mode; Phidi's abdomen"},
+      "850": {"hex": "#23272D", "name": "Basalt", "use": "Sunken areas and hovers in dark mode; Phidi's body"},
+      "900": {"hex": "#1B1E23", "name": "Coal",   "use": "Surfaces in dark mode"},
+      "925": {"hex": "#15161A", "name": "Ink",    "use": "Text in light mode; the symbol's head"},
+      "950": {"hex": "#111316", "name": "Night",  "use": "The dark background"},
+      "990": {"hex": "#0B0C0E", "name": "Pit",    "use": "The command block in dark mode"}
+    },
+    "teal": {
+      "glint": {"hex": "#2EE6CF", "name": "Glint",       "use": "Start of the iridescent gradient (Phidi's chelicerae)"},
+      "300":   {"hex": "#3FE0CD", "name": "Teal 300",    "use": "Accent text and the prompt in dark mode"},
+      "400":   {"hex": "#35D5C3", "name": "Teal 400",    "use": "Accent hover in dark mode"},
+      "500":   {"hex": "#14C3B1", "name": "Teal",        "use": "The brand colour: the symbol tile, primary buttons, success"},
+      "550":   {"hex": "#14B3A2", "name": "Teal 550",    "use": "Accent hover in light mode"},
+      "600":   {"hex": "#159F90", "name": "Teal 600",    "use": "The local layer in light diagrams"},
+      "700":   {"hex": "#0B766B", "name": "Teal 700",    "use": "Accent text in light mode"},
+      "950":   {"hex": "#0D1F1C", "name": "Deep teal",   "use": "Text and icons on teal"},
+      "soft-light": {"hex": "#D4F5EF", "name": "Teal wash", "use": "Tinted chips in light mode"},
+      "soft-dark":  {"hex": "#042D29", "name": "Teal deep wash", "use": "Tinted chips in dark mode"}
+    },
+    "iris": {
+      "300": {"hex": "#A59CFF", "name": "Iris 300", "use": "Info text and links in dark mode"},
+      "400": {"hex": "#8F84FF", "name": "Iris 400", "use": "The focus ring in dark mode"},
+      "500": {"hex": "#6D5DFC", "name": "Iris",     "use": "The support colour: focus ring in light mode, the agent layer, end of the gradient"},
+      "600": {"hex": "#5546E0", "name": "Iris 600", "use": "Info text and links in light mode"},
+      "soft-light": {"hex": "#E9EBFF", "name": "Iris wash", "use": "Info notes in light mode"},
+      "soft-dark":  {"hex": "#23243C", "name": "Iris deep wash", "use": "Info notes in dark mode"}
+    },
+    "amber": {
+      "500": {"hex": "#E19916", "name": "Amber",     "use": "Warnings: risky flags such as --dangerously-skip-permissions; the shield layer; warning text in dark mode"},
+      "600": {"hex": "#BF8111", "name": "Amber 600", "use": "The shield layer in light diagrams"},
+      "700": {"hex": "#946206", "name": "Amber 700", "use": "Warning text in light mode"},
+      "950": {"hex": "#241A05", "name": "Deep amber", "use": "Text on amber"},
+      "soft-light": {"hex": "#FFEFDC", "name": "Amber wash", "use": "Warning notes in light mode"},
+      "soft-dark":  {"hex": "#33230A", "name": "Amber deep wash", "use": "Warning notes in dark mode"}
+    },
+    "rose": {
+      "400": {"hex": "#F47B88", "name": "Rose 400", "use": "Error text in dark mode"},
+      "500": {"hex": "#EF5B6B", "name": "Rose",     "use": "Errors and destructive actions"},
+      "700": {"hex": "#C7344B", "name": "Rose 700", "use": "Error text in light mode"},
+      "950": {"hex": "#2A0A0F", "name": "Deep rose", "use": "Text on rose"},
+      "soft-light": {"hex": "#FFEDED", "name": "Rose wash", "use": "Error notes in light mode"},
+      "soft-dark":  {"hex": "#3A1D1E", "name": "Rose deep wash", "use": "Error notes in dark mode"}
+    },
+    "sky": {
+      "200": {"hex": "#A6DCFF", "name": "Sky",   "use": "The cloud layer in dark diagrams"},
+      "700": {"hex": "#467A89", "name": "Steel", "use": "The cloud layer in light diagrams"}
+    }
+  },
+  "gradient": {
+    "iridescent": {"from": "teal.glint", "to": "iris.500", "angle": "135deg", "use": "Only Phidi's chelicerae, in the logo and the mascot. Never a background, a button or text."}
+  },
+  "theme": {
+    "light": {
+      "bg": "neutral.25", "surface": "neutral.0", "surface-2": "neutral.75", "raised": "neutral.0",
+      "line": "neutral.100", "line-strong": "neutral.400",
+      "ink": "neutral.925", "muted": "neutral.600",
+      "inverse": "neutral.925", "on-inverse": "neutral.50",
+      "accent": "teal.500", "accent-hover": "teal.550", "on-accent": "teal.950", "accent-text": "teal.700", "accent-soft": "teal.soft-light",
+      "iris": "iris.500", "iris-text": "iris.600", "iris-soft": "iris.soft-light",
+      "focus": "iris.500",
+      "warn": "amber.500", "on-warn": "amber.950", "warn-text": "amber.700", "warn-soft": "amber.soft-light",
+      "danger": "rose.500", "on-danger": "rose.950", "danger-text": "rose.700", "danger-soft": "rose.soft-light",
+      "code-bg": "neutral.925", "code-ink": "neutral.50", "code-muted": "neutral.300", "code-prompt": "teal.300", "code-warn": "amber.500",
+      "logo-plate": "neutral.0"
+    },
+    "dark": {
+      "bg": "neutral.950", "surface": "neutral.900", "surface-2": "neutral.850", "raised": "neutral.800",
+      "line": "neutral.800", "line-strong": "neutral.500",
+      "ink": "neutral.50", "muted": "neutral.300",
+      "inverse": "neutral.50", "on-inverse": "neutral.925",
+      "accent": "teal.500", "accent-hover": "teal.400", "on-accent": "teal.950", "accent-text": "teal.300", "accent-soft": "teal.soft-dark",
+      "iris": "iris.500", "iris-text": "iris.300", "iris-soft": "iris.soft-dark",
+      "focus": "iris.400",
+      "warn": "amber.500", "on-warn": "amber.950", "warn-text": "amber.500", "warn-soft": "amber.soft-dark",
+      "danger": "rose.500", "on-danger": "rose.950", "danger-text": "rose.400", "danger-soft": "rose.soft-dark",
+      "code-bg": "neutral.990", "code-ink": "neutral.50", "code-muted": "neutral.300", "code-prompt": "teal.300", "code-warn": "amber.500",
+      "logo-plate": "neutral.0"
+    }
+  },
+  "role_use": {
+    "bg": "The page or panel background, under everything else.",
+    "surface": "Cards, inputs and secondary buttons, on bg.",
+    "surface-2": "Hover fills, neutral notes, disabled buttons and the segmented control's track.",
+    "raised": "The selected segment, raised above its surface-2 track: lighter than the track in both themes.",
+    "line": "Hairlines and card borders: decorative, under 3:1.",
+    "line-strong": "Borders of inputs, secondary buttons and other controls: 3:1 or more on surface.",
+    "ink": "Body text, titles and icons.",
+    "muted": "Secondary text: hints, captions, placeholders, a switch's flag.",
+    "inverse": "The toast: the one inverted surface.",
+    "on-inverse": "Text on inverse.",
+    "accent": "Teal fills: the primary button (one per view), a switch when on, the ok dot; the hyphen in the brand name.",
+    "accent-hover": "The primary button on hover.",
+    "on-accent": "Text and icons on accent.",
+    "accent-text": "Teal text: aliases and the folder icon.",
+    "accent-soft": "Soft teal fills: alias chips, the selected agent, the text selection.",
+    "iris": "Iris fills: the busy dot and the agent layer in diagrams.",
+    "iris-text": "Links and info notes.",
+    "iris-soft": "The info note's background.",
+    "focus": "The focus ring, 2 px with a 2 px gap, on every control.",
+    "warn": "Amber fills: a risky switch when on, the locked dot.",
+    "on-warn": "Text on warn.",
+    "warn-text": "Warning text and the risky switch's flag when on.",
+    "warn-soft": "The warning note's background.",
+    "danger": "Rose fills: the error dot and destructive buttons.",
+    "on-danger": "Text on danger.",
+    "danger-text": "Error text.",
+    "danger-soft": "The error note's background.",
+    "code-bg": "Command blocks: dark in both themes, like a terminal.",
+    "code-ink": "Command text.",
+    "code-muted": "Flags and comments in commands.",
+    "code-prompt": "The $ prompt.",
+    "code-warn": "Risky flags in commands, such as --dangerously-skip-permissions.",
+    "logo-plate": "The white plate behind an agent's logo (the launch button, the agent picker), in both themes, so each logo keeps its colours."
+  },
+  "contrast_checks": [
+    {"fg": "ink",         "on": ["bg", "surface", "surface-2", "raised"], "min": 7,   "why": "body text, AAA"},
+    {"fg": "muted",       "on": ["bg", "surface", "surface-2"], "min": 4.5, "why": "secondary text, AA"},
+    {"fg": "accent-text", "on": ["bg", "surface", "surface-2", "accent-soft"], "min": 4.5, "why": "accent text, AA"},
+    {"fg": "iris-text",   "on": ["bg", "surface", "surface-2", "iris-soft"], "min": 4.5, "why": "links and info, AA"},
+    {"fg": "warn-text",   "on": ["bg", "surface", "warn-soft"], "min": 4.5, "why": "warning text, AA"},
+    {"fg": "danger-text", "on": ["bg", "surface", "danger-soft"], "min": 4.5, "why": "error text, AA"},
+    {"fg": "on-accent",   "on": ["accent", "accent-hover"], "min": 4.5, "why": "primary button label, AA"},
+    {"fg": "on-warn",     "on": ["warn"], "min": 4.5, "why": "label on amber, AA"},
+    {"fg": "on-danger",   "on": ["danger"], "min": 4.5, "why": "label on rose, AA"},
+    {"fg": "on-inverse",  "on": ["inverse"], "min": 7, "why": "toast text, AAA"},
+    {"fg": "code-ink",    "on": ["code-bg"], "min": 7, "why": "commands, AAA"},
+    {"fg": "code-prompt", "on": ["code-bg"], "min": 4.5, "why": "the $ prompt, AA"},
+    {"fg": "code-muted",  "on": ["code-bg"], "min": 4.5, "why": "comments in commands, AA"},
+    {"fg": "code-warn",   "on": ["code-bg"], "min": 4.5, "why": "risky flags in commands, AA"},
+    {"fg": "focus",       "on": ["bg", "surface", "surface-2"], "min": 3, "why": "focus ring, WCAG 1.4.11"},
+    {"fg": "line-strong", "on": ["surface"], "min": 3, "why": "input borders, WCAG 1.4.11"}
+  ],
+  "layer": {
+    "about": "The four layers of the architecture, for diagrams. Each set stays apart (CIEDE2000 of 10 or more) for normal vision and for deuteranopia, protanopia and tritanopia (Machado 2009, severity 1).",
+    "light": {"cloud": "sky.700", "local": "teal.600", "shield": "amber.600", "agent": "iris.500"},
+    "dark":  {"cloud": "sky.200", "local": "teal.500", "shield": "amber.500", "agent": "iris.500"}
+  },
+  "ansi": {
+    "about": "A terminal palette for dark backgrounds (neutral.950). Normal colours reach 5.5:1 and bright ones 9:1 on that background; black and bright black are for dim text.",
+    "background": "#111316", "foreground": "#EEF4F2", "cursor": "#3FE0CD", "selection": "#1E3F3B",
+    "black": "#2A3035", "red": "#E75F66", "green": "#30A054", "yellow": "#B18509", "blue": "#528ED9", "magenta": "#987BE1", "cyan": "#019D91", "white": "#C9D3D0",
+    "bright_black": "#6B7674", "bright_red": "#FF9898", "bright_green": "#70C784", "bright_yellow": "#D8AF54", "bright_blue": "#84B8FA", "bright_magenta": "#BDA8FE", "bright_cyan": "#58C6B9", "bright_white": "#F7FBFA"
+  },
+  "font": {
+    "family": {
+      "display": {"stack": "\"Lexend\", system-ui, -apple-system, \"Segoe UI\", sans-serif", "file": "lexend-variable.woff2", "axes": {"wght": [100, 900]}, "license": "OFL-1.1", "use": "The wordmark, titles"},
+      "ui":      {"stack": "\"Lexend\", system-ui, -apple-system, \"Segoe UI\", sans-serif", "file": "lexend-variable.woff2", "axes": {"wght": [100, 900]}, "license": "OFL-1.1", "use": "Interface text"},
+      "mono":    {"stack": "\"Martian Mono\", ui-monospace, \"SF Mono\", Menlo, Consolas, monospace", "file": "martian-mono-variable.woff2", "axes": {"wght": [100, 800], "wdth": [75, 112.5]}, "license": "OFL-1.1", "use": "Commands, paths and aliases"}
+    },
+    "weight": {"regular": 400, "medium": 500, "semibold": 600, "bold": 700, "wordmark": 700},
+    "tracking": {"wordmark": "-0.03em", "title": "-0.02em", "body": "0", "caps": "0.06em"},
+    "mono_stretch": {"normal": "100%", "command": "87.5%"},
+    "size": {"2xs": 11, "xs": 12, "sm": 13, "base": 14, "md": 16, "lg": 18, "xl": 20, "2xl": 24, "3xl": 30, "4xl": 36, "5xl": 48, "6xl": 64},
+    "leading": {"tight": 1.1, "snug": 1.25, "normal": 1.5, "code": 1.6}
+  },
+  "space": {"0": 0, "0.5": 2, "1": 4, "1.5": 6, "2": 8, "3": 12, "4": 16, "5": 20, "6": 24, "8": 32, "10": 40, "12": 48, "16": 64},
+  "radius": {"xs": 4, "sm": 6, "md": 10, "lg": 14, "xl": 20, "pill": 999, "tile": "23.4%"},
+  "shadow": {
+    "light": {
+      "sm": "0 1px 2px rgb(21 22 26 / 0.06), 0 1px 1px rgb(21 22 26 / 0.04)",
+      "md": "0 4px 12px rgb(21 22 26 / 0.08), 0 1px 3px rgb(21 22 26 / 0.06)",
+      "lg": "0 16px 40px rgb(21 22 26 / 0.14), 0 4px 10px rgb(21 22 26 / 0.06)"
+    },
+    "dark": {
+      "sm": "0 1px 2px rgb(0 0 0 / 0.40)",
+      "md": "0 4px 14px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04)",
+      "lg": "0 18px 44px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.05)"
+    }
+  },
+  "motion": {
+    "duration": {"instant": "80ms", "fast": "140ms", "base": "200ms", "slow": "320ms", "jump": "420ms"},
+    "easing": {
+      "standard": "cubic-bezier(0.2, 0, 0, 1)",
+      "exit": "cubic-bezier(0.4, 0, 1, 1)",
+      "jump": "cubic-bezier(0.34, 1.56, 0.64, 1)"
+    },
+    "about": "`jump` overshoots a little, like Phidi landing: use it only for the copy confirmation. Every animation stops under prefers-reduced-motion."
+  }
+}

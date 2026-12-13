@@ -1,0 +1,510 @@
+{
+  "nombre": {
+    "message": "Phidi · harness-jump"
+  },
+  "descripcion": {
+    "message": "Copies the command that opens your agent in the local copy of this cloud folder. Talks only to rutas-jump on your computer."
+  },
+  "accion_titulo": {
+    "message": "Open the harness-jump panel"
+  },
+  "estado_conectando": {
+    "message": "Connecting to the local server…"
+  },
+  "estado_conectado": {
+    "message": "Connected to $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "estado_buscando": {
+    "message": "Finding this folder…"
+  },
+  "estado_actualizando": {
+    "message": "Refreshing the index…"
+  },
+  "estado_apagado": {
+    "message": "Local server off"
+  },
+  "estado_origen": {
+    "message": "The local server refuses the extension"
+  },
+  "estado_antiguo": {
+    "message": "rutas-jump is older than the extension"
+  },
+  "estado_error": {
+    "message": "Something went wrong"
+  },
+  "boveda_cerrada": {
+    "message": "Vault locked ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "boveda_abierta": {
+    "message": "Vault open ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "boveda_en_claro": {
+    "message": "Vault not protecting ($AMBITO$)",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "vistas": {
+    "message": "Views"
+  },
+  "vista_carpeta": {
+    "message": "This folder"
+  },
+  "vista_buscar": {
+    "message": "Search"
+  },
+  "vista_favoritos": {
+    "message": "Favorites"
+  },
+  "vista_comandos": {
+    "message": "Commands"
+  },
+  "seccion_carpeta": {
+    "message": "This folder"
+  },
+  "seccion_elegida": {
+    "message": "Folder"
+  },
+  "seccion_agente": {
+    "message": "Agent"
+  },
+  "seccion_sesion": {
+    "message": "Session"
+  },
+  "boton_copiar_comando": {
+    "message": "Copy command"
+  },
+  "boton_copiar_cd": {
+    "message": "Copy cd"
+  },
+  "boton_copiar_ruta": {
+    "message": "Copy path"
+  },
+  "boton_copiar_alias": {
+    "message": "Copy $ALIAS$",
+    "placeholders": {
+      "alias": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_copiado": {
+    "message": "Copied"
+  },
+  "toast_copiado": {
+    "message": "Copied. Paste it in your terminal."
+  },
+  "toast_copiado_warn": {
+    "message": "Copied (won't ask permission). Paste it in your terminal."
+  },
+  "toast_no_copiado": {
+    "message": "Could not copy. Select the command and copy it yourself."
+  },
+  "accion_nueva": {
+    "message": "New session in $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "accion_continuar": {
+    "message": "Continue in $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "accion_reanudar": {
+    "message": "Resume in $CLI$",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "modo_nueva": {
+    "message": "New"
+  },
+  "modo_continuar": {
+    "message": "Continue"
+  },
+  "modo_reanudar": {
+    "message": "Resume"
+  },
+  "toggle_skip": {
+    "message": "Skip permissions"
+  },
+  "toggle_bypass": {
+    "message": "No sandbox or approvals"
+  },
+  "toggle_opus": {
+    "message": "Opus model"
+  },
+  "toggle_sandbox": {
+    "message": "Sandbox"
+  },
+  "toggle_search": {
+    "message": "Web search"
+  },
+  "aviso_warn": {
+    "message": "The agent will run commands without asking. Use it only in folders you trust."
+  },
+  "aviso_lanzador": {
+    "message": "This root opens with its own launcher, $LANZADOR$, which brings its own confirmations: the flags that skip them are left out.",
+    "placeholders": {
+      "lanzador": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_lanzador_otra": {
+    "message": "This root opens with its own launcher, $LANZADOR$, which wraps Claude Code: choose Claude Code to copy its command.",
+    "placeholders": {
+      "lanzador": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_sin_clis": {
+    "message": "No agents on this computer: add them to launchers.json."
+  },
+  "aviso_boveda_cerrada": {
+    "message": "The vault $AMBITO$ is locked, so the command starts with llave unlock $AMBITO$. You type the PIN in your terminal.",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_boveda_sin_pendrive": {
+    "message": "The vault $AMBITO$ is locked and its USB key is not plugged in. Plug it in; the command unlocks it.",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "aviso_boveda_en_claro": {
+    "message": "$N$ of the $TOTAL$ credentials of $AMBITO$ are not encrypted on disk. Check them by hand in your terminal before you unlock.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      },
+      "ambito": {
+        "content": "$3"
+      }
+    }
+  },
+  "aviso_boveda_abierta": {
+    "message": "Vault $AMBITO$ open: the command goes straight in. When you finish:",
+    "placeholders": {
+      "ambito": {
+        "content": "$1"
+      }
+    }
+  },
+  "comando_que_se_copia": {
+    "message": "The command that is copied"
+  },
+  "metodo_id": {
+    "message": "Found by its Drive ID"
+  },
+  "metodo_ruta": {
+    "message": "Found by the path in the address"
+  },
+  "metodo_migas": {
+    "message": "Found by the breadcrumbs"
+  },
+  "metodo_titulo": {
+    "message": "Found by the folder name"
+  },
+  "metodo_raiz": {
+    "message": "The root of this drive"
+  },
+  "metodo_elegida": {
+    "message": "Chosen by you"
+  },
+  "boton_otra_carpeta": {
+    "message": "Choose another"
+  },
+  "boton_elegir_esta": {
+    "message": "Choose this folder"
+  },
+  "boton_cancelar": {
+    "message": "Cancel"
+  },
+  "boton_buscar": {
+    "message": "Search folders"
+  },
+  "boton_reintentar": {
+    "message": "Try again"
+  },
+  "boton_volver": {
+    "message": "Back"
+  },
+  "boton_actualizar": {
+    "message": "Refresh the index"
+  },
+  "boton_opciones": {
+    "message": "Options"
+  },
+  "boton_panel_7777": {
+    "message": "Open the rutas-jump dashboard"
+  },
+  "actualizado": {
+    "message": "Index refreshed."
+  },
+  "actualizar_fallo": {
+    "message": "Could not refresh the index."
+  },
+  "vacio_apagado_titulo": {
+    "message": "The local server is off"
+  },
+  "vacio_apagado_texto": {
+    "message": "Start rutas-jump on this computer and try again."
+  },
+  "vacio_origen_titulo": {
+    "message": "The local server refuses the extension"
+  },
+  "vacio_origen_texto": {
+    "message": "Restart rutas-jump. If it keeps happening, check in the options that the port is rutas-jump's."
+  },
+  "vacio_antiguo_titulo": {
+    "message": "This rutas-jump is older than the extension"
+  },
+  "vacio_antiguo_texto": {
+    "message": "Update harness-jump ($CMD$) and restart rutas-jump. If another program uses this port, change it in the options.",
+    "placeholders": {
+      "cmd": {
+        "content": "$1"
+      }
+    }
+  },
+  "vacio_error_titulo": {
+    "message": "Something went wrong"
+  },
+  "vacio_error_texto": {
+    "message": "The local server answered with an error. Try again; if it keeps failing, look at its log."
+  },
+  "vacio_otra_titulo": {
+    "message": "Open a cloud folder"
+  },
+  "vacio_otra_texto": {
+    "message": "Open a folder in Google Drive (or in Dropbox or OneDrive, if you turned them on in Options), or search for one."
+  },
+  "vacio_no_carpeta_titulo": {
+    "message": "This page is not a folder"
+  },
+  "vacio_no_carpeta_texto": {
+    "message": "Open a folder, or search for one."
+  },
+  "vacio_fuera_titulo": {
+    "message": "This folder is not in the index"
+  },
+  "vacio_fuera_texto": {
+    "message": "It may be deeper than the index goes, or outside the folders rutas-jump indexes. Search for it instead."
+  },
+  "vacio_sin_raices_titulo": {
+    "message": "No root for this cloud"
+  },
+  "vacio_sin_raices_texto": {
+    "message": "rutas-jump has no $NUBE$ root on this computer. Add one in rutas.config.sh.",
+    "placeholders": {
+      "nube": {
+        "content": "$1"
+      }
+    }
+  },
+  "nube_gdrive": {
+    "message": "Google Drive"
+  },
+  "nube_dropbox": {
+    "message": "Dropbox"
+  },
+  "nube_onedrive": {
+    "message": "OneDrive"
+  },
+  "vacio_varias_titulo": {
+    "message": "$N$ folders match",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "vacio_varias_texto": {
+    "message": "Choose one; this browser will remember it."
+  },
+  "buscar_etiqueta": {
+    "message": "Search folders"
+  },
+  "buscar_ejemplo": {
+    "message": "Name or path"
+  },
+  "buscar_ayuda": {
+    "message": "Type part of a folder's name or path. Press / to search from anywhere in the panel."
+  },
+  "buscar_nada": {
+    "message": "No folder or command matches $Q$.",
+    "placeholders": {
+      "q": {
+        "content": "$1"
+      }
+    }
+  },
+  "buscar_mas": {
+    "message": "Showing the first $N$. Type more to narrow it down.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "favoritos_vacio_titulo": {
+    "message": "No favorites"
+  },
+  "favoritos_vacio_texto": {
+    "message": "Your favorites are your own aliases, the ones in custom-aliases.sh."
+  },
+  "comandos_vacio_titulo": {
+    "message": "No commands"
+  },
+  "boton_arrastrar": {
+    "message": "Move the button: drag it, or click for another corner"
+  },
+  "boton_pagina_abrir": {
+    "message": "Open the panel"
+  },
+  "boton_pagina_warn": {
+    "message": "$CLI$ · won't ask permission",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_abrir_panel": {
+    "message": "Open the harness-jump panel"
+  },
+  "boton_pagina_solo_claude": {
+    "message": "Only Claude Code here"
+  },
+  "boton_pagina_elegir": {
+    "message": "$N$ folders match: choose",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "boton_pagina_fuera": {
+    "message": "Not in the index"
+  },
+  "boton_pagina_sin_raices": {
+    "message": "No root for this cloud"
+  },
+  "boton_pagina_apagado": {
+    "message": "Local server off"
+  },
+  "boton_pagina_origen": {
+    "message": "Server refuses the extension"
+  },
+  "boton_pagina_antiguo": {
+    "message": "Update rutas-jump"
+  },
+  "boton_pagina_error": {
+    "message": "Something went wrong"
+  },
+  "opciones_titulo": {
+    "message": "harness-jump options"
+  },
+  "opciones_servidor": {
+    "message": "Local server"
+  },
+  "opciones_servidor_ayuda": {
+    "message": "rutas-jump listens on 127.0.0.1, on port 7777 unless you changed RUTAS_PORT. The extension talks to nothing else."
+  },
+  "opciones_puerto": {
+    "message": "Port"
+  },
+  "opciones_probar": {
+    "message": "Test"
+  },
+  "opciones_prueba_bien": {
+    "message": "Connected to $HOST$ · $N$ folders",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
+  "opciones_prueba_mal": {
+    "message": "No answer at $HOST$. Is rutas-jump running?",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "opciones_boton": {
+    "message": "Button in the page"
+  },
+  "opciones_boton_interruptor": {
+    "message": "Show the button in cloud folders"
+  },
+  "opciones_boton_ayuda": {
+    "message": "A small button that copies the command with one click. It shows only Phidi until you point at it or reach it with the keyboard. Drag it by Phidi to move it, or click Phidi to send it to another corner."
+  },
+  "opciones_nubes": {
+    "message": "Clouds"
+  },
+  "opciones_dropbox": {
+    "message": "Dropbox (experimental)"
+  },
+  "opciones_onedrive": {
+    "message": "OneDrive and SharePoint (experimental)"
+  },
+  "opciones_nubes_ayuda": {
+    "message": "When you turn a cloud on, Chrome asks for permission to read that site's pages. The extension reads only the address, the title and the breadcrumbs of folder pages, and sends them only to 127.0.0.1."
+  },
+  "opciones_id": {
+    "message": "This extension's ID"
+  },
+  "opciones_id_ayuda": {
+    "message": "Chrome derives it from the key in manifest.json, so it is the same on every computer."
+  },
+  "opciones_privacidad": {
+    "message": "Privacy"
+  },
+  "opciones_privacidad_texto": {
+    "message": "Nothing leaves this computer: the extension talks only to rutas-jump on 127.0.0.1. It never runs anything; it copies text to your clipboard when you click."
+  },
+  "opciones_guardado": {
+    "message": "Saved"
+  }
+}

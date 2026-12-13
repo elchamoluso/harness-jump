@@ -22,20 +22,32 @@ echo "== bash 3.2 (el de macOS): nada de bash 4"
 esperar "ni alias leídos de su array, ni arrays asociativos o por nombre, ni cambios de caja con \${…}" "" \
     "$(grep -nE 'BASH_ALIASE[S]|(declare|local|typeset) -[a-zA-Z]*[An]\b|mapfil[e]|readarra[y]|copro[c]|globsta[r]|\$\{[^}]*(,,|\^\^|@Q)\}|[&]>[>]|[|][&]' \
         "$R"/*.sh "$modulo"/tests/*.sh | sed "s|^$R/||;s|^$modulo/||")"
+esperar "ni una variable pegada a una letra no ASCII (el bash 3.2 la lee como parte del nombre: se escribe \${a})" "" \
+    "$(LC_ALL=C grep -nE '\$[A-Za-z_][A-Za-z0-9_]*[^ -~[:space:]]' "$R"/*.sh "$modulo"/tests/*.sh | sed "s|^$R/||;s|^$modulo/||")"
+esperar "ni una comilla simple con barra en el reemplazo de \${…//…} (el bash 3.2 deja la barra: la comilla va en una variable)" "" \
+    "$(grep -nE "\\\$\{[A-Za-z_]+//[^}]*\\\\[']" "$R"/*.sh "$modulo"/tests/*.sh | sed "s|^$R/||;s|^$modulo/||")"
 
 echo "== node --check"
-for f in build.js config.js generate-dashboard.js serve-dashboard.js ui/dashboard.bundle.js; do
+for f in build.js config.js generate-dashboard.js resolver.js serve-dashboard.js ui/dashboard.bundle.js; do
     esperar "$f" "ok" "$(node --check "$R/$f" 2>&1 && echo ok)"
 done
+for f in "$R"/extension/*.js "$R"/extension/lib/*.js; do
+    esperar "extension/${f#"$R/extension/"}" "ok" "$(node --check "$f" 2>&1 && echo ok)"
+done
+
+echo "== python3"
+esperar "empaquetar-extension.py" "ok" \
+    "$(python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$R/empaquetar-extension.py" 2>&1 && echo ok)"
 
 echo "== JSON"
-for f in commands.json launchers.json package.json package-lock.json; do
+for f in commands.json launchers.json package.json package-lock.json extension/manifest.json extension/package.json \
+    extension/_locales/en/messages.json extension/_locales/es/messages.json extension/_locales/pt_PT/messages.json; do
     esperar "$f" "ok" "$(node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$R/$f" 2>&1 && echo ok)"
 done
 
 echo "== nada de una máquina concreta"
 for patron in lusomagnet llave-usb archive-project /mnt/shared/; do
-    esperar "nadie dice «$patron»" "" "$(grep -rIil --exclude-dir=node_modules --exclude-dir=tests -- "$patron" "$R" | sed "s|^$R/||")"
+    esperar "nadie dice «${patron}»" "" "$(grep -rIil --exclude-dir=node_modules --exclude-dir=tests -- "$patron" "$R" | sed "s|^$R/||")"
 done
 esperar "commands.json no trae secciones del Cerebro" "" \
     "$(node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
@@ -53,6 +65,7 @@ for id in $logos; do
     esperar "src/logos/$id.svg existe" "sí" "$([ -s "$R/src/logos/$id.svg" ] && echo sí || echo no)"
 done
 esperar "con la licencia de Lobe Icons al lado" "sí" "$(grep -q 'Copyright (c) 2023 LobeHub' "$R/src/logos/LICENSE" 2>/dev/null && echo sí || echo no)"
-esperar "el bundle los lleva dentro (3 SVG en data:)" "3" "$(grep -o 'data:image/svg+xml,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
+esperar "el bundle los lleva dentro (3 SVG en data:, más el símbolo de la marca)" "4" "$(grep -o 'data:image/svg+xml,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
+esperar "y las dos fuentes de la marca (Lexend y Martian Mono), sin pedirlas a la red" "2" "$(grep -o 'data:font/woff2;base64,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
 
 resumen

@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readConfig } = require('./config');
+const { NUBES, nubeDeRuta } = require('./resolver');
 
 // ---------------- CONFIG ----------------
 const SCRIPT_DIR = __dirname;
@@ -37,10 +38,19 @@ function sinBarraFinal(p) {
 const CONFIG_FILE = path.join(SCRIPT_DIR, 'rutas.config.sh');
 const CFG = readConfig(CONFIG_FILE);
 
+// La marca: el símbolo y el turquesa de harness-jump, salvo un RUTAS_EMOJI o un RUTAS_ACCENT propios. Vacío = la
+// marca. 🗂️ y #0070f3 eran los valores por defecto que install.sh escribía en cada rutas.config.sh: también cuentan
+// como «sin personalizar».
+// El 🗂️ va con y sin su selector de variante (U+FE0F), que no se ve.
+const DE_ANTES = { emoji: [String.fromCodePoint(0x1f5c2, 0xfe0f), String.fromCodePoint(0x1f5c2)], accent: ['#0070f3'] };
+function propio(valor, deAntes) {
+  const v = valor == null ? '' : String(valor);
+  return deAntes.includes(v.trim().toLowerCase()) ? '' : v;
+}
 const BRAND = {
   title: CFG.RUTAS_TITLE || 'Rutas',
-  emoji: CFG.RUTAS_EMOJI || '🗂️',
-  accent: CFG.RUTAS_ACCENT || '#0070f3',
+  emoji: propio(CFG.RUTAS_EMOJI, DE_ANTES.emoji),
+  accent: propio(CFG.RUTAS_ACCENT, DE_ANTES.accent),
 };
 
 // Carpetas que NO se escanean (ruido / pesadas). Se suman a "empieza por ."
@@ -113,6 +123,9 @@ const OUT = path.join(SCRIPT_DIR, 'dashboard.html');
 // cron…), cada una escribe el suyo y el rename atómico deja siempre un dashboard completo. Con un
 // nombre fijo, una truncaba el temporal mientras la otra lo renombraba (página en blanco).
 const OUT_TMP = OUT + '.' + process.pid + '.tmp';
+// El mismo DATA en JSON, para la extensión de Chrome (GET /api/ext/datos y el resolutor de serve-dashboard.js).
+const DATOS = path.join(SCRIPT_DIR, 'datos.json');
+const DATOS_TMP = DATOS + '.' + process.pid + '.tmp';
 const GENERATED_SH = path.join(SCRIPT_DIR, 'rutas.generated.sh');
 const CUSTOM_SH = path.join(SCRIPT_DIR, 'custom-aliases.sh');
 // Bundle React Spectrum PREBUILD y COMMITEADO. generate-dashboard.js solo lo INYECTA
@@ -237,7 +250,15 @@ for (const r of ROOTS) {
   // Lanzador propio de la raíz (RUTAS_LANZADOR_<PREFIJO> en rutas.config.sh): si existe, esa raíz
   // se abre con él y no con `cd && <cli>`. Es de la máquina, como la bóveda; vacío = como siempre.
   const lanzador = (r.prefix && CFG['RUTAS_LANZADOR_' + r.prefix.toUpperCase()]) || '';
-  sections.push({ id: r.id, label: r.label, base: r.base, prefix: r.prefix, lanzador, roots, folders });
+  // La nube de la raíz (gdrive, dropbox, onedrive o ninguna), para que la extensión sepa qué raíces mirar: por su ruta,
+  // o la que fije RUTAS_NUBE_<ID> (el prefijo en mayúsculas; MD, la raíz sin prefijo).
+  const claveNube = 'RUTAS_NUBE_' + r.id.toUpperCase();
+  const fijada = (CFG[claveNube] || '').trim().toLowerCase();
+  if (fijada && fijada !== 'ninguna' && !NUBES.includes(fijada)) {
+    console.warn('AVISO: ' + claveNube + '=' + JSON.stringify(CFG[claveNube]) + ' no es gdrive, dropbox, onedrive ni ninguna: se mira la ruta.');
+  }
+  const nube = nubeDeRuta(r.base, fijada);
+  sections.push({ id: r.id, label: r.label, base: r.base, prefix: r.prefix, lanzador, nube, roots, folders });
 }
 
 // ---------------- aliases (indexados por ruta ABSOLUTA → sin colisión entre secciones) ----------------
@@ -352,7 +373,10 @@ catch (e) {
 const bundleSafe = bundle.replace(/<\/script>/gi, '<\\/script>');
 html = html.replace('/*__BUNDLE__*/', () => bundleSafe);
 
-// Escritura atómica (tmp + rename), igual patrón que regenerate-rutas.sh
+// Escritura atómica (tmp + rename), igual patrón que regenerate-rutas.sh. datos.json va primero: un dashboard.html
+// recién escrito tiene siempre detrás su datos.json.
+fs.writeFileSync(DATOS_TMP, JSON.stringify(DATA));
+fs.renameSync(DATOS_TMP, DATOS);
 fs.writeFileSync(OUT_TMP, html);
 fs.renameSync(OUT_TMP, OUT);
 

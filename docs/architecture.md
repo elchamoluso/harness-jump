@@ -166,9 +166,17 @@ flowchart LR
 | **`gws-cuentas`** | Bash | Multicuenta Google automática por carpeta (`gws`, `gcloud`, `gsutil`, `bq`, `clasp`), cepos `000`, bloqueo de envíos de correo sin `--draft` y navegador compartido CDP (`127.0.0.1:9300`). `gcuenta estado` avisa si gcloud guarda registros en disco, y `gcuenta purgar <id>` borra lo que la máquina guarda de una cuenta (solo el usuario). | Incluido en `modules/gws-cuentas/` (MIT), 0 refs personales; el repo suelto se retiró |
 | **`graphify-global`** | Bash | Grafos AST (tree-sitter, ~40 lenguajes) + estructura `.md` fuera de Drive y sin llamadas LLM; grafo global cross-proyecto. | Incluido en `modules/graphify-global/`, 0 refs personales |
 | **`agy-plugin-cc`** | Plugin Claude | Delegación supervisada de Claude Code → `agy` con contrato de alcance (`alcance.json`). | Público (`elchamoluso/agy-plugin-cc`) |
-| **`rutas-jump`** | Bash + Node (UI precompilada) | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, y dashboard local en `127.0.0.1:7777`. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto se retiró |
+| **`rutas-jump`** | Bash + Node (UI precompilada) + extensión MV3 | Atajos `cd-*` generados desde las raíces de Drive, que se regeneran solos, dashboard local en `127.0.0.1:7777` y la extensión de Chrome (panel lateral y botón en la web de Google Drive; Dropbox y OneDrive, experimentales), que encuentra la copia local de la carpeta abierta (`/api/ext/*`, `resolver.js`) y copia el comando del agente. Nunca ejecuta nada. | Incluido en `modules/rutas-jump/` con su historia (`git subtree`), MIT; el repo suelto se retiró |
 | **`skillspector`** | Python 3.13 (uv) | El escáner del guardián: SkillSpector de NVIDIA, con su versión fijada y en su propio entorno, fuera del `PATH` (`~/.local/share/agentes/bin/skillspector`). Sin él no hay guardián y `agentes doctor` lo avisa. | Incluido en `modules/skillspector/` (Apache-2.0 el escáner; el módulo, MIT) |
 | **`security-audit`** | Skill (Markdown + Node 18+) | La skill de auditoría de seguridad de Cloudflare para Claude Code y Codex (no para agy), fijada en un commit (`COMMIT`). `install.sh` la instala con `agentes skill instalar` (lo lanza el usuario): cuarentena, escaneo y copia con los enlaces resueltos; Codex recibe su propia copia. Nunca corre sola. | Incluido en `modules/security-audit/` (MIT); la skill no se copia en el repo: se baja de GitHub en el commit fijado |
+
+### 6.4 La identidad: el design system (`design/`)
+
+La marca (Phidi, la araña saltadora), los tokens (`tokens/harness-jump.json` → CSS por capas), las fuentes (Lexend y
+Martian Mono, OFL), los logos, favicons, iconos y banners, y los componentes CSS. Todo sale de código (`design/build/`,
+solo la biblioteca estándar y Chrome para rasterizar) y `tests/test_design.py` comprueba que lo generado está al día. Lo
+usan el dashboard de rutas-jump (los tokens, al compilar el bundle) y la extensión (una copia que pone
+`modules/rutas-jump/marca-extension.sh`).
 
 ---
 

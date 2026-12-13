@@ -1,0 +1,150 @@
+/* panel.css — el panel lateral y las opciones: lo propio de la extensión, con los tokens del design system
+   (marca/harness-jump.css). Los componentes (.hj-*) vienen de allí; aquí, la maqueta. */
+
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+/* Con barras de desplazamiento clásicas, el hueco de la barra no mueve las pestañas al cambiar de vista. */
+html { scrollbar-gutter: stable; }
+body.hj-app {
+  display: grid; grid-template-rows: auto auto auto 1fr auto;
+  min-height: 100vh; min-width: 280px;
+}
+
+/* Los iconos del design system (marca/ui/*.svg), con el color del texto. */
+.ic {
+  display: inline-block; width: 16px; height: 16px; flex: none;
+  background: currentColor;
+  -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat;
+}
+.ic-check { -webkit-mask-image: url(marca/ui/check.svg); mask-image: url(marca/ui/check.svg); }
+.ic-chevron { -webkit-mask-image: url(marca/ui/chevron-down.svg); mask-image: url(marca/ui/chevron-down.svg); }
+.ic-chevron.fila__ir { transform: rotate(-90deg); }
+.ic-copy { -webkit-mask-image: url(marca/ui/copy.svg); mask-image: url(marca/ui/copy.svg); }
+.ic-folder { -webkit-mask-image: url(marca/ui/folder.svg); mask-image: url(marca/ui/folder.svg); }
+.ic-info { -webkit-mask-image: url(marca/ui/info.svg); mask-image: url(marca/ui/info.svg); }
+.ic-lock { -webkit-mask-image: url(marca/ui/lock.svg); mask-image: url(marca/ui/lock.svg); }
+.ic-more { -webkit-mask-image: url(marca/ui/more.svg); mask-image: url(marca/ui/more.svg); }
+.ic-refresh { -webkit-mask-image: url(marca/ui/refresh.svg); mask-image: url(marca/ui/refresh.svg); }
+.ic-search { -webkit-mask-image: url(marca/ui/search.svg); mask-image: url(marca/ui/search.svg); }
+.ic-star { -webkit-mask-image: url(marca/ui/star.svg); mask-image: url(marca/ui/star.svg); }
+.ic-terminal { -webkit-mask-image: url(marca/ui/terminal.svg); mask-image: url(marca/ui/terminal.svg); }
+.ic-warning { -webkit-mask-image: url(marca/ui/warning.svg); mask-image: url(marca/ui/warning.svg); }
+
+/* ── Cabecera, estado y pestañas ── */
+.cabecera {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--hj-space-2);
+  padding: var(--hj-space-3) var(--hj-space-3) var(--hj-space-2) var(--hj-space-4);
+}
+.acciones { display: inline-flex; gap: var(--hj-space-1); }
+.estado { display: flex; flex-wrap: wrap; gap: var(--hj-space-2) var(--hj-space-4); padding: 0 var(--hj-space-4) var(--hj-space-3); }
+.hj-status[data-state="busy"] { color: var(--hj-ink); }
+
+/* Las pestañas son navegación, no un control segmentado como el de la sesión: icono y nombre, y una raya debajo de
+   la activa. En un panel estrecho, el nombre va bajo el icono y puede partirse en dos líneas, nunca cortarse. */
+.vistas {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  margin: 0 0 var(--hj-space-3); padding: 0 var(--hj-space-2);
+  border-bottom: 1px solid var(--hj-line);
+}
+.vistas button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-width: 0; min-height: 46px; margin-bottom: -1px; padding: var(--hj-space-1) 2px 6px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: var(--hj-radius-sm) var(--hj-radius-sm) 0 0;
+  background: transparent; color: var(--hj-muted);
+  font: var(--hj-weight-medium) var(--hj-text-2xs) / 1.15 var(--hj-font-ui);
+  text-align: center; cursor: pointer;
+}
+.vistas button:hover { background: var(--hj-surface-2); color: var(--hj-ink); }
+.vistas button[aria-selected="true"] { border-bottom-color: var(--hj-accent); color: var(--hj-accent-text); font-weight: var(--hj-weight-semibold); }
+@media (min-width: 440px) {
+  .vistas button { flex-direction: row; gap: 6px; min-height: 40px; font-size: var(--hj-text-xs); }
+}
+
+main { display: grid; align-content: start; gap: var(--hj-space-3); min-width: 0; padding: 0 var(--hj-space-4) var(--hj-space-6); }
+.pie {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hj-space-2);
+  padding: var(--hj-space-2) var(--hj-space-4) var(--hj-space-3);
+  border-top: 1px solid var(--hj-line); color: var(--hj-muted); font-size: var(--hj-text-xs);
+}
+.enlace {
+  padding: 0; border: 0; background: none; color: var(--hj-iris-text); cursor: pointer;
+  font: inherit; text-decoration: underline; text-underline-offset: 0.18em;
+}
+
+/* ── La tarjeta de una carpeta ── */
+.tarjeta { display: grid; gap: var(--hj-space-3); min-width: 0; }
+.tarjeta > .hj-label { margin: var(--hj-space-1) 0 calc(-1 * var(--hj-space-1)); }
+.tarjeta > .hj-label:first-child { margin-top: 0; }
+.carpeta { display: flex; align-items: center; gap: var(--hj-space-2); min-width: 0; font-size: var(--hj-text-md); }
+.carpeta strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--hj-weight-semibold); }
+.carpeta .ic { width: 18px; height: 18px; color: var(--hj-accent-text); }
+.pista { margin: calc(-1 * var(--hj-space-1)) 0 0; color: var(--hj-muted); font-size: var(--hj-text-xs); line-height: var(--hj-leading-snug); }
+.pista .enlace { margin-left: var(--hj-space-1); }
+.hj-seg { display: grid; }
+.interruptores { display: grid; gap: var(--hj-space-3); }
+.hj-switch { font-size: var(--hj-text-sm); }
+.hj-switch__text code { overflow-wrap: anywhere; }
+.hj-cmd { overflow-wrap: anywhere; }
+.hj-launch:disabled .hj-launch__logo { opacity: 0.6; }
+.fila-botones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hj-space-2); }
+.fila-botones .hj-chip--alias { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hj-note .ic { margin-top: 1px; }
+.hj-note .hj-chip { margin-top: var(--hj-space-1); }
+.notas-boveda { display: flex; flex-wrap: wrap; gap: var(--hj-space-2); }
+.logo-cli { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--hj-radius-xs); background: var(--hj-logo-plate); font-size: 14px; }
+
+/* ── Listas: búsqueda, favoritos, carpetas que coinciden ── */
+.lista { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.fila {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--hj-space-2); row-gap: 2px; align-items: center;
+  width: 100%; padding: var(--hj-space-2); border: 0; border-radius: var(--hj-radius-md);
+  background: transparent; color: var(--hj-ink); font: inherit; text-align: left; cursor: pointer;
+}
+.fila:hover { background: var(--hj-surface-2); }
+.fila .ic { grid-row: span 2; color: var(--hj-muted); }
+.fila .fila__ir { grid-column: 3; grid-row: 1 / span 2; width: 14px; height: 14px; }
+.fila:hover .fila__ir { color: var(--hj-ink); }
+.fila__nombre { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--hj-weight-medium); }
+.fila__nombre--alias { font-family: var(--hj-font-mono); font-stretch: var(--hj-mono-stretch-command); font-size: var(--hj-text-sm); }
+.fila__ruta {
+  grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  direction: rtl; text-align: left; color: var(--hj-muted); font-size: var(--hj-text-xs);
+}
+.fila__ruta > bdi { direction: ltr; unicode-bidi: isolate; }
+.volver { justify-self: start; }
+.campo { display: grid; gap: var(--hj-space-1); }
+.campo .hj-label { margin: 0; }
+
+.comandos { display: grid; gap: var(--hj-space-4); }
+.categoria { display: grid; gap: var(--hj-space-2); }
+.categoria .hj-label { margin: 0; }
+.comando { display: grid; gap: var(--hj-space-1); }
+.comando .hj-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Un comando con un flag `warn` (el agente no pedirá permiso), en ámbar, como en el bloque del comando. */
+.comando--warn .hj-chip { background: var(--hj-warn-soft); color: var(--hj-warn-text); }
+.comando--warn .hj-chip .ic { width: 14px; height: 14px; }
+.comando p { margin: 0; color: var(--hj-muted); font-size: var(--hj-text-xs); line-height: var(--hj-leading-snug); }
+
+.hj-empty { padding: var(--hj-space-6) var(--hj-space-2); }
+.hj-empty img { width: 88px; height: 88px; }
+.hj-empty span { max-width: 32ch; font-size: var(--hj-text-sm); line-height: var(--hj-leading-snug); }
+.hj-empty .fila-botones { justify-content: center; }
+.hj-empty code { font-family: var(--hj-font-mono); font-stretch: var(--hj-mono-stretch-command); color: var(--hj-ink); }
+.hj-empty + .lista { margin-top: calc(-1 * var(--hj-space-4)); }
+
+/* El aviso de copiado, abajo y centrado; sin transform, que es de su animación. */
+#tostada {
+  position: fixed; z-index: 10; left: 0; right: 0; bottom: var(--hj-space-4);
+  width: max-content; margin: 0 auto;
+}
+
+/* ── Opciones ── */
+.opciones { max-width: 640px; margin: 0 auto; padding: var(--hj-space-6) var(--hj-space-4); display: grid; gap: var(--hj-space-4); }
+.opciones h1 { margin: 0; font: var(--hj-weight-bold) var(--hj-text-lg) / 1.2 var(--hj-font-display); }
+.opciones .hj-card { display: grid; gap: var(--hj-space-3); }
+.opciones .hj-card h2 { margin: 0; font: var(--hj-weight-semibold) var(--hj-text-md) / 1.2 var(--hj-font-ui); }
+.opciones p { margin: 0; color: var(--hj-muted); font-size: var(--hj-text-sm); line-height: var(--hj-leading-snug); }
+.puerto { display: flex; flex-wrap: wrap; gap: var(--hj-space-2); align-items: center; }
+.puerto .hj-label { margin: 0; }
+.puerto .hj-input { width: 9ch; }
+.mono { font-family: var(--hj-font-mono); font-size: var(--hj-text-sm); overflow-wrap: anywhere; }

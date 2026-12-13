@@ -1,0 +1,279 @@
+/* harness-jump · components
+   The pieces the 7777 panel and the Chrome extension share. Hand-written: uses only the semantic tokens, so light
+   and dark come for free. Markup for each one: design/docs/components.md. */
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.hj-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--hj-space-2);
+  min-height: 36px; padding: 0 var(--hj-space-4);
+  border: 1px solid transparent; border-radius: var(--hj-radius-md);
+  font: var(--hj-weight-semibold) var(--hj-text-base) / 1 var(--hj-font-ui);
+  white-space: nowrap; text-decoration: none; cursor: pointer; user-select: none;
+  transition: background-color var(--hj-duration-fast) var(--hj-ease-standard),
+              border-color var(--hj-duration-fast) var(--hj-ease-standard),
+              transform var(--hj-duration-instant) var(--hj-ease-standard);
+}
+.hj-btn:active { transform: translateY(1px); }
+.hj-btn svg,
+.hj-btn img { width: 16px; height: 16px; flex: none; }
+
+.hj-btn--primary { background: var(--hj-accent); color: var(--hj-on-accent); }
+.hj-btn--primary:hover { background: var(--hj-accent-hover); }
+.hj-btn--secondary { background: var(--hj-surface); color: var(--hj-ink); border-color: var(--hj-line-strong); }
+.hj-btn--secondary:hover { background: var(--hj-surface-2); }
+.hj-btn--ghost { background: transparent; color: var(--hj-ink); }
+.hj-btn--ghost:hover { background: var(--hj-surface-2); }
+.hj-btn--danger { background: var(--hj-danger); color: var(--hj-on-danger); }
+/* After the variants, so a disabled button keeps its neutral fill on hover too. */
+.hj-btn:disabled,
+.hj-btn[aria-disabled="true"] {
+  background: var(--hj-surface-2); color: var(--hj-muted); border-color: transparent;
+  cursor: not-allowed; transform: none;
+}
+
+.hj-btn--sm { min-height: 28px; padding: 0 var(--hj-space-3); font-size: var(--hj-text-sm); border-radius: var(--hj-radius-sm); }
+.hj-btn--icon { width: 36px; padding: 0; }
+.hj-btn--icon.hj-btn--sm { width: 28px; }
+.hj-btn--block { display: flex; width: 100%; }
+
+/* Copy: swaps its label for a check when data-state="copied", with a small jump. */
+.hj-copy__idle { display: inline-flex; align-items: center; gap: var(--hj-space-1-5); }
+.hj-copy__done { display: none; }
+.hj-copy[data-state="copied"] .hj-copy__idle { display: none; }
+.hj-copy[data-state="copied"] .hj-copy__done {
+  display: inline-flex; align-items: center; gap: var(--hj-space-1-5);
+  animation: hj-jump var(--hj-duration-jump) var(--hj-ease-jump);
+}
+
+/* Launch: the main action. Copies the command that opens the chosen agent in that folder. */
+.hj-launch {
+  justify-content: flex-start; gap: var(--hj-space-3);
+  min-height: 52px; padding: var(--hj-space-2);
+  border-radius: var(--hj-radius-lg); font-size: var(--hj-text-md);
+}
+.hj-launch__logo {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--hj-radius-sm); background: var(--hj-logo-plate);
+}
+.hj-launch__logo img,
+.hj-launch__logo svg { width: 20px; height: 20px; }
+.hj-launch__label { flex: 1; text-align: left; line-height: 1.15; }
+.hj-launch__label small { display: block; margin-top: 2px; font-size: var(--hj-text-xs); font-weight: var(--hj-weight-medium); }
+
+@keyframes hj-jump {
+  0%   { transform: translateY(0) scale(0.92); }
+  45%  { transform: translateY(-4px) scale(1.04); }
+  100% { transform: none; }
+}
+
+/* ── Agent picker (claude, codex, agy) ──────────────────────────────────── */
+
+/* Tiles, the logo over the command name: three fit side by side even in a side panel at its narrowest (320 px). */
+.hj-cli { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: var(--hj-space-2); }
+.hj-cli__opt {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 6px;
+  min-width: 0; min-height: 64px; padding: var(--hj-space-2) var(--hj-space-1);
+  border: 1px solid var(--hj-line); border-radius: var(--hj-radius-md);
+  background: var(--hj-surface); color: var(--hj-ink);
+  font: var(--hj-weight-medium) var(--hj-text-sm) / 1 var(--hj-font-mono);
+  font-stretch: var(--hj-mono-stretch-command);
+  cursor: pointer;
+  transition: border-color var(--hj-duration-fast) var(--hj-ease-standard),
+              background-color var(--hj-duration-fast) var(--hj-ease-standard);
+}
+.hj-cli__opt:hover { border-color: var(--hj-line-strong); }
+.hj-cli__opt input { position: absolute; opacity: 0; pointer-events: none; }
+.hj-cli__opt img,
+.hj-cli__opt svg {
+  width: 24px; height: 24px; padding: 3px;
+  border-radius: var(--hj-radius-xs); background: var(--hj-logo-plate);
+}
+.hj-cli__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The border in accent-text, not accent: 5.5:1 against the surface (WCAG 1.4.11 asks 3:1; accent gives 2.2:1). */
+.hj-cli__opt:has(input:checked) {
+  border-color: var(--hj-accent-text); background: var(--hj-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--hj-accent-text);
+}
+.hj-cli__opt:has(input:focus-visible) { outline: 2px solid var(--hj-focus); outline-offset: 2px; }
+
+/* ── Segmented control (new, continue, resume) ──────────────────────────── */
+
+.hj-seg {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
+  padding: 3px; border-radius: var(--hj-radius-md); background: var(--hj-surface-2);
+}
+.hj-seg label {
+  position: relative; display: grid; place-items: center;
+  min-height: 30px; padding: 0 var(--hj-space-2);
+  border-radius: calc(var(--hj-radius-md) - 3px);
+  color: var(--hj-muted); font: var(--hj-weight-medium) var(--hj-text-sm) / 1 var(--hj-font-ui);
+  cursor: pointer; white-space: nowrap;
+  transition: background-color var(--hj-duration-fast) var(--hj-ease-standard), color var(--hj-duration-fast) var(--hj-ease-standard);
+}
+.hj-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.hj-seg label:hover { color: var(--hj-ink); }
+.hj-seg label:has(input:checked) {
+  background: var(--hj-raised); color: var(--hj-ink);
+  box-shadow: var(--hj-shadow-sm), inset 0 0 0 1px var(--hj-line);
+}
+.hj-seg label:has(input:focus-visible) { outline: 2px solid var(--hj-focus); outline-offset: 1px; }
+
+/* ── Switch, with a warning variant for risky flags ─────────────────────── */
+
+.hj-switch { display: flex; align-items: flex-start; gap: var(--hj-space-3); cursor: pointer; }
+.hj-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.hj-switch__track {
+  position: relative; flex: none; width: 34px; height: 20px; margin-top: 1px;
+  border-radius: var(--hj-radius-pill); background: var(--hj-surface-2);
+  box-shadow: inset 0 0 0 1px var(--hj-line-strong);
+  transition: background-color var(--hj-duration-fast) var(--hj-ease-standard);
+}
+.hj-switch__track::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--hj-muted);
+  transition: transform var(--hj-duration-base) var(--hj-ease-jump), background-color var(--hj-duration-fast) var(--hj-ease-standard);
+}
+.hj-switch input:checked + .hj-switch__track { background: var(--hj-accent); box-shadow: none; }
+.hj-switch input:checked + .hj-switch__track::after { transform: translateX(14px); background: var(--hj-on-accent); }
+.hj-switch input:focus-visible + .hj-switch__track { outline: 2px solid var(--hj-focus); outline-offset: 2px; }
+.hj-switch__text { display: grid; gap: 2px; }
+.hj-switch__label { font-weight: var(--hj-weight-medium); }
+.hj-switch__text code { color: var(--hj-muted); font-size: var(--hj-text-xs); }
+.hj-switch--warn input:checked + .hj-switch__track { background: var(--hj-warn); }
+.hj-switch--warn input:checked + .hj-switch__track::after { background: var(--hj-on-warn); }
+.hj-switch--warn input:checked ~ .hj-switch__text code { color: var(--hj-warn-text); }
+
+/* ── Chips: aliases and paths ───────────────────────────────────────────── */
+
+.hj-chip {
+  display: inline-flex; align-items: center; gap: var(--hj-space-1-5); max-width: 100%;
+  min-height: 24px; padding: 0 var(--hj-space-2);
+  border-radius: var(--hj-radius-sm);
+  font: var(--hj-weight-medium) var(--hj-text-xs) / 1 var(--hj-font-mono);
+  font-stretch: var(--hj-mono-stretch-command);
+  white-space: nowrap; justify-self: start;
+}
+.hj-chip--alias { background: var(--hj-accent-soft); color: var(--hj-accent-text); }
+.hj-chip--path {
+  display: inline-block; vertical-align: middle; line-height: 24px;
+  background: var(--hj-surface-2); color: var(--hj-muted);
+  overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
+}
+.hj-chip--path > bdi { direction: ltr; unicode-bidi: isolate; }
+button.hj-chip { border: 0; cursor: pointer; }
+button.hj-chip:hover { filter: brightness(0.97); }
+
+/* ── Connection status ──────────────────────────────────────────────────── */
+
+.hj-status {
+  display: inline-flex; align-items: center; gap: var(--hj-space-2);
+  color: var(--hj-muted); font: var(--hj-weight-medium) var(--hj-text-xs) / 1 var(--hj-font-ui);
+}
+.hj-status::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--hj-muted);
+}
+.hj-status[data-state="ok"]::before { background: var(--hj-accent); box-shadow: 0 0 0 3px var(--hj-accent-soft); }
+.hj-status[data-state="locked"]::before { background: var(--hj-warn); box-shadow: 0 0 0 3px var(--hj-warn-soft); }
+.hj-status[data-state="off"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hj-muted); }
+.hj-status[data-state="error"]::before { background: var(--hj-danger); box-shadow: 0 0 0 3px var(--hj-danger-soft); }
+.hj-status[data-state="busy"]::before { background: var(--hj-iris); animation: hj-pulse 1.2s var(--hj-ease-standard) infinite; }
+@keyframes hj-pulse { 50% { opacity: 0.35; } }
+
+/* ── Toast ──────────────────────────────────────────────────────────────── */
+
+.hj-toast {
+  display: inline-flex; align-items: center; gap: var(--hj-space-3);
+  max-width: min(420px, calc(100vw - 24px));
+  padding: var(--hj-space-2) var(--hj-space-4) var(--hj-space-2) var(--hj-space-2);
+  border-radius: var(--hj-radius-lg);
+  background: var(--hj-inverse); color: var(--hj-on-inverse); box-shadow: var(--hj-shadow-lg);
+  font: var(--hj-weight-medium) var(--hj-text-sm) / var(--hj-leading-snug) var(--hj-font-ui);
+  animation: hj-toast-in var(--hj-duration-slow) var(--hj-ease-jump);
+}
+.hj-toast__symbol { width: 32px; height: 32px; flex: none; }
+.hj-toast strong { color: inherit; font-weight: var(--hj-weight-semibold); }
+@keyframes hj-toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+
+/* ── Command block ──────────────────────────────────────────────────────── */
+
+/* Long commands wrap at spaces and at the <wbr> the renderer puts after each / of a path; continuation lines hang
+   under the command, past the prompt. A flag moves to the next line whole, and breaks at its own hyphens only when
+   the line is narrower than the flag (a side panel at its narrowest). */
+.hj-cmd {
+  margin: 0; padding: var(--hj-space-3) var(--hj-space-4) var(--hj-space-3) calc(var(--hj-space-4) + 2ch);
+  text-indent: -2ch;
+  border-radius: var(--hj-radius-md);
+  background: var(--hj-code-bg); color: var(--hj-code-ink);
+  font: var(--hj-weight-regular) var(--hj-text-sm) / var(--hj-leading-code) var(--hj-font-mono);
+  font-stretch: var(--hj-mono-stretch-command);
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.hj-cmd__prompt { color: var(--hj-code-prompt); user-select: none; }
+.hj-cmd__flag,
+.hj-cmd__flag--warn { display: inline-block; max-width: 100%; text-indent: 0; }
+.hj-cmd__flag { color: var(--hj-code-muted); }
+.hj-cmd__flag--warn { color: var(--hj-code-warn); }
+.hj-cmd__comment { color: var(--hj-code-muted); }
+
+/* ── Notes ──────────────────────────────────────────────────────────────── */
+
+.hj-note {
+  display: flex; gap: var(--hj-space-2); padding: var(--hj-space-3);
+  border-radius: var(--hj-radius-md); background: var(--hj-surface-2); color: var(--hj-ink);
+  font-size: var(--hj-text-sm); line-height: var(--hj-leading-snug);
+}
+.hj-note--info { background: var(--hj-iris-soft); color: var(--hj-iris-text); }
+.hj-note--warn { background: var(--hj-warn-soft); color: var(--hj-warn-text); }
+.hj-note--danger { background: var(--hj-danger-soft); color: var(--hj-danger-text); }
+.hj-note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+
+/* ── Cards, fields, keys ────────────────────────────────────────────────── */
+
+.hj-card {
+  padding: var(--hj-space-4); border: 1px solid var(--hj-line); border-radius: var(--hj-radius-lg);
+  background: var(--hj-surface); box-shadow: var(--hj-shadow-sm);
+}
+.hj-label {
+  display: block; margin: 0 0 var(--hj-space-2);
+  color: var(--hj-muted); font: var(--hj-weight-semibold) var(--hj-text-2xs) / 1 var(--hj-font-ui);
+  letter-spacing: var(--hj-tracking-caps); text-transform: uppercase;
+}
+.hj-input {
+  width: 100%; min-height: 36px; padding: 0 var(--hj-space-3);
+  border: 1px solid var(--hj-line-strong); border-radius: var(--hj-radius-md);
+  background: var(--hj-surface); color: var(--hj-ink);
+  font: var(--hj-weight-regular) var(--hj-text-base) / 1 var(--hj-font-ui);
+}
+.hj-input::placeholder { color: var(--hj-muted); }
+.hj-input:focus-visible { outline: 2px solid var(--hj-focus); outline-offset: 1px; border-color: transparent; }
+.hj-kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border: 1px solid var(--hj-line-strong); border-bottom-width: 2px; border-radius: var(--hj-radius-xs);
+  background: var(--hj-surface); color: var(--hj-muted);
+  font: var(--hj-weight-medium) var(--hj-text-2xs) / 1 var(--hj-font-mono);
+}
+
+/* ── Brand header and empty states ──────────────────────────────────────── */
+
+.hj-brand { display: inline-flex; align-items: center; gap: var(--hj-space-2); color: var(--hj-ink); text-decoration: none; }
+.hj-brand__symbol { width: 28px; height: 28px; flex: none; }
+.hj-brand__name {
+  font: var(--hj-weight-bold) var(--hj-text-lg) / 1 var(--hj-font-display);
+  letter-spacing: var(--hj-tracking-wordmark);
+}
+.hj-brand__name b { font-weight: inherit; color: var(--hj-accent); }
+.hj-empty { display: grid; justify-items: center; gap: var(--hj-space-3); padding: var(--hj-space-8) var(--hj-space-4); text-align: center; color: var(--hj-muted); }
+.hj-empty img { width: 96px; height: 96px; }
+.hj-empty strong { color: var(--hj-ink); font-size: var(--hj-text-md); font-weight: var(--hj-weight-semibold); }
+
+/* ── Reduced motion: every animation and transition stops ──────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .hj-btn, .hj-cli__opt, .hj-seg label, .hj-switch__track, .hj-switch__track::after { transition: none; }
+  .hj-btn:active { transform: none; }
+  .hj-copy[data-state="copied"] .hj-copy__done,
+  .hj-toast,
+  .hj-status[data-state="busy"]::before { animation: none; }
+}

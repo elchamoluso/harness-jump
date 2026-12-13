@@ -35,6 +35,29 @@ contiene "lleva los datos" "window.DATA = " "$html"
 contiene "con las carpetas y sus tildes" "Proyecto Ñandú" "$html"
 no_contiene "y la UI dentro (no queda el marcador)" "/*__BUNDLE__*/" "$html"
 no_contiene "sin temporales a medias" ".tmp" "$(ls -A "$R")"
+esperar "y datos.json, con el mismo DATA (para la extensión)" "igual" "$(node -e '
+    const fs = require("fs"), assert = require("assert");
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2], "utf8")), require(process.argv[1]).datos(process.argv[3]));
+    console.log("igual");' "$modulo/tests/comun.js" "$R/datos.json" "$R/dashboard.html" 2>&1)"
+
+echo "== la marca: la de harness-jump, salvo un emoji o un color propios"
+# título|emoji|acento del window.DATA, tras generar de nuevo.
+la_marca() {
+    node "$R/generate-dashboard.js" >/dev/null 2>&1
+    node -e 'const b = require(process.argv[1]).datos(process.argv[2]).brand; console.log([b.title, b.emoji, b.accent].join("|"))' \
+        "$modulo/tests/comun.js" "$R/dashboard.html"
+}
+esperar "sin RUTAS_EMOJI ni RUTAS_ACCENT, vacíos: la marca" "Prueba||" "$(la_marca)"
+# 🗂️ (con su selector de variante, U+FE0F) y #0070f3: lo que el instalador escribía antes por defecto.
+printf 'RUTAS_EMOJI="\360\237\227\202\357\270\217"\nRUTAS_ACCENT="#0070F3"\n' >>"$R/rutas.config.sh"
+esperar "🗂️ y #0070f3, los de antes, también" "Prueba||" "$(la_marca)"
+printf 'RUTAS_EMOJI="\360\237\227\202"\n' >>"$R/rutas.config.sh"
+esperar "y el 🗂 sin el selector" "Prueba||" "$(la_marca)"
+printf 'RUTAS_EMOJI="\360\237\246\212"\nRUTAS_ACCENT="#7c3aed"\n' >>"$R/rutas.config.sh"
+esperar "un emoji y un color propios mandan" "Prueba|$(printf '\360\237\246\212')|#7c3aed" "$(la_marca)"
+html=$(cat "$R/dashboard.html" 2>/dev/null)
+contiene "el favicon va en línea (el servidor solo sirve «/»)" '<link id="favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,' "$html"
+esperar "con el color del tema, en claro y en oscuro" "2" "$(grep -c '<meta name="theme-color" content="#[0-9A-Fa-f]\{6\}" media="(prefers-color-scheme: \(light\|dark\))">' "$R/dashboard.html")"
 
 echo "== install.sh"
 rm -f "$R/rutas.config.sh" "$R/rutas.generated.sh"
