@@ -37,10 +37,19 @@ function sinBarraFinal(p) {
 const CONFIG_FILE = path.join(SCRIPT_DIR, 'rutas.config.sh');
 const CFG = readConfig(CONFIG_FILE);
 
+// La marca: el símbolo y el turquesa de harness-jump, salvo un RUTAS_EMOJI o un RUTAS_ACCENT propios. Vacío = la
+// marca. 🗂️ y #0070f3 eran los valores por defecto que install.sh escribía en cada rutas.config.sh: también cuentan
+// como «sin personalizar».
+// El 🗂️ va con y sin su selector de variante (U+FE0F), que no se ve.
+const DE_ANTES = { emoji: [String.fromCodePoint(0x1f5c2, 0xfe0f), String.fromCodePoint(0x1f5c2)], accent: ['#0070f3'] };
+function propio(valor, deAntes) {
+  const v = valor == null ? '' : String(valor);
+  return deAntes.includes(v.trim().toLowerCase()) ? '' : v;
+}
 const BRAND = {
   title: CFG.RUTAS_TITLE || 'Rutas',
-  emoji: CFG.RUTAS_EMOJI || '🗂️',
-  accent: CFG.RUTAS_ACCENT || '#0070f3',
+  emoji: propio(CFG.RUTAS_EMOJI, DE_ANTES.emoji),
+  accent: propio(CFG.RUTAS_ACCENT, DE_ANTES.accent),
 };
 
 // Carpetas que NO se escanean (ruido / pesadas). Se suman a "empieza por ."

@@ -37,7 +37,8 @@ en la terminal.
   `cd '<ruta>' && claude -c`. Se definen en `launchers.json`, sin recompilar nada.
 - **Directorio de comandos** — secciones de comandos copiables (Claude Code, git, etc.), totalmente
   configurables por ti.
-- **Configurable** — tu carpeta base, puerto y branding (título, emoji, color) en un solo archivo.
+- **Configurable** — tu carpeta base, el puerto y el título en un solo archivo; con la marca de harness-jump o con tu
+  emoji y tu color.
 
 ---
 
@@ -90,12 +91,16 @@ RUTAS_ROOT_3="Linux (home)|$HOME|home|2|whitelist:dev"
 RUTAS_BASE="$HOME"      # retro-compat: raíz única si NO hay ningún RUTAS_ROOT_*
 RUTAS_START_DIR=""      # dir de arranque del terminal (vacío = $HOME)
 RUTAS_PORT="7777"       # puerto del dashboard
-RUTAS_TITLE="Rutas"     # branding: título,
-RUTAS_EMOJI="🗂️"        # emoji
-RUTAS_ACCENT="#0070f3"  # y color de acento
+RUTAS_TITLE="Rutas"     # título del panel
+RUTAS_EMOJI=""          # vacío = el símbolo de harness-jump; un emoji lo sustituye (también en el favicon)
+RUTAS_ACCENT=""         # vacío = el turquesa de la marca; o tu color, p. ej. "#7c3aed"
 ```
 
 Tras editarlo, recarga con `rutas-refresh` o abre una terminal nueva.
+
+El panel lleva la marca de harness-jump (el design system de `design/`, en la raíz del repo): el símbolo de Phidi en
+la barra lateral y de favicon, su turquesa, sus neutros y las fuentes Lexend y Martian Mono, todo dentro del bundle.
+`🗂️` y `#0070f3`, los valores que el instalador escribía antes por defecto, cuentan como «sin personalizar».
 
 ### Atajos personales
 
@@ -336,3 +341,6 @@ bash modules/rutas-jump/tests/alias.sh
 Los logos de Claude Code, Codex y agy (Antigravity) son de [Lobe Icons](https://github.com/lobehub/lobe-icons)
 (MIT, `src/logos/LICENSE`). Las marcas son de Anthropic, OpenAI y Google: aquí solo identifican
 cada CLI y no indican que ninguna de esas empresas respalde este proyecto.
+
+El bundle lleva dentro las fuentes Lexend y Martian Mono, con licencia SIL Open Font License 1.1: sus textos están en
+`design/assets/fonts/`.

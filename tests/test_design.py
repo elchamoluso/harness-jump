@@ -120,5 +120,43 @@ class Fuentes(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(DESIGN, "assets", "fonts", fam["file"])), fam["file"])
 
 
+
+def tokens_js():
+    """Los tokens resueltos (hex) de design/tokens/tokens.js, el archivo que importa el panel."""
+    with open(os.path.join(DESIGN, "tokens", "tokens.js"), encoding="utf-8") as f:
+        js = f.read()
+    inicio = js.index("export const tokens = ") + len("export const tokens = ")
+    return json.loads(js[inicio:js.index("};", inicio) + 1])
+
+
+class Panel(unittest.TestCase):
+    """El panel 7777 (modules/rutas-jump) importa la marca al compilar; lo que su plantilla lleva copiado, al día."""
+
+    def setUp(self):
+        with open(os.path.join(KIT, "modules", "rutas-jump", "dashboard.template.html"), encoding="utf-8") as f:
+            self.html = f.read()
+
+    def test_favicon_en_linea(self):
+        """El servidor solo sirve «/»: el favicon va en línea y es design/assets/favicon/favicon.svg."""
+        from urllib.parse import unquote
+        m = re.search(r'<link id="favicon" rel="icon" type="image/svg\+xml" href="data:image/svg\+xml,([^"]+)">',
+                      self.html)
+        self.assertIsNotNone(m, "la plantilla no lleva el favicon en línea")
+        with open(os.path.join(DESIGN, "assets", "favicon", "favicon.svg"), encoding="utf-8") as f:
+            self.assertEqual(unquote(m.group(1)), f.read().strip(),
+                             "favicon desactualizado: vuelve a copiar design/assets/favicon/favicon.svg, codificado")
+
+    def test_fondo_antes_de_montar(self):
+        """theme-color y el fondo previo al montaje son el «bg» de cada tema."""
+        color = tokens_js()["color"]
+        for modo in ("light", "dark"):
+            bg = color[modo]["bg"]
+            self.assertIn(f'<meta name="theme-color" content="{bg}" media="(prefers-color-scheme: {modo})">',
+                          self.html, modo)
+        self.assertIn(f"body {{ background: {color['dark']['bg']}; }}", self.html)
+        self.assertIn(f"@media (prefers-color-scheme: light) {{ body {{ background: {color['light']['bg']}; }} }}",
+                      self.html)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,8 +18,8 @@
 #   --base DIR     Carpeta base a escanear (si se omite, se autodetecta/pregunta).
 #   --port N       Puerto del dashboard (def. 7777).
 #   --title T      Título del dashboard (def. "Rutas").
-#   --emoji E      Emoji/logo del dashboard (def. 🗂️).
-#   --accent C     Color de acento, p.ej. "#0070f3".
+#   --emoji E      Emoji del dashboard en lugar del símbolo de harness-jump (def. el símbolo).
+#   --accent C     Color de acento en lugar del turquesa de la marca, p.ej. "#0070f3".
 #   --yes          No preguntar; usa lo detectado/los flags.
 #   --no-shell     No tocar ~/.bashrc / ~/.zshrc (solo config + generar).
 #   --help         Muestra esta ayuda.
@@ -52,7 +52,8 @@ una_linea() {
 }
 
 # ---------- valores por defecto / previos ----------
-RUTAS_BASE=""; RUTAS_PORT="7777"; RUTAS_TITLE="Rutas"; RUTAS_EMOJI="🗂️"; RUTAS_ACCENT="#0070f3"
+# Sin emoji ni acento, el panel lleva la marca de harness-jump: vacíos no se escriben en rutas.config.sh.
+RUTAS_BASE=""; RUTAS_PORT="7777"; RUTAS_TITLE="Rutas"; RUTAS_EMOJI=""; RUTAS_ACCENT=""
 # Si re-instalas, parte de tus valores actuales.
 # shellcheck source=/dev/null
 [ -f "$CONFIG" ] && . "$CONFIG"
@@ -209,7 +210,7 @@ if [ ! -f "$CONFIG" ]; then
     {
         echo "# rutas.config.sh — configuración local (generado por install.sh; edítalo libremente)."
         echo "# Está en .gitignore: es tuyo, no se publica."
-        for c in $CLAVES; do printf '%s="%s"\n' "$c" "$(esc_dq "${!c}")"; done
+        for c in $CLAVES; do [ -n "${!c}" ] || continue; printf '%s="%s"\n' "$c" "$(esc_dq "${!c}")"; done
     } > "$TMP_CFG"
 else
     CAMBIAR=""

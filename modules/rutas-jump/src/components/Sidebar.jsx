@@ -5,6 +5,7 @@ import Moon from '@spectrum-icons/workflow/Moon';
 import Light from '@spectrum-icons/workflow/Light';
 import Refresh from '@spectrum-icons/workflow/Refresh';
 import Logo from './Logo';
+import { SIMBOLO } from '../theme';
 
 // «Actualizar»: el servidor vuelve a escanear las carpetas y regenera los alias cd-*
 // (regenerate-rutas.sh, ~2 s); después se recarga la página. Recargar a secas solo rehace las
@@ -42,18 +43,21 @@ function BotonActualizar() {
 export default function Sidebar({ brand, stats, clis, view, onViewChange, scheme, onToggleScheme, generatedAt }) {
   return (
     <View
-      backgroundColor="gray-75"
       padding="size-200"
       height="100%"
-      UNSAFE_style={{ borderRight: '1px solid var(--spectrum-gray-300, rgba(128,128,128,.25))', boxSizing: 'border-box' }}
+      UNSAFE_style={{ background: 'var(--rj-surface)', borderRight: '1px solid var(--rj-line)', boxSizing: 'border-box' }}
     >
       <Flex direction="column" gap="size-200" height="100%">
+        {/* El símbolo de harness-jump; un RUTAS_EMOJI propio lo sustituye (generate-dashboard.js deja vacío el 🗂️ de antes). */}
         <Flex alignItems="center" gap="size-100">
-          <Text UNSAFE_style={{ fontSize: '22px', lineHeight: 1 }}>{brand.emoji || '🗂️'}</Text>
-          <Heading level={2} margin="size-0">{brand.title || 'Rutas'}</Heading>
+          {brand.emoji
+            ? <Text UNSAFE_style={{ fontSize: '22px', lineHeight: 1 }}>{brand.emoji}</Text>
+            : <img src={SIMBOLO} alt="" aria-hidden="true" width={28} height={28} style={{ display: 'block', flex: 'none' }} />}
+          <Heading level={2} margin="size-0" UNSAFE_style={{ fontWeight: 600, letterSpacing: '-0.02em' }}>{brand.title || 'Rutas'}</Heading>
         </Flex>
 
         <ActionGroup
+          UNSAFE_className="rutas-nav"
           orientation="vertical"
           density="compact"
           isQuiet

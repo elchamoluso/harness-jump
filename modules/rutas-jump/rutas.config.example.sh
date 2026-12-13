@@ -73,6 +73,9 @@ RUTAS_CLIS=""
 RUTAS_PORT="7777"
 
 # --- Branding del dashboard (opcional) ---------------------------------------
+# Sin RUTAS_EMOJI ni RUTAS_ACCENT, el panel lleva la marca de harness-jump: el símbolo de Phidi (también de
+# favicon), su turquesa y sus fuentes. Un emoji sustituye al símbolo y un color, al turquesa. 🗂️ y #0070f3, los
+# valores que escribía antes el instalador, cuentan como «sin personalizar».
 RUTAS_TITLE="Rutas"
-RUTAS_EMOJI="🗂️"
-RUTAS_ACCENT="#0070f3"
+# RUTAS_EMOJI="🦊"
+# RUTAS_ACCENT="#7c3aed"

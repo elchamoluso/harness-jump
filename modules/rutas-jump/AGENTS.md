@@ -25,7 +25,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `config.js` | Lector compartido de `rutas.config.sh` con reglas de comillas de bash (`readConfig`; Node, **runtime sin npm**) | Estable |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
 | `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave`; nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
-| `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/` | Raramente |
+| `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/`, el favicon en línea y `theme-color` | Raramente |
 | `src/` | **UI React + Adobe React Spectrum** (App, Sidebar, RutasView, ComandosView, FlagsBar, VaultBanner…) | **Editar para cambiar la UI** |
 | `src/launcher.js` | Contexto de la CLI activa (modo/toggles, persistencia) + sonda de la bóveda | **Editar para cambiar la UI** |
 | `build.js` | esbuild: `src/` → `ui/dashboard.bundle.js` (CSS de Spectrum inline) | Build-time |
@@ -136,6 +136,22 @@ alias y su ruta real (`tests/alias.sh`). No lo rompas.
   el bundle commiteado).
 - **Nunca** edites a mano `dashboard.html` (generado) ni `ui/dashboard.bundle.js` (compilado).
 
+**La marca** (el design system de `design/`, en la raíz del repo):
+- El bundle la importa al compilar: `design/tokens/tokens.js`, las fuentes (Lexend y Martian Mono) y el símbolo, que
+  entran como data: URL. Para cambiarla, se cambia el design system y se recompila; en `src/` no se escriben colores
+  de la marca. De Spectrum solo se copia su escala de grises (`GRISES` en `src/theme.js`), por la luminosidad de cada
+  paso: al actualizar Spectrum, se comprueba en el bundle.
+- Las variables de cada tema cuelgan de `data-rutas-scheme` en `<html>` (lo pone `App`), porque Spectrum pone a la vez
+  todas sus clases de tema en su raíz; así llegan también a los tooltips y avisos, que se pintan fuera de ella.
+- El favicon va en línea en `dashboard.template.html`, porque el servidor solo sirve `/`. Es
+  `design/assets/favicon/favicon.svg`, y `tests/test_design.py` falla si se queda atrás.
+- Un `RUTAS_EMOJI` o un `RUTAS_ACCENT` propios mandan: el emoji sustituye al símbolo (también en el favicon) y el color,
+  al turquesa. El texto que va sobre él (blanco u oscuro) y el de los chips los calcula `theme.js` para que se lean
+  en los dos temas. Vacíos, y también `🗂️` y `#0070f3` (lo que el instalador escribía antes
+  por defecto), dan la marca: `propio()` en `generate-dashboard.js`.
+- El texto monoespaciado (comandos, rutas, alias) lleva la clase `rutas-mono`, nunca una familia en línea: la regla de
+  la letra de `theme.js` va con `!important`.
+
 ## Lanzadores por CLI y bóveda de credenciales
 
 La barra lateral se genera desde `launchers.json`: una entrada por CLI, cada una con sus
@@ -194,7 +210,8 @@ sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la �
 (y `$HOME`), sin ejecutarlo. Reglas (`tests/instalar.sh`; no quites nada):
 
 - `install.sh` **no reescribe** `rutas.config.sh`: al reinstalar cambia en su sitio solo `RUTAS_BASE`,
-  `RUTAS_PORT`, `RUTAS_TITLE`, `RUTAS_EMOJI` y `RUTAS_ACCENT`, y solo las que cambian. Lo demás
+  `RUTAS_PORT`, `RUTAS_TITLE`, `RUTAS_EMOJI` y `RUTAS_ACCENT`, y solo las que cambian (en una instalación nueva no
+  escribe las vacías: sin emoji ni acento, el panel lleva la marca). Lo demás
   (`RUTAS_ROOT_*`, `RUTAS_LLAVE_AMBITO`, `RUTAS_CLIS`, `RUTAS_LANZADOR_*`, comentarios) se queda igual.
 - Todo valor que escribe, en `rutas.config.sh` y en el bloque del rc, va entre comillas dobles, con
   `\`, `$`, `` ` `` y `"` escapados, y los saltos de línea se rechazan. Lo que imprime para copiar va

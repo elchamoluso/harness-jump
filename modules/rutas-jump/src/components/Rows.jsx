@@ -5,7 +5,6 @@ import Folder from '@spectrum-icons/workflow/Folder';
 import { copyText } from '../clipboard';
 import RouteActions from './RouteActions';
 
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 // Resultado de búsqueda de carpeta: nombre + meta y, JUSTO DEBAJO, sus botones de copiado
 // (igual que en el árbol, para que se lean como un mismo bloque).
@@ -42,7 +41,7 @@ export function CommandRow({ c }) {
         <Tooltip>Copiar «{c.cmd}»</Tooltip>
       </TooltipTrigger>
       <Flex direction="column" gap="size-50" flex minWidth="size-0">
-        <Text UNSAFE_style={{ fontFamily: MONO, fontSize: '12.5px', lineHeight: '22px' }}>{c.cmd}</Text>
+        <Text UNSAFE_className="rutas-mono" UNSAFE_style={{ fontSize: '12.5px', lineHeight: '22px' }}>{c.cmd}</Text>
         {c.desc ? <Text UNSAFE_style={{ fontSize: '12px', opacity: 0.7 }}>{c.desc}</Text> : null}
       </Flex>
     </Flex>

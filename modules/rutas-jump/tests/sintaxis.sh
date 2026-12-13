@@ -53,6 +53,7 @@ for id in $logos; do
     esperar "src/logos/$id.svg existe" "sí" "$([ -s "$R/src/logos/$id.svg" ] && echo sí || echo no)"
 done
 esperar "con la licencia de Lobe Icons al lado" "sí" "$(grep -q 'Copyright (c) 2023 LobeHub' "$R/src/logos/LICENSE" 2>/dev/null && echo sí || echo no)"
-esperar "el bundle los lleva dentro (3 SVG en data:)" "3" "$(grep -o 'data:image/svg+xml,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
+esperar "el bundle los lleva dentro (3 SVG en data:, más el símbolo de la marca)" "4" "$(grep -o 'data:image/svg+xml,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
+esperar "y las dos fuentes de la marca (Lexend y Martian Mono), sin pedirlas a la red" "2" "$(grep -o 'data:font/woff2;base64,' "$R/ui/dashboard.bundle.js" | wc -l | tr -d ' ')"
 
 resumen

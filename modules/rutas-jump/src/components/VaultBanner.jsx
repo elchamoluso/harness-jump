@@ -3,17 +3,16 @@
 // Existe porque los MCP leen su token AL ARRANCAR la sesión: abrir una CLI con la bóveda
 // cerrada da un agente sin credenciales que no falla hasta media tarea después.
 //
-// El fondo va con un tinte translúcido y el estado lo lleva el emoji: así se lee igual en
-// tema claro y oscuro sin pelearse con los tokens de color de Spectrum.
+// El fondo va en el tono suave de la marca para cada estado (theme.js da uno por tema) y el
+// estado lo lleva también el emoji.
 import { Flex, View, Text, ActionButton, TooltipTrigger, Tooltip } from '@adobe/react-spectrum';
 import { copyText } from '../clipboard';
 
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 const TINTE = {
-  'en-claro': 'rgba(245,158,11,.16)',
-  cerrada: 'rgba(239,68,68,.13)',
-  abierta: 'rgba(34,197,94,.13)',
+  'en-claro': 'var(--rj-warn-soft)',
+  cerrada: 'var(--rj-danger-soft)',
+  abierta: 'var(--rj-accent-soft)',
 };
 
 function Cmd({ cmd }) {
@@ -26,7 +25,7 @@ function Cmd({ cmd }) {
         aria-label={'Copiar comando: ' + cmd}
         UNSAFE_style={{ minWidth: 0, height: 26, paddingInline: 9, flexShrink: 0 }}
       >
-        <Text UNSAFE_style={{ fontFamily: MONO, fontSize: '11.5px' }}>{cmd}</Text>
+        <Text UNSAFE_className="rutas-mono" UNSAFE_style={{ fontSize: '11.5px' }}>{cmd}</Text>
       </ActionButton>
       <Tooltip>Copiar «{cmd}»</Tooltip>
     </TooltipTrigger>

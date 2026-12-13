@@ -13,7 +13,6 @@ import { cdCommand } from '../data';
 import { useLauncher } from '../launcher';
 import Logo from './Logo';
 
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const BTN = { minWidth: 0, height: 28, paddingInline: 10 };
 
 export default function RouteActions({ abs, aliases = [] }) {
@@ -31,7 +30,7 @@ export default function RouteActions({ abs, aliases = [] }) {
       {aliases.map((a) => (
         <TooltipTrigger key={'alias:' + a} delay={400}>
           <ActionButton isQuiet UNSAFE_className="rutas-copybtn" onPress={() => copyText(a)} aria-label={'Copiar alias ' + a} UNSAFE_style={BTN}>
-            <Text UNSAFE_style={{ fontFamily: MONO, fontSize: '12px' }}>{a}</Text>
+            <Text UNSAFE_className="rutas-mono" UNSAFE_style={{ fontSize: '12px' }}>{a}</Text>
           </ActionButton>
           <Tooltip>Copiar alias «{a}»</Tooltip>
         </TooltipTrigger>
@@ -63,7 +62,7 @@ export default function RouteActions({ abs, aliases = [] }) {
             <Text UNSAFE_style={{ fontSize: '12px' }}><Logo id={cli.logo} fallback="📋" size={13} chip />{cli.name}</Text>
           </ActionButton>
           <Tooltip>
-            <Text UNSAFE_style={{ fontFamily: MONO, fontSize: '11.5px' }}>{cmd}</Text>
+            <Text UNSAFE_className="rutas-mono" UNSAFE_style={{ fontSize: '11.5px' }}>{cmd}</Text>
           </Tooltip>
         </TooltipTrigger>
       ) : null}
