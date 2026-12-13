@@ -17,15 +17,28 @@
   background: var(--hj-raised); color: var(--hj-ink); box-shadow: var(--hj-shadow-lg);
   font-size: var(--hj-text-sm); line-height: var(--hj-leading-snug);
 }
+/* Phidi queda donde lo dejaste, en el borde de fuera, y el botón crece hacia dentro de la pantalla: en la mitad
+   derecha, Phidi va al final (en-pagina.js ancla el botón por ese lado). */
+.boton[data-lado="derecha"] { flex-direction: row-reverse; }
+/* Plegado: solo Phidi, hasta que pasas el ratón por encima o llegas con el teclado (en-pagina.js quita data-plegado).
+   Sin ratón (una pantalla táctil), va siempre abierto. Un comando que no pedirá permiso se sigue viendo plegado: el
+   punto ámbar pasa a Phidi. */
+@media (hover: hover) {
+  .boton[data-plegado] > :is(.principal, .aviso, .mas) { display: none; }
+  .boton[data-plegado][data-warn] .agarre::after {
+    content: ""; position: absolute; top: 3px; right: 3px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--hj-warn); box-shadow: 0 0 0 2px var(--hj-raised);
+  }
+}
 
 .agarre {
-  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none;
   border-radius: var(--hj-radius-sm); cursor: grab; touch-action: none;
 }
 .agarre:hover { background: var(--hj-surface-2); }
 .agarre:focus-visible { outline: 2px solid var(--hj-focus); outline-offset: 2px; }
 .agarre:active { cursor: grabbing; }
-.agarre svg { width: 26px; height: 26px; }
+.agarre svg { width: 30px; height: 30px; }
 
 .principal { min-height: 44px; padding: var(--hj-space-1) var(--hj-space-4) var(--hj-space-1) var(--hj-space-1); font-size: var(--hj-text-sm); }
 .principal .hj-launch__logo { position: relative; width: 34px; height: 34px; }

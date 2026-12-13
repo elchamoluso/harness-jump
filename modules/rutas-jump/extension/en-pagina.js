@@ -137,10 +137,27 @@
     const mas = el('button', { type: 'button', class: 'hj-btn hj-btn--ghost hj-btn--icon hj-btn--sm mas',
       'aria-label': t('boton_abrir_panel'), title: t('boton_abrir_panel') }, svg(recursos.mas));
     const tostada = el('div', { class: 'hj-toast', role: 'status', hidden: '' }, svg(recursos.simbolo), el('span'));
-    caja = el('div', { class: 'hj-app boton', role: 'group', 'aria-label': 'harness-jump', hidden: '' },
+    caja = el('div', { class: 'hj-app boton', role: 'group', 'aria-label': 'harness-jump', hidden: '', 'data-plegado': '' },
       agarre, principal, aviso, mas, tostada);
     partes = { agarre, logo, accion, principal, aviso, estadoTexto, mas, tostada };
     raiz.append(caja);
+
+    // Plegado hasta que el ratón pasa por encima o llega el teclado (en-pagina.css); se pliega un poco después de irse.
+    let relojPliegue = 0;
+    const desplegar = () => {
+      clearTimeout(relojPliegue);
+      if (caja) delete caja.dataset.plegado;
+    };
+    const plegar = () => {
+      clearTimeout(relojPliegue);
+      relojPliegue = setTimeout(() => {
+        if (caja && !caja.matches(':hover, :focus-within')) caja.dataset.plegado = '';
+      }, 400);
+    };
+    caja.addEventListener('pointerenter', desplegar);
+    caja.addEventListener('pointerleave', plegar);
+    caja.addEventListener('focusin', desplegar);
+    caja.addEventListener('focusout', plegar);
 
     principal.addEventListener('click', copiar);
     principal.addEventListener('pointerenter', () => { if (estado && estado.estado === 'listo') pedirEstado(); });
@@ -201,6 +218,7 @@
       estadoTexto.textContent = e === 'varias' ? t(TEXTOS[e], estado.n + (estado.mas ? '+' : '')) : t(TEXTOS[e]);
       aviso.setAttribute('aria-label', t('boton_pagina_abrir') + '. ' + estadoTexto.textContent);
     }
+    caja.toggleAttribute('data-warn', e === 'listo' && !!estado.warn);
     caja.hidden = false;
     colocar();
   }
@@ -209,28 +227,41 @@
   const ancho = () => document.documentElement.clientWidth || innerWidth;
   const alto = () => document.documentElement.clientHeight || innerHeight;
 
+  // El tamaño del botón plegado (Phidi y su marco): la posición se cuenta siempre con él, esté plegado o abierto.
+  function plegado() {
+    const cs = getComputedStyle(caja);
+    const marco = (...p) => p.reduce((n, k) => n + (parseFloat(cs[k]) || 0), 0);
+    return {
+      w: (partes.agarre.offsetWidth || 44) + marco('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'),
+      h: (partes.agarre.offsetHeight || 44) + marco('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'),
+    };
+  }
+
   function colocar() {
     if (!caja || caja.hidden) return;
-    const w = caja.offsetWidth || 280;
-    const h = caja.offsetHeight || 54;
+    const { w, h } = plegado();
     pos = {
       derecha: Math.round(Math.min(Math.max(8, Number(pos.derecha) || INICIO.derecha), Math.max(8, ancho() - w - 8))),
       abajo: Math.round(Math.min(Math.max(8, Number(pos.abajo) || INICIO.abajo), Math.max(8, alto() - h - 8))),
     };
-    caja.style.right = pos.derecha + 'px';
-    caja.style.bottom = pos.abajo + 'px';
-    // El aviso de copiado sale hacia el lado donde hay sitio: si el botón está a la izquierda, crece hacia la derecha,
-    // y si está arriba, sale por debajo.
-    caja.dataset.lado = pos.derecha + w / 2 > ancho() / 2 ? 'izquierda' : 'derecha';
-    caja.dataset.alto = pos.abajo + h / 2 > alto() / 2 ? 'arriba' : 'abajo';
+    // Phidi se queda donde lo dejaste y el botón, al abrirse, crece hacia dentro de la pantalla: en la mitad izquierda
+    // se ancla por la izquierda y en la derecha, por la derecha (con Phidi al final, en-pagina.css); igual arriba y
+    // abajo. El aviso de copiado sale también hacia dentro.
+    const izquierda = pos.derecha + w / 2 > ancho() / 2;
+    const arriba = pos.abajo + h / 2 > alto() / 2;
+    caja.style.left = izquierda ? ancho() - pos.derecha - w + 'px' : 'auto';
+    caja.style.right = izquierda ? 'auto' : pos.derecha + 'px';
+    caja.style.top = arriba ? alto() - pos.abajo - h + 'px' : 'auto';
+    caja.style.bottom = arriba ? 'auto' : pos.abajo + 'px';
+    caja.dataset.lado = izquierda ? 'izquierda' : 'derecha';
+    caja.dataset.alto = arriba ? 'arriba' : 'abajo';
   }
 
   const guardarPos = () => { if (vivo()) chrome.storage.local.set({ [CLAVE_POS]: pos }).catch(() => {}); };
 
   // Las cuatro esquinas, en el sentido de las agujas del reloj desde la de abajo a la derecha.
   function otraEsquina() {
-    const w = caja.offsetWidth || 280;
-    const h = caja.offsetHeight || 54;
+    const { w, h } = plegado();
     const lejos = { derecha: ancho() - w - 24, abajo: alto() - h - 24 };
     esquina = (esquina + 1) % 4;
     pos = [INICIO, { derecha: lejos.derecha, abajo: INICIO.abajo }, lejos, { derecha: INICIO.derecha, abajo: lejos.abajo }][esquina];

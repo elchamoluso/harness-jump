@@ -478,7 +478,7 @@
     "message": "Mostrar o botão nas pastas da nuvem"
   },
   "opciones_boton_ayuda": {
-    "message": "Um botão pequeno que copia o comando com um clique. Arraste-o pelo Phidi para o mover, ou clique no Phidi para o levar a outro canto."
+    "message": "Um botão pequeno que copia o comando com um clique. Só mostra o Phidi até passar o rato por cima ou lá chegar com o teclado. Arraste-o pelo Phidi para o mover, ou clique no Phidi para o levar a outro canto."
   },
   "opciones_nubes": {
     "message": "Nuvens"

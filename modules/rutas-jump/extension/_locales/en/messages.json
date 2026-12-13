@@ -478,7 +478,7 @@
     "message": "Show the button in cloud folders"
   },
   "opciones_boton_ayuda": {
-    "message": "A small button that copies the command with one click. Drag it by Phidi to move it, or click Phidi to send it to another corner."
+    "message": "A small button that copies the command with one click. It shows only Phidi until you point at it or reach it with the keyboard. Drag it by Phidi to move it, or click Phidi to send it to another corner."
   },
   "opciones_nubes": {
     "message": "Clouds"

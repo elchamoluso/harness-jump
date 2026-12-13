@@ -284,10 +284,12 @@ con la CLI, el modo y los modificadores de siempre:
 
 - **Un panel lateral** (el icono de la extensión): «Esta carpeta», con su ruta y cómo se encontró; «Buscar»,
   «Favoritos» y «Comandos», como en el dashboard; el estado del servidor y de la bóveda.
-- **Un botón en la página**, abajo a la derecha (a 88 px del borde, para no tapar la barra lateral de Drive): copia el
-  comando con un clic y, si lleva un modificador que no pide permiso, lo dice con palabras. «⋯» abre el panel. Se
-  arrastra por Phidi, y un clic en Phidi (o Intro, o las flechas) lo lleva a otra esquina. Si no hay comando que
-  copiar, el botón dice por qué y abre el panel. Se apaga en las opciones.
+- **Un botón en la página**, abajo a la derecha (a 88 px del borde, para no tapar la barra lateral de Drive): plegado,
+  solo enseña a Phidi (con un punto ámbar si el comando no pedirá permiso), y se abre al pasar el ratón o al llegar con
+  el teclado; en una pantalla táctil va siempre abierto. Copia el comando con un clic y, si lleva un modificador que no
+  pide permiso, lo dice con palabras. «⋯» abre el panel. Se arrastra por Phidi, y un clic en Phidi (o Intro, o las
+  flechas) lo lleva a otra esquina; al abrirse, crece hacia dentro de la pantalla. Si no hay comando que copiar, el
+  botón dice por qué y abre el panel. Se apaga en las opciones.
 
 La carpeta se encuentra por el ID de Google Drive en macOS (exacta) y, donde no lo hay (ChromeOS), por las migas de la
 página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Si la carpeta
