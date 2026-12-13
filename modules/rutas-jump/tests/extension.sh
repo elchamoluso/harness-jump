@@ -149,12 +149,14 @@ import { nubeDeUrl } from "./lib/pagina.js";
 console.log(["https://drive.google.com/drive/folders/1abcdefghijk", "https://www.dropbox.com/home/A", "https://onedrive.live.com/?id=X",
     "https://contoso-my.sharepoint.com/personal/a/Documents", "http://drive.google.com/drive/folders/1abcdefghijk",
     "https://drive.google.com.evil.example/folders/1abcdefghijk", "no es una url"].map((u) => nubeDeUrl(u) || "-").join(" "))')"
-esperar "la clave para recordar tu elección" \
-    "gdrive:1AbCdEfGhIjK|gdrive:1XyZxYzXyZ|-|dropbox:/home/Proyecto Ñ/sub|onedrive:onedrive.live.com:ABC!123|onedrive:contoso.sharepoint.com:titulo:Informes|-" \
+esperar "la clave para recordar tu elección (My Drive, una por cuenta)" \
+    "gdrive:1AbCdEfGhIjK|gdrive:1XyZxYzXyZ|-|gdrive:my-drive:1|gdrive:my-drive:2|gdrive:my-drive:0|-|dropbox:/home/Proyecto Ñ/sub|onedrive:onedrive.live.com:ABC!123|onedrive:contoso.sharepoint.com:titulo:Informes|-" \
     "$(cd "$E" && node --input-type=module -e '
 import { clavePagina } from "./lib/pagina.js";
 console.log([["https://drive.google.com/drive/u/1/folders/1AbCdEfGhIjK?usp=sharing", "x"], ["https://drive.google.com/open?id=1XyZxYzXyZ"],
-    ["https://drive.google.com/drive/recent"], ["https://www.dropbox.com/home/Proyecto%20%C3%91/sub"],
+    ["https://drive.google.com/drive/recent"], ["https://drive.google.com/drive/u/1/my-drive?authuser=0"],
+    ["https://drive.google.com/drive/my-drive?authuser=2"], ["https://drive.google.com/drive/my-drive"],
+    ["https://drive.google.com/drive/my-drive?authuser=ana%40example.com"], ["https://www.dropbox.com/home/Proyecto%20%C3%91/sub"],
     ["https://onedrive.live.com/?id=ABC%21123&cid=9"], ["https://contoso.sharepoint.com/sites/x/Shared%20Documents/Forms/AllItems.aspx", "Informes"],
     ["https://example.com/folders/1AbCdEfGhIjK"]].map(([u, t]) => clavePagina(u, t) || "-").join("|"))')"
 esperar "el comando en trozos: los toggles aparte, los warn en ámbar; juntos, el comando entero" \

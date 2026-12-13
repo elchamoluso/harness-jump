@@ -26,7 +26,8 @@ export function nubeDeUrl(texto) {
 }
 
 // La clave con la que se recuerda la carpeta que elegiste cuando varias coinciden: el ID de la carpeta en Drive, la ruta
-// en Dropbox, el id de OneDrive o, si no hay nada de eso, el título. '' = no es la página de una carpeta de una nube.
+// en Dropbox, el id de OneDrive o, si no hay nada de eso, el título. My Drive no lleva ID y cada cuenta tiene la suya: su
+// clave lleva el número de la sesión (/u/1/ o authuser; sin él, la 0). '' = no es la página de una carpeta de una nube.
 export function clavePagina(texto, titulo) {
   const u = url(texto);
   const nube = nubeDeUrl(texto);
@@ -34,7 +35,12 @@ export function clavePagina(texto, titulo) {
   if (nube === 'gdrive') {
     const m = /\/folders\/([A-Za-z0-9_-]{10,200})/.exec(u.pathname);
     const id = m ? m[1] : u.searchParams.get('id');
-    return id ? 'gdrive:' + id : '';
+    if (id) return 'gdrive:' + id;
+    const segs = u.pathname.split('/').filter(Boolean);
+    if (!segs.includes('my-drive')) return '';
+    const iu = segs.indexOf('u');
+    const cuenta = iu !== -1 ? segs[iu + 1] : u.searchParams.get('authuser') || '0';
+    return /^\d{1,3}$/.test(cuenta || '') ? 'gdrive:my-drive:' + cuenta : '';
   }
   if (nube === 'dropbox') return /^\/home(\/|$)/.test(u.pathname) ? 'dropbox:' + decodeURIComponent(u.pathname) : '';
   const id = u.searchParams.get('id') || u.searchParams.get('RootFolder');
