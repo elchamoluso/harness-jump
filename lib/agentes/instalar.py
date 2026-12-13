@@ -9,7 +9,8 @@
 - El temporizador agentes-mantener: systemd de usuario en Linux, launchd en la Mac.
 
 Solo para los agentes que se permiten en la máquina («agentes|…» en maquina.conf), y nada dentro de la Drive:
-si ~/.claude/settings.json es un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca.
+si ~/.claude/settings.json es un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca. Donde
+agy va solo en encargos de Claude («solo_encargos|agy»), de agy solo se ponen los hooks.
 
 Todo idempotente. Se escribe solo lo que cambia, de forma atómica, y la primera vez que se pisa un
 archivo hecho a mano queda una copia «.antes-agentes» al lado.
@@ -53,6 +54,11 @@ def agy_instalado() -> bool:
 def agy_aqui(maquina) -> bool:
     """agy se permite en esta máquina y está instalado: lo que deciden igual sincronizar, doctor y el reparto de skills."""
     return maquina.permite("agy") and agy_instalado()
+
+
+def skills_a_agy(maquina) -> bool:
+    """¿Se le reparten skills a agy? No donde solo trabaja en encargos de Claude («solo_encargos|agy»)."""
+    return agy_aqui(maquina) and not maquina.solo_en_encargos("agy")
 
 
 def _leer_json(ruta: str):
@@ -509,7 +515,12 @@ def planear(maquina=None) -> List[Cambio]:
     from . import codex, mcp
     from .maquina import cargar
     maquina = maquina or cargar()
-    agy = [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()] if agy_aqui(maquina) else []
+    agy: List[Optional[Cambio]] = []
+    if agy_aqui(maquina):
+        # Solo en encargos de Claude («solo_encargos|agy»): sus reglas (generar.py) y sus hooks, que llevan el
+        # cortafuegos. Ni skills, ni MCP del catálogo, ni figma-puente.
+        agy = ([hooks_agy()] if maquina.solo_en_encargos("agy")
+               else [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()])
     return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])

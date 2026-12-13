@@ -55,6 +55,27 @@ def _cwd(agente: str, datos: dict) -> str:
     return datos.get("cwd") or os.getcwd()
 
 
+def _aviso_solo_encargos(agente: str) -> str:
+    """Donde agy solo trabaja en encargos de Claude («solo_encargos|agy»): si esta sesión es uno del plugin, o
+    si no lo es y no debe trabajar. El cortafuegos lo mira por los procesos de arriba, igual que aquí."""
+    from . import cortafuegos
+    try:
+        en_uno = cortafuegos.del_plugin(cortafuegos.encargo())
+        suelta = not en_uno and cortafuegos.consulta_suelta()
+    except Exception:  # noqa: BLE001 — el hook nunca falla; ante la duda, no es un encargo
+        en_uno = suelta = False
+    if en_uno:
+        return (f"- En esta máquina {agente} solo trabaja en encargos de Claude, como este, y sin "
+                "MCP: lo que no puedas hacer, apúntalo en el informe.")
+    if suelta:
+        return (f"- En esta máquina {agente} no usa herramientas fuera de los encargos de Claude: "
+                "esta es una consulta suelta (--print, como /agy:ask). Contesta con lo que sabes y con lo que te "
+                "dan en la pregunta, sin leer ni lanzar nada.")
+    return (f"- ⛔ **En esta máquina {agente} solo trabaja en encargos de Claude** (el plugin agy; "
+            "«solo_encargos|agy» en su maquina.conf): fuera de ellos, su cortafuegos le niega todas las herramientas. "
+            "No trabajes aquí: avisa al usuario y para.")
+
+
 def _otro_hook(orden: List[str], cwd: str) -> str:
     """La salida de «gcuenta hook» o «grafo hook» para esa carpeta (les pasamos el cwd como Claude)."""
     try:
@@ -197,6 +218,8 @@ def construir(agente: str, datos: dict) -> Tuple[str, List[Tuple[str, str]], Lis
     if not maquina.permite(agente):
         s.append(f"- ⛔ **En esta máquina no se permite {agente}** («agentes|{','.join(maquina.agentes)}» en su "
                  "maquina.conf). No trabajes aquí: avisa al usuario y para.")
+    elif maquina.solo_en_encargos(agente):
+        s.append(_aviso_solo_encargos(agente))
     if maquina.drive and not maquina.drive_montada():
         s.append("- ⚠️ La Drive no está montada: no hay reglas comunes, ni memoria del proyecto, ni AGENTS.md de "
                  "la Drive. Avisa al usuario.")

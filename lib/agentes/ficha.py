@@ -101,7 +101,9 @@ def generar(maquina: Maquina, versiones: bool = True) -> str:
         s.append(f"  - {nombre}: `{ruta}`")
     s.append(f"- **Cerebro:** `{maquina.cerebro}` · **taller:** `{bonita(maquina.dev)}`")
     s.append(f"- **Mantiene la Drive** (crea los AGENTS.md que faltan, los índices): {'sí' if maquina.mantenedora else 'no'}")
-    s.append(f"- **Agentes que se permiten aquí:** {', '.join(maquina.agentes)}")
+    solo = [a for a in maquina.agentes if maquina.solo_en_encargos(a)]
+    s.append(f"- **Agentes que se permiten aquí:** {', '.join(maquina.agentes)}"
+             + (f" ({', '.join(solo)}, solo en encargos de Claude)" if solo else ""))
 
     reglas, defecto, conectores, emails = cuentas_por_carpeta()
     if emails:

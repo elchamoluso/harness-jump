@@ -53,8 +53,13 @@ ACP, cierra el turno. Por eso las reglas de alcance van aquí y no en el broker.
 Lo que esta red no ve (lo ve el broker, que le pasa esas órdenes a Claude): los intérpretes y los scripts
 (python -c, node -e, bash script.sh, make…), los envoltorios que no conoce (flock, strace…) y los enlaces duros que ya
 existían antes del encargo. Endurecido otra vez el 2026-12-05 con los hallazgos #1-#15 de la revisión adversarial del
-kit (shell.py). Sin /proc (la Mac)
-no se reconoce ningún encargo: allí G-3 no deja usar agy.
+kit (shell.py).
+
+**macOS** no tiene
+/proc: los procesos de arriba se leen con sysctl y libproc (procesos.py), y «tmp» vale también para la carpeta temporal
+del usuario (/var/folders/…/T, la de mktemp). Con «solo_encargos|agy» en maquina.conf, agy solo trabaja en los
+encargos del plugin (alcance.json en ~/.cache/agy-plugin): fuera de ellos se niega todo, también si el cortafuegos
+falla, y dentro, cualquier herramienta MCP.
 """
 
 from __future__ import annotations
@@ -67,7 +72,7 @@ import time
 import urllib.parse
 from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
-from . import KIT, PAQUETE, caminos, ledger, maquina, shell
+from . import KIT, PAQUETE, caminos, ledger, maquina, procesos, shell
 from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
@@ -242,17 +247,16 @@ def _secrets_en_la_linea(linea: str, base: str) -> Optional[str]:
 
 # --- Los agy de arriba ---------------------------------------------------------------------------------------
 def _agys_de_arriba(pid: Optional[int] = None, proc: str = "/proc") -> List[Tuple[int, List[str]]]:
-    """(pid, línea de órdenes) de los agy de los que cuelga este hook, del más cercano al más lejano. Sin /proc
-    (la Mac) o sin agy encima, ninguno."""
+    """(pid, línea de órdenes) de los agy de los que cuelga este hook, del más cercano al más lejano. Sin agy
+    encima, ninguno. Los procesos se leen en /proc o, en la Mac, con sysctl y libproc (procesos.py)."""
     pid = os.getppid() if pid is None else pid
     agys: List[Tuple[int, List[str]]] = []
     for _ in range(64):
         try:
-            with open(os.path.join(proc, str(pid), "cmdline"), "rb") as fh:
-                argv = [a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a]
+            argv = procesos.argv(pid, proc)
             if argv and os.path.basename(argv[0]) == "agy":
                 agys.append((pid, argv))
-            pid = _padre(pid, proc)
+            pid = procesos.padre(pid, proc)
         except (OSError, ValueError, IndexError):
             break
         if pid <= 1:
@@ -260,14 +264,16 @@ def _agys_de_arriba(pid: Optional[int] = None, proc: str = "/proc") -> List[Tupl
     return agys
 
 
-def _padre(pid: int, proc: str) -> int:
-    with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as fh:
-        return int(fh.read().rsplit(")", 1)[1].split()[1])       # el campo 4, tras «pid (nombre) estado»
-
-
 def sin_preguntas(pid: Optional[int] = None, proc: str = "/proc") -> bool:
     """¿Alguno de los agy de los que cuelga este hook va con --dangerously-skip-permissions?"""
     return any("--dangerously-skip-permissions" in argv for _, argv in _agys_de_arriba(pid, proc))
+
+
+def consulta_suelta(pid: Optional[int] = None, proc: str = "/proc") -> bool:
+    """¿El agy más cercano es una consulta de una vez («agy --print=…», como /agy:ask del plugin)? Para el hook de
+    inicio: donde agy va solo en encargos, una consulta así no lleva herramientas (las niega el cortafuegos)."""
+    agys = _agys_de_arriba(pid, proc)
+    return bool(agys) and any(a == "--print" or a.startswith("--print=") for a in agys[0][1][1:])
 
 
 # --- El alcance de los encargos de Claude ---------------------------------------------------------------------
@@ -314,6 +320,10 @@ POR_QUE_WORKFLOW = ("En un encargo de Claude no se lanzan workflows (run_workflo
 POR_QUE_FALLO = ("El cortafuegos falló al mirar esta llamada, y en un encargo de Claude, ante la duda, no se deja. "
                  "Apúntalo en el informe y sigue con lo demás.")
 POR_QUE_SIN_PREGUNTAR = " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo lance él."
+POR_QUE_SOLO_ENCARGOS = ("En esta máquina agy solo trabaja en los encargos de Claude (el plugin agy): fuera de ellos no "
+                         "usa ninguna herramienta. No busques otra forma: avisa al usuario y para.")
+POR_QUE_SIN_MCP = ("En esta máquina agy no usa MCP, tampoco en un encargo de Claude. Apúntalo en el informe y sigue "
+                   "con lo demás: si hace falta, lo hace Claude.")
 
 
 def _bajo(ruta: str, raiz: str) -> bool:
@@ -334,13 +344,14 @@ def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
     casa = os.path.expanduser("~")
     # El código del cortafuegos: lib/ y bin/ en un clon; con pip o pipx, su entorno entero (el intérprete y el script).
     rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.dirname(PAQUETE), os.path.join(KIT, "bin"),
-             os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin")]
+             os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin"),
+             os.path.join(casa, ".config", "agentes"),            # maquina.conf: dice si agy va solo en encargos
+             os.path.join(casa, ".config", "claude-entidades")]   # los candados de Claude Code por entidad
     rutas += _python_de_antes()
     try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
-        with open(os.path.join(proc, str(_padre(apid, proc)), "cmdline"), "rb") as fh:
-            for a in (x.decode("utf-8", "replace") for x in fh.read().split(b"\0") if x):
-                if a.endswith("agy-broker.mjs") and os.path.isabs(a):
-                    rutas.append(os.path.dirname(os.path.dirname(a)))
+        for a in procesos.argv(procesos.padre(apid, proc), proc):
+            if a.endswith("agy-broker.mjs") and os.path.isabs(a):
+                rutas.append(os.path.dirname(os.path.dirname(a)))
     except (OSError, ValueError, IndexError):
         pass
     return list(dict.fromkeys([os.path.realpath(x) for x in rutas] + _script_lanzado()))
@@ -380,11 +391,7 @@ def encargo(pid: Optional[int] = None, proc: str = "/proc") -> Optional[dict]:
         enc = _encargo_de(apid, argv, proc)
         if enc:
             if agys[0][0] != apid:
-                try:
-                    cwd = os.readlink(os.path.join(proc, str(agys[0][0]), "cwd"))
-                except OSError:
-                    cwd = ""
-                enc = {**enc, "cwd": cwd}
+                enc = {**enc, "cwd": procesos.carpeta(agys[0][0], proc) or ""}
             return enc
     return None
 
@@ -399,10 +406,7 @@ def _encargo_de(apid: int, argv: List[str], proc: str) -> Optional[dict]:
                 log = argv[i + 1]
     if not log:
         return None
-    try:
-        cwd = os.readlink(os.path.join(proc, str(apid), "cwd"))
-    except OSError:
-        cwd = ""
+    cwd = procesos.carpeta(apid, proc) or ""
     log = os.path.expanduser(log)
     if not os.path.isabs(log):
         if not cwd:
@@ -476,8 +480,27 @@ def _permitida(ruta: Optional[str], enc: dict) -> bool:
         return False
     if any(_bajo(ruta, raiz) for raiz in enc.get("raices", [])):
         return True
-    tmp = os.path.realpath("/tmp")
-    return bool(enc.get("tmp")) and _dentro(ruta, tmp) and not ruta.startswith(tmp.rstrip("/") + "/claude-")
+    return bool(enc.get("tmp")) and any(_dentro(ruta, tmp) and not ruta.startswith(tmp.rstrip("/") + "/claude-")
+                                        for tmp in _temporales())
+
+
+CS_DARWIN_USER_TEMP_DIR = 65537              # confstr de macOS: la carpeta temporal del usuario
+
+
+def _temporales() -> List[str]:
+    """Donde vale escribir con «tmp»: /tmp y, en la Mac, la carpeta temporal del usuario (/var/folders/…/T), que es
+    la de mktemp y compañía. Esa se pregunta al sistema, no a TMPDIR: el entorno no la mueve."""
+    salida = [os.path.realpath("/tmp")]
+    if sys.platform == "darwin":
+        try:
+            usuario = os.confstr(CS_DARWIN_USER_TEMP_DIR)
+        except (OSError, ValueError):
+            usuario = None
+        if usuario and os.path.isabs(usuario) and os.path.isdir(usuario):
+            real = os.path.realpath(usuario)
+            if real.count("/") >= 3 and real not in salida:          # nunca «/» ni una carpeta de primer nivel
+                salida.append(real)
+    return salida
 
 
 def _clase(nombre: str) -> str:
@@ -609,11 +632,16 @@ def _textos(valor: Any, clave: str = "") -> Iterator[Tuple[str, str]]:
             yield from _textos(v, clave)
 
 
+def es_mcp(nombre: str) -> bool:
+    n = nombre.lower()
+    return _clase(n) == "mcp" or n.startswith("mcp_")
+
+
 def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
-            enc: Optional[dict] = None) -> Optional[Tuple[str, str]]:
+            enc: Optional[dict] = None, sin_mcp: bool = False) -> Optional[Tuple[str, str]]:
     """(decisión, por qué) para una llamada de agy, o None si no hay nada que decir. Con «sin_preguntar» (agy con
     --dangerously-skip-permissions), lo que pide el OK del usuario se bloquea: agy no lo preguntaría. Con «enc» (un
-    encargo de Claude), además, el alcance."""
+    encargo de Claude), además, el alcance. Con «sin_mcp» (agy solo en encargos), ninguna herramienta MCP."""
     args = _limpio(args) if isinstance(args, dict) else {}
     textos = list(_textos(args))
     base = _carpeta_de_la_orden(args, enc or {})
@@ -621,6 +649,8 @@ def decidir(nombre: str, args: Any, sin_preguntar: bool = False,
     if (base and _en_secrets(base)) or any(_es_secrets(v.strip(), (base,) if CLAVE_RUTA.search(k) else ())
                                            for k, v in textos):
         return ("deny", POR_QUE_SECRETS)
+    if sin_mcp and es_mcp(nombre):
+        return ("deny", POR_QUE_SIN_MCP)
     # Las órdenes: CommandLine de run_command, y lo que se le escribe a una orden en marcha (send_command_input…).
     lineas = _lineas(textos) if _clase(nombre) == "ordenes" else []
     for linea in lineas:
@@ -733,24 +763,46 @@ def _apuntar(texto: str) -> None:
         pass
 
 
+def solo_en_encargos() -> bool:
+    """¿Dice maquina.conf que agy solo trabaja aquí en encargos de Claude («solo_encargos|agy»)?"""
+    from .maquina import cargar
+    return cargar().solo_en_encargos("agy")
+
+
+def del_plugin(enc: Optional[dict]) -> bool:
+    """¿Es un encargo del plugin agy, con su alcance.json en la carpeta de trabajos del plugin (~/.cache/agy-plugin)?
+    Donde agy va solo en encargos, solo valen estos: un --log-file con un alcance.json en otro sitio no cuenta."""
+    if not enc or not enc.get("ruta"):
+        return False
+    return _dentro(os.path.dirname(enc["ruta"]), os.path.realpath(os.path.expanduser(TRABAJOS)))
+
+
 def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> str:
-    """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega."""
+    """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega.
+    Donde agy va solo en encargos de Claude (maquina.conf, «solo_encargos|agy»), fuera de uno del plugin se niega
+    todo; y si algo falla, también."""
     enc = None
     nombre = ""
     llamada: Any = {}
+    solo = False
     try:
+        solo = solo_en_encargos()
         enc = encargo(pid, proc)
         llamada = (json.loads(entrada) if entrada.strip() else {}).get("toolCall") or {}
         nombre = str(llamada.get("name") or "")
-        r = decidir(nombre, llamada.get("args"), enc=enc)
-        if r and r[0] == "force_ask":                   # solo entonces se mira cómo va agy
-            r = decidir(nombre, llamada.get("args"), sin_preguntar=sin_preguntas(pid, proc), enc=enc)
+        if solo and not del_plugin(enc):
+            r = ("deny", POR_QUE_SOLO_ENCARGOS)
+        else:
+            r = decidir(nombre, llamada.get("args"), enc=enc, sin_mcp=solo)
+            if r and r[0] == "force_ask":                   # solo entonces se mira cómo va agy
+                r = decidir(nombre, llamada.get("args"), sin_preguntar=sin_preguntas(pid, proc), enc=enc,
+                            sin_mcp=solo)
     except Exception as e:                   # noqa: BLE001 — fuera de un encargo, un fallo aquí no bloquea a agy
         _apuntar(f"error: {type(e).__name__}: {e}")
         ledger.registrar("firewall", "error", agent="agy", target=nombre, detail=f"{type(e).__name__}: {e}"[:160])
-        if enc is None:                      # solo las reglas de las órdenes, si se pueden mirar (C19)
+        if enc is None and not solo:         # solo las reglas de las órdenes, si se pueden mirar (C19)
             r = _solo_reglas(nombre, llamada.get("args") if isinstance(llamada, dict) else None, pid, proc)
-        else:
+        else:                                # en un encargo, o donde agy va solo en encargos: ante la duda, no
             r = ("deny", POR_QUE_FALLO)
     if not r:
         return ""

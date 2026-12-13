@@ -467,7 +467,7 @@ def _por_repartir(maquina) -> List[tuple]:
     """(nombre, carpeta) de las skills que se reparten a Codex y agy en esta máquina."""
     from . import codex
     salida = {}
-    if instalar.agy_aqui(maquina):
+    if instalar.skills_a_agy(maquina):
         salida.update({n: c for n, (c, _) in instalar.skills_agy_deseadas(maquina).items()})
     if maquina.permite("codex") and codex.real():
         salida.update(codex.skills_deseadas())
@@ -480,7 +480,7 @@ def _repartir(maquina) -> List[str]:
     cambios = []
     if maquina.permite("codex") and codex.real():
         cambios.append(codex.planear_skills())
-    if instalar.agy_aqui(maquina):
+    if instalar.skills_a_agy(maquina):
         cambios.append(instalar.skills_agy(maquina))
     lineas = []
     for c in (c for c in cambios if c):
