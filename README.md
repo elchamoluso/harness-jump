@@ -49,6 +49,19 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first (docs in Spanish).
    - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy the command that opens your agent in any folder, and a Chrome extension that does the same from the Google Drive website (Dropbox and OneDrive, experimental): a side panel and a button on the folder's page. The extension talks only to the dashboard on 127.0.0.1 and never runs anything (bash + Node; docs in Spanish).
 
+**rutas-jump in use** (demo data): the Chrome extension on a Google Drive folder, with its side panel and the button
+on the page, and the local dashboard.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.webp">
+  <img alt="The rutas-jump Chrome extension on a Google Drive folder: the side panel builds the command that opens Claude Code in that folder, and the button on the page copies it" src="docs/screenshots/extension-light.webp" width="880">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.webp">
+  <img alt="The rutas-jump dashboard on 127.0.0.1: the folder tree of a Drive, each folder with its cd-* alias and a button that copies the command to open Claude Code there" src="docs/screenshots/dashboard-light.webp" width="880">
+</picture>
+
 ---
 
 ## Design system
