@@ -11,8 +11,8 @@ G="$NUBE/GoogleDrive-ana@example.com"
 G2="$NUBE/GoogleDrive-otra@example.com"
 mkdir -p "$G/My Drive/Formaci${o_nfd}n/UC1" "$G/My Drive/assets" "$G/My Drive/.archivo/assets" \
     "$G/Shared drives/Equipo/assets" "$G/Shared drives/Equipo/Informes" "$G2/My Drive/Notas" "$G/Archivo/viejo" \
-    "$NUBE/Dropbox/Proyecto Ñ/sub" "$NUBE/Dropbox/Viajes/Fotos" "$NUBE/Dropbox/Fotos" \
-    "$NUBE/OneDrive-Contoso/Informes/2026" "$T/nube rara/Docs" "$T/casa/dev"
+    "$NUBE/Dropbox/Proyecto Ñ/sub" "$NUBE/Dropbox/Viajes/Fotos" "$NUBE/Dropbox/Fotos" "$NUBE/Dropbox/Dropbox Paper/Notas" \
+    "$NUBE/OneDrive-Contoso/Informes/2026" "$T/nube rara/Docs/Actas" "$T/casa/dev"
 cat >"$R/rutas.config.sh" <<EOF
 RUTAS_ROOT_1="My Drive|$G/My Drive||6|"
 RUTAS_ROOT_2="Equipo|$G/Shared drives/Equipo|equipo|6|"
@@ -212,12 +212,22 @@ esperar "y la de abajo, por su ruta" "ruta|-|CloudStorage/Dropbox/Viajes/Fotos|-
 esperar "la raíz de Dropbox" "raiz|-|CloudStorage/Dropbox|-" "$(resolver "https://www.dropbox.com/home" "Dropbox")"
 esperar "una ruta que no está: no encontrada, sin buscar por el nombre" "ruta|-|-|no-encontrada" \
     "$(resolver "https://www.dropbox.com/home/No%20existe/Fotos" "Fotos - Dropbox")"
+esperar "otra del mismo nombre con otro padre no vale: no encontrada" "ruta|-|-|no-encontrada" \
+    "$(resolver "https://www.dropbox.com/home/sub" "sub - Dropbox")"
+esperar "una de dentro que se llama como la nube no la confunde" "ruta|-|CloudStorage/Dropbox/Dropbox Paper/Notas|-" \
+    "$(resolver "https://www.dropbox.com/home/Dropbox%20Paper/Notas")"
 esperar "«..» en un nombre no sale del índice" "ruta|-|-|no-encontrada" "$(resolver "https://www.dropbox.com/home/..%2F..%2Fetc")"
 esperar "y en la ruta, la URL ya lo resuelve: otra página" "-|-|-|no-es-carpeta" "$(resolver "https://www.dropbox.com/home/../../etc")"
 esperar "OneDrive de empresa (la ruta va en «id»)" "ruta|-|CloudStorage/OneDrive-Contoso/Informes/2026|-" \
     "$(resolver "https://contoso-my.sharepoint.com/personal/ana_contoso_com/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fana%5Fcontoso%5Fcom%2FDocuments%2FInformes%2F2026&view=0")"
 esperar "SharePoint, en una raíz con RUTAS_NUBE_" "ruta|-|nube rara/Docs|-" \
     "$(resolver "https://contoso.sharepoint.com/sites/Ventas/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FVentas%2FShared%20Documents%2FDocs")"
+esperar "OneDrive de empresa, otra del mismo nombre con otro padre no vale" "ruta|-|-|no-encontrada" \
+    "$(resolver "https://contoso-my.sharepoint.com/personal/ana_contoso_com/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fana%5Fcontoso%5Fcom%2FDocuments%2F2026")"
+esperar "con RUTAS_NUBE_, una que cuelga de la raíz más hondo que la URL tampoco" "ruta|-|-|no-encontrada" \
+    "$(resolver "https://contoso.sharepoint.com/sites/Ventas/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FVentas%2FShared%20Documents%2FActas")"
+esperar "y la que encaja, sí" "ruta|-|nube rara/Docs/Actas|-" \
+    "$(resolver "https://contoso.sharepoint.com/sites/Ventas/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FVentas%2FShared%20Documents%2FDocs%2FActas")"
 esperar "OneDrive personal (ID opaco), por el título" "titulo|-|CloudStorage/OneDrive-Contoso/Informes|-" \
     "$(resolver "https://onedrive.live.com/?id=ABC123%21456&cid=ABC123" "Informes - OneDrive")"
 esperar "la raíz de OneDrive" "raiz|-|CloudStorage/OneDrive-Contoso|-" "$(resolver "https://onedrive.live.com/" "Mis archivos - OneDrive")"
@@ -252,5 +262,15 @@ esperar "Google Drive, sin raíces de Google Drive" "sin-raices" "$(node -e '
     const { crearResolutor } = require(process.argv[1]);
     crearResolutor({ archivo: process.argv[2] }).resolver({ url: "https://drive.google.com/drive/folders/1UC1IDxxxxxxxxxxxxxx" })
         .then((r) => console.log(r.motivo));' "$R/resolver.js" "$T/datos-solo-dropbox.json")"
+
+echo "== una biblioteca de SharePoint sincronizada (OneDrive-SharedLibraries-…)"
+sl="/x/CloudStorage/OneDrive-SharedLibraries-Contoso"
+printf '{"sections": [{"id": "sl", "base": "%s", "nube": "onedrive", "roots": ["Ventas - Documentos"], "folders": [{"abs": "%s"}, {"abs": "%s"}]}]}\n' \
+    "$sl" "$sl/Ventas - Documentos/Actas" "$sl/Ventas - Documentos/Otra/Actas" >"$T/datos-biblioteca.json"
+esperar "su ruta cuenta desde la carpeta de la biblioteca, que la URL no nombra" "$sl/Ventas - Documentos/Actas" "$(node -e '
+    const { crearResolutor } = require(process.argv[1]);
+    crearResolutor({ archivo: process.argv[2] }).resolver({ url: process.argv[3] })
+        .then((r) => console.log(r.carpetas.map((c) => c.abs).join(",") || r.motivo));' "$R/resolver.js" "$T/datos-biblioteca.json" \
+    "https://contoso.sharepoint.com/sites/Ventas/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FVentas%2FShared%20Documents%2FActas")"
 
 resumen

@@ -8,9 +8,10 @@
  *      solo `xattr`, primero de las carpetas que se llaman como la pestaña y, si no está, de todo el índice de esa nube
  *      (en la Mac, unas 4000 carpetas en ~0,2 s), con una caché que dura lo que el índice. Si hay IDs y el de la
  *      página no está, la carpeta no está en el índice: no se adivina por el nombre.
- *   2. La ruta de la URL (Dropbox, OneDrive y SharePoint) o la de las migas: las carpetas cuya ruta acaba igual. La
- *      de la URL es exacta y las migas dicen quién es el padre: si ninguna carpeta del índice encaja, no está en él, y
- *      tampoco se adivina por el nombre.
+ *   2. La ruta de la URL (Dropbox, OneDrive y SharePoint) o la de las migas. La de la URL va desde la raíz de la nube:
+ *      vale la carpeta que está justo ahí, nunca otra que solo acaba igual. Las migas dicen quién es el padre: las
+ *      carpetas cuya ruta acaba igual. Si ninguna carpeta del índice encaja, no está en él, y tampoco se adivina por el
+ *      nombre.
  *   3. El nombre de la pestaña.
  * Varias carpetas posibles = varias en la respuesta, y elige el usuario.
  *
@@ -128,25 +129,36 @@ function indiceDe(data, nube) {
   });
 }
 
+// La ruta de una carpeta dentro de su nube: lo que va tras la carpeta de la nube, la primera de su raíz con la marca (una
+// carpeta de dentro que se llame «Dropbox Paper» no lo es). En una biblioteca de SharePoint sincronizada
+// (OneDrive-SharedLibraries-…), tras la carpeta de la biblioteca, que la URL no nombra. null = no se sabe: una raíz con
+// RUTAS_NUBE_ y sin marca en su ruta.
+function rutaEnNube(c, nube) {
+  const enBase = partesDe(nfc(c.base)).length;
+  const i = c.partes.findIndex((p, j) => j < enBase && MARCA[nube].test(p));
+  if (i === -1) return null;
+  return c.partes.slice(i + (nube === 'onedrive' && /^OneDrive-SharedLibraries-/i.test(c.partes[i]) ? 2 : 1));
+}
+
 // Las carpetas cuyas rutas acaban como el rastro, con el máximo de nombres seguidos en común, si son al menos `minimo`.
-// Si el rastro va desde la raíz de la nube (la URL de Dropbox u OneDrive), ganan las que están justo ahí.
+// Con `completo`, el rastro va desde la raíz de la nube (la URL de Dropbox u OneDrive): valen las carpetas que están justo
+// ahí, y ninguna cuya ruta en la nube sea otra, aunque acabe igual. Si de una no se sabe, vale si acaba como el rastro y
+// lo que cuelga de su raíz no es más largo que él.
 function porRastro(rastro, indice, nube, { completo = false, minimo = 1 } = {}) {
   const r = rastro.map(nfc);
   const cands = indice.filter((c) => c.nombre === r[r.length - 1]);
-  if (completo) {
-    const exactas = cands.filter((c) => {
-      let i = c.partes.length - 1;
-      while (i >= 0 && !MARCA[nube].test(c.partes[i])) i--;
-      const rel = i >= 0 ? c.partes.slice(i + 1) : null;
-      return rel && rel.length === r.length && rel.every((x, j) => x === r[j]);
-    });
-    if (exactas.length) return exactas;
-  }
   const comun = (c) => {
     let k = 0;
     while (k < r.length && k < c.partes.length && c.partes[c.partes.length - 1 - k] === r[r.length - 1 - k]) k++;
     return k;
   };
+  if (completo) {
+    const enNube = cands.map((c) => ({ c, rel: rutaEnNube(c, nube) }));
+    const exactas = enNube.filter(({ rel }) => rel && rel.length === r.length && rel.every((x, j) => x === r[j]));
+    if (exactas.length) return exactas.map(({ c }) => c);
+    return enNube.filter(({ c, rel }) => !rel && comun(c) === r.length
+      && c.partes.length - partesDe(nfc(c.base)).length <= r.length).map(({ c }) => c);
+  }
   const mejor = Math.max(0, ...cands.map(comun));
   return mejor >= minimo ? cands.filter((c) => comun(c) === mejor) : [];
 }
@@ -240,7 +252,7 @@ function crearResolutor({ archivo, env = process.env } = {}) {
       if (hits.length || concluyente) return salida(hits, 'id', true, 'no-encontrada');
     }
     if (p.ruta && p.ruta.length) {
-      return salida(porRastro(p.ruta, indice, p.nube, { completo: true, minimo: p.ruta.length }), 'ruta', false, 'no-encontrada');
+      return salida(porRastro(p.ruta, indice, p.nube, { completo: true }), 'ruta', false, 'no-encontrada');
     }
     if (p.migas.length) {
       // La primera miga suele ser «My Drive» o «Shared drives» en el idioma de la web, que no tiene por qué ser el de la
