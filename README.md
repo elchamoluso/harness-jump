@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/assets/banners/readme-dark.svg">
+  <img alt="harness-jump: one portable brain for your coding agents" src="design/assets/banners/readme-light.svg">
+</picture>
+
 # harness-jump
 
 > **One portable brain on Google Drive for Claude Code, OpenAI Codex, and Antigravity (`agy`).**

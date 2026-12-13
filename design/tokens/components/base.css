@@ -1,0 +1,31 @@
+/* harness-jump · components / base
+   Element defaults, scoped to .hj-app so they never leak into a host page (Google Drive, the 7777 panel).
+   The element rules sit inside :where() so any component class wins over them.
+   Hand-written: uses only the semantic tokens. */
+
+.hj-app {
+  font-family: var(--hj-font-ui);
+  font-size: var(--hj-text-base);
+  font-weight: var(--hj-weight-regular);
+  line-height: var(--hj-leading-normal);
+  color: var(--hj-ink);
+  background: var(--hj-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+:where(.hj-app) *,
+:where(.hj-app) *::before,
+:where(.hj-app) *::after { box-sizing: border-box; }
+:where(.hj-app) :focus-visible {
+  outline: 2px solid var(--hj-focus);
+  outline-offset: 2px;
+}
+:where(.hj-app) a { color: var(--hj-iris-text); text-underline-offset: 0.18em; }
+:where(.hj-app) :where(code, kbd, samp) { font-family: var(--hj-font-mono); font-size: 0.9em; }
+:where(.hj-app) ::selection { background: var(--hj-accent-soft); color: var(--hj-ink); }
+
+.hj-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

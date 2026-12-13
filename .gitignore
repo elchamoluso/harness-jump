@@ -9,4 +9,5 @@ runs/
 graphify-out/
 dist/
 build/
+!design/build/
 *.egg-info/

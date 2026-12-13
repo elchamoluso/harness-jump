@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/assets/banners/readme-dark.svg">
+  <img alt="harness-jump: un cerebro portátil para tus agentes de código" src="design/assets/banners/readme-light.svg">
+</picture>
+
 # harness-jump
 
 > **Un único cerebro portátil en Google Drive para Claude Code, OpenAI Codex y Antigravity (`agy`).**
