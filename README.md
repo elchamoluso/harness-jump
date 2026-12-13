@@ -47,7 +47,17 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
    - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
    - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH` (docs in Spanish).
    - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first (docs in Spanish).
-   - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy paths (bash + Node; docs in Spanish).
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy the command that opens your agent in any folder, and a Chrome extension that does the same from the Google Drive website (Dropbox and OneDrive, experimental): a side panel and a button on the folder's page. The extension talks only to the dashboard on 127.0.0.1 and never runs anything (bash + Node; docs in Spanish).
+
+---
+
+## Design system
+
+harness-jump has its own identity: **Phidi**, a jumping spider that anchors a safety line before it leaps (a jump with
+a harness), Lexend and Martian Mono, and a teal palette measured for contrast (AA or better in light and dark) and for
+colour blindness. Everything in [`design/`](design/README.md) is generated from code: the tokens (JSON → CSS), the
+logo, the favicons, the extension icons, the banners and the CSS components that the rutas-jump dashboard and the
+Chrome extension share. Open `design/index.html` to see it live.
 
 ---
 
@@ -179,7 +189,7 @@ bash tests/ejecutar.sh
 # Optional module suites
 bash modules/gws-cuentas/tests/resolver.sh && bash modules/gws-cuentas/tests/shim.sh && bash modules/gws-cuentas/tests/gcuenta.sh && bash modules/gws-cuentas/tests/alias.sh
 bash modules/graphify-global/tests/resolver.sh && bash modules/graphify-global/tests/shim.sh
-bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite; needs node
+bash modules/rutas-jump/tests/ejecutar.sh   # every rutas-jump suite, the Chrome extension included; needs node
 bash modules/skillspector/tests/ejecutar.sh # the guardian's scanner: install.sh with a fake uv, the real one if installed
 bash modules/security-audit/tests/ejecutar.sh # fake agentes, git and node; then the real guardian, if SkillSpector is installed
 
