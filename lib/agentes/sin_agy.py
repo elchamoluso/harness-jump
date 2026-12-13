@@ -15,7 +15,8 @@ cortafuegos: «ln -s» nombra su destino), y el cortafuegos los vuelve a mirar a
 grep -R, find -L, zip…; así ve también los que crea un programa: git checkout, tar x): las carpetas que nombra y,
 si puede no tener ninguna, la suya («rg -L src» busca «src» en ella); un comodín de más de 200 carpetas, no se deja.
 Las rutas relativas se miran
-desde todas las carpetas por las que pasa la línea (cd, pushd, -C); un cd a un sitio que no se sabe, se niega. Es una
+desde todas las carpetas por las que pasa la línea (cd, pushd, -C), y ninguna puede ser una de esas carpetas ni
+contenerlas, como en un cd; un cd a un sitio que no se sabe, se niega. Es una
 red, como las reglas del cortafuegos: una ruta que empieza por una variable («$X/a») o lo que hace un script no se ve
 (los intérpretes y los scripts los aprueba Claude). Sin el mapa del Cerebro (la Drive no responde) no se sabe qué carpetas son: entonces
 se niega (Vetadas lanza ErrorSinMapa).
@@ -231,9 +232,10 @@ class Vetadas:
 
     def linea(self, linea: str, base: str) -> Optional[Tuple[str, str]]:
         """Una línea de órdenes: ("vetada", proyecto), ("incierta", qué) o None. Las rutas relativas se miran desde
-        todas las carpetas por las que puede pasar la línea (cd, pushd, -C…); un cd a un sitio que no se puede saber
-        (una variable, «cd -») se niega. Los destinos de ln, también si contienen sus carpetas y desde la del enlace.
-        Antes de una orden que sigue enlaces (rg -L, grep -R, zip…), se miran los de lo que va a recorrer."""
+        todas las carpetas por las que puede pasar la línea (cd, pushd, -C…), y cada una se mira como la de un cd; un cd
+        a un sitio que no se puede saber (una variable, «cd -») se niega. Los destinos de ln, también si contienen sus
+        carpetas y desde la del enlace. Antes de una orden que sigue enlaces (rg -L, grep -R, zip…), se miran los de lo
+        que va a recorrer."""
         from . import shell
         crudas = [str(w) for w in shell.tokens(linea)[0] if not isinstance(w, shell.Operador)]
         bases = [base] if base else []
@@ -241,6 +243,10 @@ class Vetadas:
             nuevas = self._destinos(carpeta, bases)
             if nuevas is None:
                 return ("incierta", carpeta)
+            for n in nuevas:                                  # como un cd: ni una de ellas ni una que las contenga
+                p = self.de(n) or self.contiene(n)
+                if p:
+                    return ("vetada", p)
             bases += nuevas
         for t in shell.ordenes(linea):
             if not t:

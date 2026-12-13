@@ -307,6 +307,17 @@ class CarpetasYEnlaces(Base):
         for linea in ("ln -s a.md b.md", "ln -s src/a.md b.md", "ln -s ../a.md src/b.md"):
             self.assertIsNone(self.orden(linea), linea)
 
+    def test_los_destinos_de_las_opciones_como_un_cd(self):
+        """La 4.ª ronda: «env -C dir rg x» recorre dir igual que «cd dir; rg x». Si dir es una de sus carpetas o las
+        contiene, se niega igual que el cd (antes se tomaba como base sin mirarla)."""
+        for linea in (f"env -C {self.dev} rg SECRET", "env -C .. rg SECRET", f"git -C {self.dev} grep SECRET",
+                      f"make -C {self.dev}", f"tar -C {self.dev} -czf /tmp/x.tgz .", f"env -C {self.org} ls",
+                      f"cd {self.dev}; rg SECRET"):
+            r = self.orden(linea)
+            self.assertEqual(r and r[0], "deny", linea)
+        for linea in ("env -C src rg SECRET", "git -C src log", f"env -C {self.limpia} rg SECRET"):
+            self.assertIsNone(self.orden(linea), linea)
+
     def test_las_ordenes_que_siguen_enlaces(self):
         siguen = ("rg -L x .", "grep -R x .", "find -L . -name y", "zip -r /tmp/o.zip .", "cp -RL . /tmp/x",
                   "tar -czhf /tmp/x.tgz .", "rsync -aL . /tmp/x", "rg --follow x src", "7z a /tmp/x.7z .")
