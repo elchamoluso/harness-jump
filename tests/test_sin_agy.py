@@ -324,6 +324,44 @@ class CarpetasYEnlaces(Base):
         r = cortafuegos.por_sin_agy(self.vetadas, "grep_search", {"SearchPath": "src", "Query": "x"}, enc)
         self.assertEqual(r[0], "deny")
 
+    def test_el_patron_no_es_una_ruta(self):
+        """La 3.ª ronda: en rg, grep -r, ag, ack y fd, el primer argumento suelto es el patrón; sin una ruta detrás,
+        recorren la carpeta actual, aunque el patrón se llame como una de sus carpetas («rg -L src»)."""
+        os.symlink(self.mid, os.path.join(self.limpia, "a"))           # limpia/a → mid, fuera de src
+        os.symlink(self.org, os.path.join(self.mid, "b"))
+        for linea in ("rg -L src", "rg -L -g '*.py' src", "rg -Le src", "rg -L -- src", "rg --follow --hidden src",
+                      "grep -R src", "grep -R --include x.py src", "ag -f src", "fd -L src", "fd -L -x cat {} a b"):
+            r = self.orden(linea, self.limpia)
+            self.assertEqual(r and r[0], "deny", linea)
+        for linea in ("rg -L x src", "rg -L -e src src", "grep -R -e x src", "rg -L -g '*.py' x src",
+                      "rg -L -- -x src", "rg --follow x src", "grep -rS -m1 x src"):
+            self.assertIsNone(self.orden(linea, self.limpia), linea)
+
+    def test_el_valor_de_una_opcion_tambien_se_recorre(self):
+        """«--search-path=dir» (fd): esa carpeta también se recorre, aunque esté fuera de la de la orden."""
+        otra = os.path.join(self.tmp, "otra")
+        os.makedirs(otra)
+        os.symlink(self.org, os.path.join(otra, "a"))
+        for linea in (f"fd -L --search-path={otra} x", f"fd -L --search-path {otra} x"):
+            r = self.orden(linea, self.limpia)
+            self.assertEqual(r and r[0], "deny", linea)
+
+    def test_un_comodin_con_demasiadas_carpetas(self):
+        """La 3.ª ronda: un comodín que nombra más carpetas de las que se miran no se deja (antes se miraban las 200
+        primeras, y un enlace en la 201 pasaba)."""
+        carpetas = os.path.join(self.limpia, "dirs")
+        for n in range(sin_agy.MAX_CARPETAS_ORDEN):
+            os.makedirs(os.path.join(carpetas, f"d{n}"))
+        self.assertIsNone(self.orden("rg -L x dirs/*", self.limpia))      # 200: se miran todas
+        os.symlink(self.org, os.path.join(carpetas, "d199", "a"))
+        self.assertEqual(self.orden("rg -L x dirs/*", self.limpia)[0], "deny")
+        os.remove(os.path.join(carpetas, "d199", "a"))
+        os.makedirs(os.path.join(carpetas, "d200"))                       # 201: no se pueden mirar todas
+        r = self.orden("rg -L x dirs/*", self.limpia)
+        self.assertEqual(r[0], "deny")
+        self.assertIn(f"más de {sin_agy.MAX_CARPETAS_ORDEN}", r[1])
+        self.assertIsNone(self.orden("rg x dirs/*", self.limpia))         # sin seguir enlaces, no hace falta
+
     def test_una_carpeta_demasiado_grande_para_mirarla(self):
         for n in range(1200):
             open(os.path.join(self.limpia, f"f{n}"), "w").close()

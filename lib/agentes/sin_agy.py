@@ -12,7 +12,9 @@ Un nombre suelto cuenta si existe (un enlace); un comodín, unas llaves o una va
 que pueden nombrar; en la Mac, sin distinguir mayúsculas. La puerta busca además, al empezar un trabajo o una revisión,
 enlaces de dentro de sus raíces hacia esas carpetas, que «grep -R» o «rg -L» seguirían (los nuevos los frena el
 cortafuegos: «ln -s» nombra su destino), y el cortafuegos los vuelve a mirar antes de cada orden que los sigue (rg -L,
-grep -R, find -L, zip…; así ve también los que crea un programa: git checkout, tar x). Las rutas relativas se miran
+grep -R, find -L, zip…; así ve también los que crea un programa: git checkout, tar x): las carpetas que nombra y,
+si puede no tener ninguna, la suya («rg -L src» busca «src» en ella); un comodín de más de 200 carpetas, no se deja.
+Las rutas relativas se miran
 desde todas las carpetas por las que pasa la línea (cd, pushd, -C); un cd a un sitio que no se sabe, se niega. Es una
 red, como las reglas del cortafuegos: una ruta que empieza por una variable («$X/a») o lo que hace un script no se ve
 (los intérpretes y los scripts los aprueba Claude). Sin el mapa del Cerebro (la Drive no responde) no se sabe qué carpetas son: entonces
@@ -47,6 +49,7 @@ MAX_ENTRADAS = 500_000                       # la puerta: lo que mira, por nombr
 MAX_SEGUNDOS = 20.0
 MAX_ENTRADAS_ORDEN = 200_000                 # lo mismo antes de una orden que sigue enlaces (rg -L, zip…)
 MAX_SEGUNDOS_ORDEN = 5.0
+MAX_CARPETAS_ORDEN = 200                     # las de un comodín en esa orden: más, no se deja (no se pueden mirar)
 
 
 def _clave(ruta: str) -> str:
@@ -299,15 +302,24 @@ class Vetadas:
         return None
 
     def _enlaces_de(self, tokens: List[str], bases: List[str]) -> Optional[Tuple[str, str]]:
+        """Los enlaces de lo que va a recorrer una orden que los sigue: las carpetas que nombra (también en el valor
+        de una opción, «--search-path=dir») y, si puede no tener ninguna, la suya («rg -L src» busca «src» en ella)."""
         carpetas: List[str] = []
         for x in tokens[1:]:
+            if x.startswith("--") and "=" in x:
+                x = x.split("=", 1)[1]
             for b in bases:
                 c = None if x.startswith("-") else candidato(x, b)
                 if c and c[0]:
-                    carpetas += [m for m in itertools.islice(glob.iglob(c[1]), 200) if os.path.isdir(m)]
+                    halladas = list(itertools.islice(glob.iglob(c[1]), MAX_CARPETAS_ORDEN + 1))
+                    if len(halladas) > MAX_CARPETAS_ORDEN:
+                        return ("incierta", f"{x}: más de {MAX_CARPETAS_ORDEN} rutas")
+                    carpetas += [m for m in halladas if os.path.isdir(m)]
                 elif c and os.path.isdir(c[1]):
                     carpetas.append(c[1])
-        return self._enlaces_en(carpetas or bases)
+        if not carpetas or recorre_su_carpeta(tokens):
+            carpetas += bases
+        return self._enlaces_en(carpetas)
 
     def _enlaces_en(self, carpetas: List[str]) -> Optional[Tuple[str, str]]:
         for c in carpetas:
@@ -431,6 +443,55 @@ def sigue_enlaces(tokens: List[str]) -> bool:
         return False
     letras, largas = SIGUEN[o]
     return any(t.split("=", 1)[0] in largas for t in resto) or any(l in c for c in cortas for l in letras)
+
+
+# Las que toman el patrón del primer argumento suelto, si no va en -e o -f: sin una ruta detrás, recorren su carpeta.
+# De cada una, las letras de sus opciones cortas que llevan valor (de más no importa: se mira también la carpeta) y
+# las que dan el patrón. Una opción larga sin «=» que no está en LARGAS_SIN_VALOR se toma por una que lleva su valor
+# aparte, por la misma razón; las de LARGAS_SIN_VALOR no llevan valor en ninguna de ellas.
+PATRON_PRIMERO = {"rg": ("ABCdEefgjMmrTt", "ef"), "grep": ("ABCDdefm", "ef"), "egrep": ("ABCDdefm", "ef"),
+                  "fgrep": ("ABCDdefm", "ef"), "ag": ("ABCGgmpW", ""), "ack": ("ABCgmpTt", ""),
+                  "fd": ("CcdEejoStXx", ""), "fdfind": ("CcdEejoStXx", "")}
+DAN_EL_PATRON = {"--regexp", "--file"}                  # las de rg y grep
+LARGAS_SIN_VALOR = {"--follow", "--hidden", "--ignore-case", "--smart-case", "--fixed-strings", "--word-regexp",
+                    "--invert-match", "--files-with-matches", "--count", "--line-number", "--no-ignore", "--recursive",
+                    "--dereference-recursive", "--files"}
+
+
+def recorre_su_carpeta(tokens: List[str]) -> bool:
+    """¿Puede esta orden recorrer su carpeta, porque no se le da ninguna ruta? Las de PATRON_PRIMERO con un solo
+    argumento suelto, el patrón, o ninguno si el patrón va en -e o -f. Ante la duda (el -x de fd, que se lleva lo que
+    sigue, o una opción larga que no se conoce), sí."""
+    o = os.path.basename(tokens[0]) if tokens else ""
+    if o not in PATRON_PRIMERO:
+        return False
+    con_valor, del_patron = PATRON_PRIMERO[o]
+    sueltos, con_patron, i = 0, False, 1
+    while i < len(tokens):
+        t = tokens[i]
+        i += 1
+        if t == "--":
+            sueltos += len(tokens) - i
+            break
+        if t.startswith("--"):
+            nombre = t.split("=", 1)[0]
+            if nombre in ("--exec", "--exec-batch"):
+                return True
+            con_patron = con_patron or (bool(del_patron) and nombre in DAN_EL_PATRON)
+            if "=" not in t and nombre not in LARGAS_SIN_VALOR:
+                i += 1
+        elif t.startswith("-") and t != "-":
+            for k, letra in enumerate(t[1:]):
+                if letra in con_valor:
+                    if o.startswith("fd") and letra in "xX":
+                        return True
+                    con_patron = con_patron or letra in del_patron
+                    if k == len(t) - 2:                # el valor va aparte
+                        i += 1
+                    break
+        else:
+            sueltos += 1
+    return sueltos < (1 if con_patron else 2)
 
 
 def _carpetas_de_opciones(palabras: List[str]) -> List[str]:
