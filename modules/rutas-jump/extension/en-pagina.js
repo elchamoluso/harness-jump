@@ -10,7 +10,10 @@
   if (globalThis.__phidiHarnessJump) return;
   globalThis.__phidiHarnessJump = true;
 
-  const t = (clave, ...subs) => chrome.i18n.getMessage(clave, subs.map(String)) || clave;
+  // Al recargar o quitar la extensión, este script sigue en las pestañas que ya estaban abiertas, pero huérfano: cada
+  // llamada a chrome.* lanza «Extension context invalidated». Lo comprueba vivo(); sin ella, el botón se quita y no vuelve.
+  const vivo = () => !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
+  const t = (clave, ...subs) => (vivo() && chrome.i18n.getMessage(clave, subs.map(String))) || clave;
   const CLAVE_POS = 'posicion:' + location.hostname;
   const SVG = 'http://www.w3.org/2000/svg';
 
@@ -27,9 +30,9 @@
   let esquina = 0;
   let reloj = 0;
   let espera = 0;
+  let huerfano = false;
 
-  const vivo = () => !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
-  const mandar = (msg) => (vivo() ? chrome.runtime.sendMessage(msg).catch(() => null) : Promise.resolve(null));
+  const mandar =(msg) => (vivo() ? chrome.runtime.sendMessage(msg).catch(() => null) : Promise.resolve(null));
 
   // ---------------- la página ----------------
 
@@ -73,6 +76,7 @@
   }
 
   async function pedirEstado() {
+    if (!vivo()) return desmontar();
     const n = ++pedidos;
     const r = await mandar({ tipo: 'estado-boton', pagina: pagina() });
     if (n !== pedidos) return;
@@ -105,9 +109,10 @@
   }
 
   async function montar() {
+    if (huerfano) return false;
     if (caja) return true;
     if (!recursos) recursos = await mandar({ tipo: 'recursos-boton' });
-    if (!recursos || caja) return !!caja;
+    if (huerfano || !recursos || caja) return !!caja;
 
     // La letra de la marca, con un nombre propio: la página no la usa.
     try {
@@ -173,7 +178,9 @@
   }
 
   function desmontar() {
+    huerfano = true;
     clearInterval(reloj);
+    clearTimeout(espera);
     if (host) host.remove();
     host = null;
     caja = null;
@@ -191,6 +198,7 @@
   };
 
   async function pintar() {
+    if (!vivo()) return desmontar();
     const e = estado ? estado.estado : 'oculto';
     if (!TEXTOS[e] && e !== 'listo') {
       if (caja) caja.hidden = true;
@@ -317,6 +325,7 @@
   }
 
   async function copiar() {
+    if (!vivo()) return desmontar();
     const texto = estado && estado.estado === 'listo' ? estado.comando : '';
     if (!texto) return;
     let ok = false;

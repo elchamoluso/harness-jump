@@ -303,6 +303,9 @@ no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus
 3. Si tu rutas-jump no está en el puerto 7777, ponlo en las opciones de la extensión («Probar» comprueba la conexión).
 4. Dropbox y OneDrive se activan en las opciones: Chrome te pide permiso para leer ese sitio.
 
+Al actualizarla (↻ en `chrome://extensions`), recarga también las pestañas de Drive que tengas abiertas: el botón vuelve
+con ellas. Hasta entonces, la versión anterior se quita sola.
+
 Tiene el mismo ID en todos los equipos (la `key` de su manifest), así que conserva tus ajustes aunque la cargues desde
 otra carpeta. **Privacidad:** solo habla con rutas-jump en 127.0.0.1 y no manda nada fuera del equipo. Nunca ejecuta
 nada: copia el comando al portapapeles cuando haces clic. Los modificadores con aviso (como
