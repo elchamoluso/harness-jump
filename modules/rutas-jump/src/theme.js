@@ -116,11 +116,17 @@ function tema(modo) {
     --spectrum-accent-color-900: var(--rj-accent);
     --spectrum-accent-color-1000: var(--rj-accent-hover);
     --spectrum-alias-focus-color: ${c.focus};
+  }
+  html[data-rutas-scheme="${modo}"] .rutas-toast {
+    background: ${c.inverse};
+    color: ${c['on-inverse']};
+    box-shadow: ${tokens.shadow[modo].lg};
   }`;
 }
 
 const R = tokens.radius;
 const F = tokens.font.family;
+const M = tokens.motion;
 
 const CSS = `
   @font-face { font-family: "Lexend"; src: url(${lexend}) format("woff2"); font-weight: 100 900; font-display: block; }
@@ -240,7 +246,28 @@ const CSS = `
     background: var(--rj-warn-soft) !important;
     border-color: var(--rj-warn) !important;
   }
-  .rutas-root .rutas-extras [role="checkbox"][aria-checked="true"] .rutas-warn { color: var(--rj-warn-text) !important; }`;
+  .rutas-root .rutas-extras [role="checkbox"][aria-checked="true"] .rutas-warn { color: var(--rj-warn-text) !important; }
+
+  /* El aviso de copiado, el del design system (hj-toast): inverso, con el símbolo, abajo en el centro. Va en <body>,
+     fuera de Spectrum, así que sus colores salen de cada tema (arriba) y no de las --rj-*. Su zona (role="status")
+     está siempre, vacía, para que el lector de pantalla anuncie cada aviso que entra en ella. */
+  .rutas-toasts {
+    position: fixed; left: 0; right: 0; bottom: ${tokens.space[6]}px; z-index: 100000;
+    display: flex; justify-content: center;
+    pointer-events: none;
+  }
+  .rutas-toast {
+    pointer-events: auto;
+    display: inline-flex; align-items: center; gap: ${tokens.space[3]}px;
+    max-width: min(420px, calc(100vw - 24px));
+    padding: ${tokens.space[2]}px ${tokens.space[4]}px ${tokens.space[2]}px ${tokens.space[2]}px;
+    border-radius: ${R.lg}px;
+    font: ${tokens.font.weight.medium} ${tokens.font.size.sm}px / 1.35 ${F.ui};
+    animation: rutas-toast-in ${M.duration.slow} ${M.easing.jump};
+  }
+  .rutas-toast__symbol { width: 32px; height: 32px; flex: none; }
+  @keyframes rutas-toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+  @media (prefers-reduced-motion: reduce) { .rutas-toast { animation: none; } }`;
 
 // La luminancia relativa (WCAG) de un color #rgb o #rrggbb; null si no lo es.
 function luminancia(color) {

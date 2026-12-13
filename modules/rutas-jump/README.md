@@ -1,4 +1,4 @@
-# 🗂️ rutas-jump
+# <img src="../../design/assets/logo/symbol.svg" width="32" height="32" alt=""> rutas-jump
 
 **Salta a cualquier carpeta de tu Google Drive (o de donde sea) desde la terminal — sin
 memorizar rutas — y explóralas en un dashboard web local.**
