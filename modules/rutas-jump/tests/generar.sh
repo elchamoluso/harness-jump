@@ -35,6 +35,10 @@ contiene "lleva los datos" "window.DATA = " "$html"
 contiene "con las carpetas y sus tildes" "Proyecto Ñandú" "$html"
 no_contiene "y la UI dentro (no queda el marcador)" "/*__BUNDLE__*/" "$html"
 no_contiene "sin temporales a medias" ".tmp" "$(ls -A "$R")"
+esperar "y datos.json, con el mismo DATA (para la extensión)" "igual" "$(node -e '
+    const fs = require("fs"), assert = require("assert");
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2], "utf8")), require(process.argv[1]).datos(process.argv[3]));
+    console.log("igual");' "$modulo/tests/comun.js" "$R/datos.json" "$R/dashboard.html" 2>&1)"
 
 echo "== la marca: la de harness-jump, salvo un emoji o un color propios"
 # título|emoji|acento del window.DATA, tras generar de nuevo.

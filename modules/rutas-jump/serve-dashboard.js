@@ -26,18 +26,28 @@
  *                            Exige la cabecera X-Rutas: 1 (la manda el botón «Actualizar»).
  *                            La API rechaza un Origin ajeno o una petición cross-site.
  *   GET  /health          -> ok
+ *   /api/ext/*            -> la API de la extensión de Chrome (abajo). Solo para el Origin chrome-extension://<id> de
+ *                            una extensión de la lista; ni el panel ni ninguna web llegan.
+ *     GET  /api/ext/datos      -> regenera (la rápida, como una carga) y devuelve datos.json: el DATA del panel.
+ *     GET  /api/ext/resolver   -> ?url=…&titulo=…&miga=… (una por miga): la carpeta del índice que está abierta en
+ *                                 esa página de Google Drive, Dropbox u OneDrive (resolver.js).
+ *     GET  /api/ext/llave      -> lo mismo que /api/llave.
+ *     POST /api/ext/actualizar -> lo mismo que /api/regenerate, también con X-Rutas: 1.
  *   Lo demás              -> 404 (sin el HTML)
  */
 'use strict';
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { readConfig } = require('./config');
+const { crearResolutor } = require('./resolver');
 
 const DIR = __dirname;
 const HTML = path.join(DIR, 'dashboard.html');
+const DATOS = path.join(DIR, 'datos.json');
 const GEN = path.join(DIR, 'generate-dashboard.js');
 const REGEN = path.join(DIR, 'regenerate-rutas.sh');
 
@@ -135,7 +145,7 @@ function limpiarTemporales() {
   let nombres = [];
   try { nombres = fs.readdirSync(DIR); } catch (e) { return; }
   for (const n of nombres) {
-    if (!/^dashboard\.html\.\d+\.tmp$/.test(n)) continue;
+    if (!/^(dashboard\.html|datos\.json)\.\d+\.tmp$/.test(n)) continue;
     const f = path.join(DIR, n);
     try { if (Date.now() - fs.statSync(f).mtimeMs > 60000) fs.unlinkSync(f); } catch (e) { /* ya no está */ }
   }
@@ -236,6 +246,86 @@ function estadoLlave() {
   return { instalada: ambitos.length > 0, pendrive: pendrivePresente(), ambitos };
 }
 
+// ---------------- la extensión de Chrome ----------------
+// /api/ext/* solo atiende a las extensiones de la lista, por su Origin (chrome-extension://<id>), que ninguna web
+// puede poner. Sin CORS: la extensión lee las respuestas por su permiso de host, y nadie más.
+//
+// La lista: la extensión de este repo, cuyo ID sale de la clave pública de extension/manifest.json igual que lo
+// calcula Chrome (los 16 primeros bytes del SHA-256 de la clave, en hexadecimal escrito con las letras de la «a» a la
+// «p»), y las de RUTAS_EXTENSION_IDS (en el entorno o en rutas.config.sh), separadas por comas.
+function idDeClave(clave) {
+  const der = Buffer.from(String(clave).replace(/\s+/g, ''), 'base64');
+  if (der.length < 64) return '';
+  return crypto.createHash('sha256').update(der).digest('hex').slice(0, 32)
+    .replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
+}
+function idsDeExtension() {
+  const ids = new Set();
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(DIR, 'extension', 'manifest.json'), 'utf8'));
+    const id = m && typeof m.key === 'string' ? idDeClave(m.key) : '';
+    if (id) ids.add(id);
+  } catch (e) { /* este clon no trae la extensión */ }
+  const lista = [process.env.RUTAS_EXTENSION_IDS, readConfig(path.join(DIR, 'rutas.config.sh')).RUTAS_EXTENSION_IDS];
+  for (const s of lista.join(',').split(',')) {
+    const id = s.trim().toLowerCase();
+    if (/^[a-p]{32}$/.test(id)) ids.add(id);
+    else if (id) console.error('AVISO: se ignora el ID de extensión ' + JSON.stringify(s.trim()) + ': un ID de Chrome son 32 letras de la a a la p.');
+  }
+  return ids;
+}
+const EXT_IDS = idsDeExtension();
+function deLaExtension(req) {
+  const m = /^chrome-extension:\/\/([a-p]{32})$/.exec(String(req.headers.origin || ''));
+  return !!m && EXT_IDS.has(m[1]);
+}
+
+const resolutor = crearResolutor({ archivo: DATOS, env: ENV });
+// Lo que trae la página es corto: una URL, un título y unas migas. Más que esto, no es una página de una nube.
+const LIMITES = { url: 4096, titulo: 1024, migas: 64, miga: 1024 };
+
+function metodo(res, req, permitido) {
+  if (req.method === permitido) return true;
+  responder(res, 405, 'application/json; charset=utf-8', JSON.stringify({ error: 'método no permitido' }), { Allow: permitido });
+  return false;
+}
+
+function atenderExtension(req, res, url) {
+  if (!deLaExtension(req)) { sendJSON(res, 403, { error: 'origen no permitido' }); return; }
+  if (url === '/api/ext/datos') {
+    if (!metodo(res, req, 'GET')) return;
+    regenerar(false).then(() => fs.readFile(DATOS, (err, buf) => {
+      if (err) { sendJSON(res, 500, { error: 'no hay datos.json: ejecuta node generate-dashboard.js' }); return; }
+      responder(res, 200, 'application/json; charset=utf-8', buf);
+    }));
+    return;
+  }
+  if (url === '/api/ext/resolver') {
+    if (!metodo(res, req, 'GET')) return;
+    let q;
+    try { q = new URL(req.url, 'http://127.0.0.1').searchParams; } catch (e) { sendJSON(res, 400, { error: 'petición mal formada' }); return; }
+    const entrada = { url: q.get('url') || '', titulo: q.get('titulo') || '', migas: q.getAll('miga') };
+    if (entrada.url.length > LIMITES.url || entrada.titulo.length > LIMITES.titulo || entrada.migas.length > LIMITES.migas
+        || entrada.migas.some((m) => m.length > LIMITES.miga)) {
+      sendJSON(res, 400, { error: 'demasiado largo' }); return;
+    }
+    (fs.existsSync(DATOS) ? Promise.resolve() : regenerar(false))
+      .then(() => resolutor.resolver(entrada))
+      .then((r) => sendJSON(res, 200, r), () => sendJSON(res, 500, { error: 'no se pudo resolver' }));
+    return;
+  }
+  if (url === '/api/ext/llave') {
+    if (!metodo(res, req, 'GET')) return;
+    sendJSON(res, 200, estadoLlave()); return;
+  }
+  if (url === '/api/ext/actualizar') {
+    if (!metodo(res, req, 'POST')) return;
+    if (req.headers['x-rutas'] !== '1') { sendJSON(res, 403, { error: 'falta la cabecera X-Rutas' }); return; }
+    regenerar(true).then((ok) => sendJSON(res, ok ? 200 : 500, { ok })); return;
+  }
+  sendJSON(res, 404, { error: 'no existe' });
+}
+
 // ---------------- servidor ----------------
 const server = http.createServer((req, res) => {
   // Lo primero, el Host: con uno ajeno no sale nada, ni el HTML con window.DATA.
@@ -243,6 +333,9 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
 
   if (url === '/health') { sendText(res, 200, 'ok'); return; }
+
+  // La API de la extensión tiene su propia puerta (su Origin); la del panel, la suya (abajo).
+  if (url.startsWith('/api/ext/')) { atenderExtension(req, res, url); return; }
 
   if (url.startsWith('/api/')) {
     // Defensa en profundidad frente al CSRF, además de X-Rutas: nada de otra web llega a la API.

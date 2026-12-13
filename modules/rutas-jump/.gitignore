@@ -12,6 +12,7 @@ extra-aliases.sh
 # --- Artefactos generados (se regeneran; no se versionan) ---
 dashboard.html
 dashboard.html.tmp
+datos.json
 *.tmp
 .rutas.generated.sh.*
 .serve.log

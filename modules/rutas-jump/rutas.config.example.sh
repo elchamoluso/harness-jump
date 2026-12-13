@@ -72,6 +72,17 @@ RUTAS_CLIS=""
 # --- Puerto del dashboard web local ------------------------------------------
 RUTAS_PORT="7777"
 
+# --- Extensión de Chrome (OPCIONAL) -------------------------------------------
+# La API del servidor para la extensión (/api/ext/*) solo atiende a la extensión de este repo (extension/), cuyo ID
+# sale de la clave de su manifest. Si usas otra copia con otro ID, añádelo aquí (varios, separados por comas), y
+# reinicia el servidor (rutas-jump-stop y rutas-jump):
+#   RUTAS_EXTENSION_IDS="abcdefghijklmnopabcdefghijklmnop"
+#
+# La extensión sabe en qué nube está cada raíz por su ruta: GoogleDrive-<correo> (macOS) o /mnt/chromeos/GoogleDrive
+# (ChromeOS), Dropbox… y OneDrive…. Para otra ruta, fija la nube con el PREFIJO de la raíz en mayúsculas (MD, la
+# raíz sin prefijo): gdrive, dropbox, onedrive, o «ninguna» para dejarla fuera.
+#   RUTAS_NUBE_SD="gdrive"
+
 # --- Branding del dashboard (opcional) ---------------------------------------
 # Sin RUTAS_EMOJI ni RUTAS_ACCENT, el panel lleva la marca de harness-jump: el símbolo de Phidi (también de
 # favicon), su turquesa y sus fuentes. Un emoji sustituye al símbolo y un color, al turquesa. 🗂️ y #0070f3, los

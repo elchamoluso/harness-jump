@@ -24,7 +24,9 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
 | `config.js` | Lector compartido de `rutas.config.sh` con reglas de comillas de bash (`readConfig`; Node, **runtime sin npm**) | Estable |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
-| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave`; nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
+| `serve-dashboard.js` | Sirve `dashboard.html` por HTTP en **loopback** (lo regenera en cada carga del panel) + `POST /api/regenerate` (alias + dashboard: el botón «Actualizar») + `GET /api/llave` + la API de la extensión (`/api/ext/*`, abajo); nada para otro `Host` ni para otra web (Node, runtime sin npm) | Estable |
+| `resolver.js` | De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (`GET /api/ext/resolver`), y la nube de cada raíz | Estable |
+| `datos.json` | El mismo `DATA` que `dashboard.html`, para la extensión (lo escribe `generate-dashboard.js`) | **Autogenerado** · gitignored |
 | `dashboard.template.html` | Shell mínimo: `#root` + markers `/*__DATA__*/` y `/*__BUNDLE__*/`, el favicon en línea y `theme-color` | Raramente |
 | `src/` | **UI React + Adobe React Spectrum** (App, Sidebar, RutasView, ComandosView, FlagsBar, VaultBanner…) | **Editar para cambiar la UI** |
 | `src/launcher.js` | Contexto de la CLI activa (modo/toggles, persistencia) + sonda de la bóveda | **Editar para cambiar la UI** |
@@ -128,6 +130,16 @@ alias y su ruta real (`tests/alias.sh`). No lo rompas.
   mientras la otra lo renombraba. Además, `regenerar()` en `serve-dashboard.js` no lanza dos a la vez,
   no vuelve a escanear si el dashboard tiene menos de 2 s y, al vencer el tope, mata el grupo de
   procesos entero y sirve la última versión. No quites nada de esto.
+
+**La API de la extensión** (`/api/ext/*`; `tests/servidor.sh` y `tests/resolver.sh`, no quites nada):
+- Solo responde al `Origin` `chrome-extension://<id>` de la lista: la de `extension/` (su ID sale de la `key` de su
+  `manifest.json`, como lo calcula Chrome) y las de `RUTAS_EXTENSION_IDS`. El filtro de `Host` va antes, nunca manda
+  cabeceras CORS, y `/api/llave` y `/api/regenerate` siguen sin atender a la extensión.
+- `resolver.js` solo devuelve carpetas del índice (`datos.json`): nada de la petición se usa como ruta ni se abre, y
+  `xattr` solo recibe rutas del índice. No adivina: si en la Mac hay IDs y el de la página no está, o si la ruta de la
+  URL o las migas dicen otro padre, contesta «no encontrada».
+- La nube de cada raíz (`section.nube`) sale de su ruta o de `RUTAS_NUBE_<ID>` (el prefijo en mayúsculas; `MD`, la raíz
+  sin prefijo).
 
 **Para AIs — REGLA CRÍTICA:**
 - Si creas/borras/renombras carpetas o editas `commands.json` → `node "$RUTAS_DIR/generate-dashboard.js"`.

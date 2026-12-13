@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/servidor.sh — serve-dashboard.js frente a otras webs: DNS rebinding (un Host ajeno), peticiones
-# cross-site que dispararían escaneos de la Drive, CSRF a la API y clickjacking. Sin red: el servidor
-# escucha en un puerto libre de 127.0.0.1 y se para al acabar.
+# cross-site que dispararían escaneos de la Drive, CSRF a la API y clickjacking; y la API de la extensión, solo
+# para las extensiones de la lista. Sin red: el servidor escucha en un puerto libre de 127.0.0.1 y se para al acabar.
 . "$(dirname "$(readlink -f "$0")")/comun.sh"
 
 U="$T/raiz"
@@ -11,9 +11,20 @@ RUTAS_ROOT_1="Uno|$U||2|"
 EOF
 bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
 
+# Una extensión con su clave pública en el manifest, como la de este repo. Su ID se calcula aquí aparte, con openssl,
+# como lo hace Chrome: los 16 primeros bytes del SHA-256 de la clave, en hexadecimal escrito con las letras de la a a
+# la p. Y otra en RUTAS_EXTENSION_IDS, con un ID que no vale al lado.
+mkdir -p "$R/extension"
+clave=$(node -e 'const { publicKey } = require("crypto").generateKeyPairSync("rsa", { modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "der" } }); console.log(publicKey.toString("base64"))')
+printf '{"manifest_version": 3, "name": "prueba", "version": "0.0.1", "key": "%s"}\n' "$clave" >"$R/extension/manifest.json"
+id_manifest=$(printf '%s' "$clave" | openssl base64 -d -A | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \n' |
+    cut -c1-32 | tr '0-9a-f' 'a-p')
+id_env=abcdefghijklmnopabcdefghijklmnop
+
 puerto_libre() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
 puerto=$(puerto_libre)
-RUTAS_PORT=$puerto node "$R/serve-dashboard.js" >"$T/serve.log" 2>&1 &
+RUTAS_EXTENSION_IDS="$id_env, no-vale" RUTAS_PORT=$puerto node "$R/serve-dashboard.js" >"$T/serve.log" 2>&1 &
 srv=$!
 trap 'kill "$srv" 2>/dev/null; rm -rf "$T"' EXIT
 u="http://127.0.0.1:$puerto"
@@ -33,7 +44,7 @@ envejecer() { node -e 'const t = Date.now() / 1000 - 3600; require("fs").utimesS
 
 ajeno="Host: evil.example:$puerto"
 echo "== un Host ajeno (DNS rebinding) no recibe nada"
-for ruta in / /index.html /otra /favicon.ico /health /api/llave; do
+for ruta in / /index.html /otra /favicon.ico /health /api/llave /api/ext/datos; do
     esperar "$ruta → 403" "403" "$(pedir "$ruta" -H "$ajeno")"
     no_contiene "$ruta, sin el HTML ni los datos" "window.DATA" "$(cuerpo)"
 done
@@ -96,6 +107,44 @@ esperar "el preflight no autoriza a nadie (sin Access-Control-Allow-Origin)" "" 
 esperar "el panel (su Origin, same-origin) sí regenera" "200" \
     "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H "Origin: http://localhost:$puerto" -H 'Sec-Fetch-Site: same-origin')"
 esperar "y /api/llave le responde" "200" "$(pedir /api/llave -H 'Sec-Fetch-Site: same-origin')"
+
+echo "== la API de la extensión: solo para las extensiones de la lista"
+ext="Origin: chrome-extension://$id_env"
+esperar "un Host ajeno no llega, ni con el Origin de la extensión" "403" "$(pedir /api/ext/datos -H "$ajeno" -H "$ext")"
+no_contiene "sin los datos" '"sections"' "$(cuerpo)"
+esperar "sin Origin → 403" "403" "$(pedir /api/ext/datos)"
+no_contiene "sin los datos" '"sections"' "$(cuerpo)"
+esperar "con el del panel → 403" "403" "$(pedir /api/ext/datos -H "Origin: http://127.0.0.1:$puerto" -H 'Sec-Fetch-Site: same-origin')"
+esperar "con el de una web → 403" "403" "$(pedir /api/ext/datos -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site')"
+esperar "con el de otra extensión → 403" "403" "$(pedir /api/ext/datos -H 'Origin: chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')"
+esperar "con el ID que no vale de RUTAS_EXTENSION_IDS → 403" "403" "$(pedir /api/ext/datos -H 'Origin: chrome-extension://no-vale')"
+contiene "y el servidor avisa de ese ID" 'no-vale' "$(cat "$T/serve.log")"
+esperar "la de RUTAS_EXTENSION_IDS → 200" "200" "$(pedir /api/ext/datos -H "$ext")"
+esperar "con datos.json tal cual" "igual" "$(cmp -s "$T/cuerpo" "$R/datos.json" && echo igual || echo distinto)"
+esperar "la del manifest (su ID, calculado como Chrome) → 200" "200" "$(pedir /api/ext/datos -H "Origin: chrome-extension://$id_manifest")"
+esperar "/api/ext/llave → 200" "200" "$(pedir /api/ext/llave -H "$ext")"
+contiene "con el estado de la bóveda" '"instalada"' "$(cuerpo)"
+esperar "/api/ext/resolver → 200" "200" "$(pedir '/api/ext/resolver?url=https%3A%2F%2Fdrive.google.com%2Fdrive%2Frecent' -H "$ext")"
+contiene "con su respuesta" '"motivo":"no-es-carpeta"' "$(cuerpo)"
+esperar "POST /api/ext/actualizar sin X-Rutas → 403" "403" "$(pedir /api/ext/actualizar -X POST -H "$ext")"
+esperar "con ella → 200" "200" "$(pedir /api/ext/actualizar -X POST -H "$ext" -H 'X-Rutas: 1')"
+esperar "y desde una web, con X-Rutas → 403" "403" "$(pedir /api/ext/actualizar -X POST -H 'X-Rutas: 1' -H 'Origin: https://evil.example')"
+esperar "GET /api/ext/actualizar → 405" "405" "$(pedir /api/ext/actualizar -H "$ext")"
+esperar "con Allow: POST" "POST" "$(cabecera Allow)"
+esperar "POST /api/ext/datos → 405" "405" "$(pedir /api/ext/datos -X POST -H "$ext")"
+esperar "/api/ext/otra → 404" "404" "$(pedir /api/ext/otra -H "$ext")"
+for ruta in /api/ext/datos /api/ext/resolver /api/ext/llave; do
+    pedir "$ruta" -H "$ext" >/dev/null
+    esperar "$ruta: sin CORS" "" "$(cabecera Access-Control-Allow-Origin)"
+    esperar "$ruta: X-Frame-Options" "DENY" "$(cabecera X-Frame-Options)"
+    esperar "$ruta: nosniff" "nosniff" "$(cabecera X-Content-Type-Options)"
+done
+pedir /api/ext/datos -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: GET' >/dev/null
+esperar "el preflight de una web no autoriza a nadie" "" "$(cabecera Access-Control-Allow-Origin)"
+pedir /api/ext/datos -X OPTIONS -H "$ext" -H 'Access-Control-Request-Method: GET' >/dev/null
+esperar "ni el de la extensión, que no lo necesita" "" "$(cabecera Access-Control-Allow-Origin)"
+esperar "la API del panel sigue sin atender a la extensión: /api/llave → 403" "403" "$(pedir /api/llave -H "$ext")"
+esperar "ni /api/regenerate" "403" "$(pedir /api/regenerate -X POST -H 'X-Rutas: 1' -H "$ext")"
 
 kill "$srv" 2>/dev/null
 wait "$srv" 2>/dev/null

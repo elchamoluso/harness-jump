@@ -24,7 +24,7 @@ esperar "ni alias leídos de su array, ni arrays asociativos o por nombre, ni ca
         "$R"/*.sh "$modulo"/tests/*.sh | sed "s|^$R/||;s|^$modulo/||")"
 
 echo "== node --check"
-for f in build.js config.js generate-dashboard.js serve-dashboard.js ui/dashboard.bundle.js; do
+for f in build.js config.js generate-dashboard.js resolver.js serve-dashboard.js ui/dashboard.bundle.js; do
     esperar "$f" "ok" "$(node --check "$R/$f" 2>&1 && echo ok)"
 done
 

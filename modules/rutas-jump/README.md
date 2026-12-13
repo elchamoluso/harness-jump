@@ -218,6 +218,25 @@ Si existe una unidad `rutas-jump.service` (systemd de usuario), **ella** es la d
 `~/Library/LaunchAgents/com.rutas-jump.plist` (`launchctl`). Sin ninguno se cae al modo `nohup`+`pkill`
 de siempre.
 
+### La API de la extensión de Chrome
+
+El servidor tiene además una API para la extensión de Chrome de rutas-jump (`extension/`), que lleva el panel a
+Google Drive, Dropbox y OneDrive. Solo responde al `Origin` `chrome-extension://<id>` de una extensión de la lista: la de
+`extension/` (su ID sale de la clave de su `manifest.json`) y las de `RUTAS_EXTENSION_IDS`. Ni el panel ni una web
+llegan a ella, y no manda cabeceras CORS.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/ext/datos` | Regenera (la rápida) y devuelve `datos.json`: los mismos datos que el panel |
+| `GET /api/ext/resolver?url=…&titulo=…&miga=…` | La carpeta del índice que está abierta en esa página (una `miga` por miga de pan) |
+| `GET /api/ext/llave` | El estado de la bóveda, como `/api/llave` |
+| `POST /api/ext/actualizar` | Alias y panel al día, como el botón «Actualizar» (con la cabecera `X-Rutas: 1`) |
+
+`resolver.js` busca la carpeta en este orden: el ID de Google Drive (en macOS, Drive lo guarda en cada carpeta y lo lee
+`xattr`), la ruta de la URL (Dropbox, OneDrive y SharePoint) o la de las migas, y el nombre de la pestaña. Solo
+devuelve carpetas del índice. La nube de cada raíz sale de su ruta o de `RUTAS_NUBE_<PREFIJO>`
+(`rutas.config.example.sh`).
+
 ### Servidor permanente en macOS (opcional)
 
 Para que el servidor arranque solo al iniciar sesión, crea `~/Library/LaunchAgents/com.rutas-jump.plist`
@@ -309,7 +328,8 @@ regenerate-rutas.sh     Escanea la base → genera los aliases cd-*
 rutas.lib.sh            Funciones (rutas-jump, rutas-help, rutas-refresh…)
 config.js               Lector compartido de rutas.config.sh con reglas de bash (Node, runtime sin npm)
 generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
-serve-dashboard.js      Sirve el dashboard por HTTP (Node, runtime sin npm)
+serve-dashboard.js      Sirve el dashboard por HTTP, y la API de la extensión (Node, runtime sin npm)
+resolver.js             De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
 dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
 src/                    UI React + React Spectrum (edítala aquí)
 src/logos/              Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro
