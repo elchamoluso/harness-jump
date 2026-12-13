@@ -72,7 +72,7 @@ import time
 import urllib.parse
 from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
-from . import KIT, PAQUETE, caminos, ledger, maquina, procesos, shell
+from . import KIT, PAQUETE, caminos, ledger, maquina, procesos, shell, sin_agy
 from .reglas import cargar_reglas
 from .shell import ARBOL, ESPECIALES
 
@@ -322,6 +322,14 @@ POR_QUE_FALLO = ("El cortafuegos falló al mirar esta llamada, y en un encargo d
 POR_QUE_SIN_PREGUNTAR = " agy va sin preguntar (--dangerously-skip-permissions): pídele al usuario que lo lance él."
 POR_QUE_SOLO_ENCARGOS = ("En esta máquina agy solo trabaja en los encargos de Claude (el plugin agy): fuera de ellos no "
                          "usa ninguna herramienta. No busques otra forma: avisa al usuario y para.")
+POR_QUE_SIN_AGY_AQUI = ("RGPD: en esta máquina agy no trabaja con «{proyecto}» (sin_agy en maquina.conf), y esta "
+                        "sesión es de una de sus carpetas o de una que las contiene (~/dev entero, ~…). No sigas: "
+                        "apúntalo en el informe y para.")
+POR_QUE_SIN_AGY = ("RGPD: en esta máquina agy no trabaja con «{proyecto}» (sin_agy en maquina.conf): ni lee, ni busca, "
+                   "ni escribe en sus carpetas. No busques otra forma: apúntalo en el informe y sigue con lo demás.")
+POR_QUE_SIN_AGY_INCIERTA = ("RGPD: en esta máquina agy no trabaja con {proyecto} (sin_agy en maquina.conf), y no se "
+                            "sabe adónde llega esto ({detalle}). Usa rutas explícitas y carpetas pequeñas; si no se "
+                            "puede, apúntalo en el informe y sigue con lo demás.")
 POR_QUE_SIN_MCP = ("En esta máquina agy no usa MCP, tampoco en un encargo de Claude. Apúntalo en el informe y sigue "
                    "con lo demás: si hace falta, lo hace Claude.")
 
@@ -346,7 +354,8 @@ def _protegidas(carpeta: str, apid: int, proc: str) -> List[str]:
     rutas = [carpeta, os.path.expanduser(TRABAJOS), os.path.dirname(PAQUETE), os.path.join(KIT, "bin"),
              os.path.join(casa, ".gemini"), os.path.join(casa, ".claude"), os.path.join(casa, ".local", "bin"),
              os.path.join(casa, ".config", "agentes"),            # maquina.conf: dice si agy va solo en encargos
-             os.path.join(casa, ".config", "claude-entidades")]   # los candados de Claude Code por entidad
+             os.path.join(casa, ".config", "claude-entidades"),   # los candados de Claude Code por entidad
+             os.path.join(casa, ".config", "agy-plugin")]         # la puerta del plugin (sin_agy)
     rutas += _python_de_antes()
     try:                                     # el plugin que lanzó el broker («node …/scripts/agy-broker.mjs»)
         for a in procesos.argv(procesos.padre(apid, proc), proc):
@@ -763,10 +772,49 @@ def _apuntar(texto: str) -> None:
         pass
 
 
-def solo_en_encargos() -> bool:
-    """¿Dice maquina.conf que agy solo trabaja aquí en encargos de Claude («solo_encargos|agy»)?"""
-    from .maquina import cargar
-    return cargar().solo_en_encargos("agy")
+def por_sin_agy(vetadas: "sin_agy.Vetadas", nombre: str, args: Any, enc: Optional[dict], pid: Optional[int] = None,
+                proc: str = "/proc") -> Optional[Tuple[str, str]]:
+    """La decisión de «sin_agy|…» (RGPD, sin_agy.py), o None: se niega la sesión cuya carpeta (o, en un encargo, sus
+    raíces) es de esos proyectos o los contiene, y la herramienta u orden que nombra una de sus carpetas, o una que
+    las contiene si cambia de carpeta o mira por dentro (cd, Cwd, grep -r, rg, find, tar, las búsquedas de agy…)."""
+    if not vetadas:
+        return None
+    if enc:
+        cwd = enc.get("cwd") or ""
+        lugares = [cwd, *(enc.get("raices") or [])]
+    else:
+        agys = _agys_de_arriba(pid, proc)
+        cwd = (procesos.carpeta(agys[0][0], proc) or "") if agys else ""
+        lugares = [cwd]
+    for lugar in lugares:
+        p = lugar and (vetadas.de(lugar) or vetadas.contiene(lugar))
+        if p:
+            return ("deny", POR_QUE_SIN_AGY_AQUI.format(proyecto=p))
+    args = _limpio(args) if isinstance(args, dict) else {}
+    textos = list(_textos(args))
+    busqueda = nombre.lower() in sin_agy.BUSQUEDAS
+    rutas = []
+    for k, v in textos:
+        clave = str(k).lower()
+        if (CLAVE_RUTA.search(clave) or clave == "cwd") and v.strip():
+            rutas.append(v)
+            p = vetadas.argumento(v, cwd, busqueda or clave == "cwd")
+            if p:
+                return ("deny", POR_QUE_SIN_AGY.format(proyecto=p))
+    r = None
+    if busqueda:
+        r = vetadas.busqueda(rutas, cwd)
+    elif _clase(nombre) == "ordenes":
+        base = _carpeta_de_la_orden(args, {"cwd": cwd})
+        for linea in _lineas(textos):
+            r = vetadas.linea(linea, base)
+            if r:
+                break
+    if r and r[0] == "vetada":
+        return ("deny", POR_QUE_SIN_AGY.format(proyecto=r[1]))
+    if r:
+        return ("deny", POR_QUE_SIN_AGY_INCIERTA.format(proyecto=", ".join(sorted(vetadas.nombres)), detalle=r[1]))
+    return None
 
 
 def del_plugin(enc: Optional[dict]) -> bool:
@@ -780,29 +828,35 @@ def del_plugin(enc: Optional[dict]) -> bool:
 def principal(entrada: str, pid: Optional[int] = None, proc: str = "/proc") -> str:
     """Lo que hay que escribir en stdout: el JSON de la decisión, o nada. En un encargo, si algo falla, se niega.
     Donde agy va solo en encargos de Claude (maquina.conf, «solo_encargos|agy»), fuera de uno del plugin se niega
-    todo; y si algo falla, también."""
+    todo; con «sin_agy|…», lo de esos proyectos (por_sin_agy). En los dos casos, si algo falla, también se niega."""
+    from .maquina import cargar
     enc = None
     nombre = ""
     llamada: Any = {}
-    solo = False
+    solo = con_vetadas = False
     try:
-        solo = solo_en_encargos()
+        maquina = cargar()
+        solo = maquina.solo_en_encargos("agy")
+        con_vetadas = bool(maquina.sin_agy)
         enc = encargo(pid, proc)
         llamada = (json.loads(entrada) if entrada.strip() else {}).get("toolCall") or {}
         nombre = str(llamada.get("name") or "")
         if solo and not del_plugin(enc):
             r = ("deny", POR_QUE_SOLO_ENCARGOS)
         else:
-            r = decidir(nombre, llamada.get("args"), enc=enc, sin_mcp=solo)
+            r = (por_sin_agy(sin_agy.Vetadas(maquina), nombre, llamada.get("args"), enc, pid, proc)
+                 if con_vetadas else None)
+            if r is None:
+                r = decidir(nombre, llamada.get("args"), enc=enc, sin_mcp=solo)
             if r and r[0] == "force_ask":                   # solo entonces se mira cómo va agy
                 r = decidir(nombre, llamada.get("args"), sin_preguntar=sin_preguntas(pid, proc), enc=enc,
                             sin_mcp=solo)
     except Exception as e:                   # noqa: BLE001 — fuera de un encargo, un fallo aquí no bloquea a agy
         _apuntar(f"error: {type(e).__name__}: {e}")
         ledger.registrar("firewall", "error", agent="agy", target=nombre, detail=f"{type(e).__name__}: {e}"[:160])
-        if enc is None and not solo:         # solo las reglas de las órdenes, si se pueden mirar (C19)
+        if enc is None and not solo and not con_vetadas:   # solo las reglas de las órdenes, si se pueden mirar (C19)
             r = _solo_reglas(nombre, llamada.get("args") if isinstance(llamada, dict) else None, pid, proc)
-        else:                                # en un encargo, o donde agy va solo en encargos: ante la duda, no
+        else:                                # en un encargo, o con solo_encargos o sin_agy: ante la duda, no
             r = ("deny", POR_QUE_FALLO)
     if not r:
         return ""

@@ -20,6 +20,9 @@ se permiten), así que todo lo demás parte de aquí. La configuración vive en
                                            G-3 y una excepción para él). De agy se sincronizan solo las reglas y
                                            los hooks (ni skills, ni MCP, ni figma-puente), y su cortafuegos niega
                                            todo fuera de un encargo y las herramientas MCP dentro
+    sin_agy|ClientA,ClientBeta             los proyectos (nombres del mapa) con los que agy no trabaja aquí, por
+                                           el RGPD: ni encargos en sus carpetas, ni herramientas que las tocan,
+                                           ni su contexto en el hook (sin_agy.py)
     reglas_claude|<ruta>                   dónde van las reglas de Claude (defecto: ~/.claude/CLAUDE.md). Si ese
                                            archivo está en la Drive (la Mac enlaza ~/.claude al cerebro de la My
                                            Drive), va a uno local y el de la Drive lo importa con «@<ruta>»
@@ -47,7 +50,7 @@ GCUENTAS_CONF = "~/.config/gws-cuentas/cuentas.conf"
 # Dónde montan la Drive entornos ChromeOS conocidos: Crostini shared y ChromeOS native mount.
 MONTAJES_CONOCIDOS = ("/mnt/shared/GoogleDrive", "/mnt/chromeos/GoogleDrive")
 CLAVES = {"maquina", "drive", "compartidas", "mydrive", "cerebro", "dev", "mantenedora", "agentes", "reglas_claude",
-          "mcp_claude", "sandbox_codex", "solo_encargos"}
+          "mcp_claude", "sandbox_codex", "solo_encargos", "sin_agy"}
 # sandbox_codex: lo que se escribe → lo que significa
 SANDBOX_CODEX = {"respetar": "respetar", "keep": "respetar", "apagar": "apagar", "off": "apagar"}
 NOMBRE_CEREBRO = "Cerebro"
@@ -110,6 +113,7 @@ class Maquina:
     mcp_claude: str = "auto"            # «manual»: el temporizador no registra MCP, solo avisa
     sandbox_codex: str = "respetar"     # «apagar»: sincronizar quita el sandbox de Codex (config.toml global)
     solo_encargos: Tuple[str, ...] = ()  # los que aquí solo trabajan en encargos de Claude (solo_encargos|agy)
+    sin_agy: Tuple[str, ...] = ()        # los proyectos con los que agy no trabaja aquí (RGPD; p. ej., los de clientes)
 
     def permite(self, agente: str) -> bool:
         return agente in self.agentes
@@ -236,6 +240,7 @@ def cargar() -> Maquina:
         if fuera:
             errores.append(f"{conf}: «solo_encargos» pide {', '.join(fuera)}, que no está en «agentes»")
         solo_encargos = tuple(a for a in CON_ENCARGOS if a in pedidos and a in agentes)
+    sin_agy = tuple(nfc(n.strip()) for n in datos.get("sin_agy", "").split(",") if n.strip())
     mcp_claude = datos.get("mcp_claude", "auto").lower()
     if mcp_claude not in ("auto", "manual"):
         errores.append(f"{conf}: «mcp_claude» es auto o manual, no «{mcp_claude}»")
@@ -267,4 +272,5 @@ def cargar() -> Maquina:
         mcp_claude=mcp_claude,
         sandbox_codex=sandbox_codex,
         solo_encargos=solo_encargos,
+        sin_agy=sin_agy,
     )

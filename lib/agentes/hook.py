@@ -76,6 +76,28 @@ def _aviso_solo_encargos(agente: str) -> str:
             "No trabajes aquí: avisa al usuario y para.")
 
 
+def _rgpd_agy(datos: dict) -> Optional[str]:
+    """Con «sin_agy|…» (sin_agy.py), si la carpeta de agy es de uno de esos proyectos o los contiene, el único aviso
+    que le llega (sin AGENTS.md ni memoria: irían a Google). También si no se puede saber. None si puede seguir."""
+    maquina = cargar()
+    if not maquina.sin_agy:
+        return None
+    from . import sin_agy
+    rutas = [r[7:] if r.startswith("file://") else r for r in (datos.get("workspacePaths") or [])]
+    rutas = [r for r in rutas + [_cwd("agy", datos)] if r]
+    try:
+        vetadas = sin_agy.Vetadas(maquina)
+        proyecto = next((p for r in rutas for p in (vetadas.de(r), vetadas.contiene(r)) if p), None)
+    except Exception as e:  # noqa: BLE001 — sin el mapa no se sabe: no se da contexto
+        return (f"[agentes] ⛔ **No puedo comprobar si esta carpeta es de un proyecto con el que no trabajas en esta "
+                f"máquina (RGPD, sin_agy en su maquina.conf)**: {e}. No trabajes aquí: avisa al usuario y para.")
+    if proyecto:
+        return (f"[agentes] ⛔ **RGPD: en esta máquina agy no trabaja con «{proyecto}»** (sin_agy en su maquina.conf), "
+                "y esta carpeta es suya o las contiene. Por eso no te llega su contexto. No trabajes aquí: avisa al "
+                "usuario y para.")
+    return None
+
+
 def _otro_hook(orden: List[str], cwd: str) -> str:
     """La salida de «gcuenta hook» o «grafo hook» para esa carpeta (les pasamos el cwd como Claude)."""
     try:
@@ -363,6 +385,13 @@ def principal(agente: str, entrada: str) -> str:
             datos = {}
     except ValueError:
         datos = {}
+    if agente == "agy":
+        try:
+            aviso = _rgpd_agy(datos)
+        except Exception:  # noqa: BLE001 — el hook nunca falla; ante la duda, ni contexto
+            aviso = "[agentes] ⛔ El hook de inicio no pudo comprobar el RGPD de esta carpeta: avisa al usuario y para."
+        if aviso:
+            return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": aviso}}]}, ensure_ascii=False)
     try:
         texto, arriba, fuera = construir(agente, datos)
     except Exception as e:  # el hook nunca puede tumbar el arranque del agente

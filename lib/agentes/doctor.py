@@ -236,6 +236,8 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                       "y figma-puente"))
     else:
         s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
+    if maquina.permite("agy") and maquina.sin_agy:
+        s += _sin_agy(maquina)
     if any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
         s.append(aviso("Claude: siguen los avisos PreToolUse de graphify",
                        f"{_modulo_opcional('graphify-global')} los quita"))
@@ -250,6 +252,21 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                 if prob.nivel == "error":
                     s.append(fallo(f"hooks inválidos en {bonita(ruta_hk)}: {prob.mensaje}",
                                    f"corrige ese archivo; los hooks del kit los rehace «{SINCRONIZAR}»"))
+    return s
+
+
+def _sin_agy(maquina: Maquina) -> List[Linea]:
+    from . import sin_agy
+    nombres = ", ".join(maquina.sin_agy)
+    try:
+        v = sin_agy.Vetadas(maquina)
+        s: List[Linea] = [bien(f"agy: RGPD, nada con {nombres} (sin_agy): {len(v.raices)} carpetas")]
+    except Exception as e:  # noqa: BLE001
+        s = [fallo(f"agy: RGPD (sin_agy), sin saber qué carpetas son: {e}. Mientras, el cortafuegos lo niega todo",
+                   "comprueba que la Drive responde; después, «agentes doctor»")]
+    s.append(bien("plugin agy: la puerta de sin_agy en ~/.config/agy-plugin/gate.json")
+             if instalar.puerta_plugin_agy(maquina) is None
+             else fallo("plugin agy: le falta la puerta de sin_agy", SINCRONIZAR))
     return s
 
 

@@ -81,6 +81,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         # El PreToolUse de agy: va antes de cada herramienta, y como el hook, no falla por sus argumentos.
         from . import cortafuegos
         return cortafuegos.main(argv[1:])
+    if argv and argv[0] == "puerta":
+        # La puerta de sin_agy (RGPD) que consulta el plugin agy: tampoco falla por sus argumentos.
+        from . import sin_agy
+        return sin_agy.puerta(argv[1:])
     if argv and argv[0] == "comparar":
         return _comparar(argv[1:])
     if argv and argv[0] == "env-exec":

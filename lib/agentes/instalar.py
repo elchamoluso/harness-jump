@@ -176,6 +176,34 @@ def hooks_agy() -> Optional[Cambio]:
             lambda: _escribir_json(ruta, datos))
 
 
+def dir_plugin_agy() -> str:
+    return os.environ.get("AGY_PLUGIN_CONFIG_DIR") or os.path.expanduser("~/.config/agy-plugin")
+
+
+def puerta_plugin_agy(maquina) -> Optional[Cambio]:
+    """Con «sin_agy|…», ~/.config/agy-plugin/gate.json: la orden que el plugin agy lanza, con la carpeta y las raíces,
+    antes de un trabajo, una revisión o una pregunta («agentes puerta agy», sin_agy.py). Sin «sin_agy», se quita la
+    que puso el kit."""
+    ruta = os.path.join(dir_plugin_agy(), "gate.json")
+    actual = _leer_json(ruta) if os.path.exists(ruta) else None
+    nuestra = isinstance(actual, dict) and actual.get("_kit") == "agentes-global"
+    if not maquina.sin_agy:
+        if not nuestra:
+            return None
+        return ("plugin agy: fuera la puerta de sin_agy (~/.config/agy-plugin/gate.json)", ruta, lambda: os.remove(ruta))
+    deseado = {"_kit": "agentes-global",
+               "_por_que": "sin_agy en maquina.conf (RGPD): el plugin agy pregunta antes de lanzar nada",
+               "command": [os.path.expanduser(ORDEN["agy"].split()[0]), "puerta", "agy"]}
+    if actual == deseado:
+        return None
+    if os.path.exists(ruta) and not nuestra:
+        def no_la_piso():
+            raise RuntimeError(f"{ruta} no la puso el kit: no la piso")
+        return ("plugin agy: hay otra gate.json; no la piso", ruta, no_la_piso)
+    return ("plugin agy: la puerta de sin_agy en ~/.config/agy-plugin/gate.json (agentes puerta agy)", ruta,
+            lambda: _escribir_json(ruta, deseado))
+
+
 # Plugins de Claude cuyas skills solo funcionan dentro de él: no se reparten a agy ni a Codex. codex-plugin-cc
 # («codex review»): sus tres skills son internas de su subagente y llaman a ${CLAUDE_PLUGIN_ROOT}.
 PLUGINS_SIN_SKILLS_GLOBALES = {"codex@openai-codex"}
@@ -521,6 +549,8 @@ def planear(maquina=None) -> List[Cambio]:
         # cortafuegos. Ni skills, ni MCP del catálogo, ni figma-puente.
         agy = ([hooks_agy()] if maquina.solo_en_encargos("agy")
                else [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()])
+    if maquina.permite("agy"):
+        agy.append(puerta_plugin_agy(maquina))
     return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])
