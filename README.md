@@ -99,8 +99,9 @@ agentes sincronizar
 with a fast-forward (only if it is clean and on `main`; if not, it stops and touches nothing). It creates
 `maquina.conf` with `agentes init` if there is none, runs `install.sh` and the modules you ask for, and writes this
 machine's card (`Cerebro/maquinas/<id>.md`) if it is missing. Then it shows what `agentes sincronizar` would change,
-applies it if you say yes, and ends with `agentes doctor`. Run it again whenever you like: it updates the clone and
-leaves your configuration and your machine card as they are.
+applies it if you say yes, and ends with `agentes doctor`. Run it again whenever you like: it updates the clone, installs
+again the modules you already have (it keeps them in `~/.config/agentes/modulos`) and leaves your configuration and your
+machine card as they are.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
@@ -113,6 +114,21 @@ curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/boots
 - `--drive <folder>` takes a local folder instead of Google Drive (see below).
 - `--si` applies the agents' rules without asking. With no terminal to ask in, it shows them and leaves them for you.
 - `bash bootstrap.sh --ayuda` lists every option. To read it before running it, save it with `curl -o` first.
+
+### Updating
+
+One command, in your terminal:
+
+```bash
+agentes actualizar
+```
+
+It brings what is new on GitHub into your clone (only as a fast-forward, and only if the clone is clean and on
+`main`; if not, it stops and touches nothing), says what changes, and runs the new `bootstrap.sh` again with the
+modules this machine already has. If rutas-jump's panel server was running, it comes back with the new code. When
+there is nothing new and the last install finished, it does nothing. `--ensayo` says what it would do, `--si` applies
+the agents' rules without asking, and `--modulos` adds modules. Installed with pipx? Then it is
+`pipx upgrade harness-jump`.
 
 ### Install it as a package
 
@@ -151,6 +167,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
 | `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/`. `PATH` can be a Google Drive mount or any local folder |
 | `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with, and when an agent's credential file is not yours alone (it looks at the permissions, never at the contents, and changes nothing) |
+| `agentes actualizar [--ensayo] [--si] [--modulos A,B]` | Updates harness-jump with one command: a fast-forward of the clone from GitHub (it stops if the clone has changes of yours), what changed, and the install again with this machine's modules |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |
 | `agentes validar [path] [--surface S] [--strict] [--arreglar]` | Validates hooks, skills, in-memory Python scripts, refs, and `sub_agents/*/AGENT.md`; checks that no CLI silently truncates the `AGENTS.md` it always loads (agy per file at 24,000 bytes, Codex on the whole cascade) and that none is empty; warns about anything shaped like a secret in the files the harness loads or keeps as memory. `--arreglar` adds a line to the root `AGENTS.md` for each skill with no clear trigger, showing the diff |
 | `agentes ledger [--last N] [--kind K] [--summary]` | Queries the JSONL execution, firewall, sync, and eval ledger |

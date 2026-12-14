@@ -1,4 +1,5 @@
-"""bootstrap.sh, el instalador de un comando, en un HOME temporal y con un repo local que hace de GitHub.
+"""bootstrap.sh, el instalador de un comando, y «agentes actualizar», que lo repite con lo nuevo, en un HOME temporal y
+con un repo local que hace de GitHub.
 
 Nada de esto toca la máquina: el HOME, la Drive y el «GitHub» viven en una carpeta temporal, el temporizador de systemd
 está apagado (AGENTES_SIN_TEMPORIZADOR) y las variables que apuntan a la configuración de verdad no pasan. Cada
@@ -111,6 +112,27 @@ class Bootstrap(unittest.TestCase):
     def ficha(self):
         return os.path.join(self.trabajo, "Cerebro", "maquinas", "prueba.md")
 
+    def actualizar(self, *args):
+        """«agentes actualizar» del clon instalado, como lo lanzarías tú, pero sin terminal: no puede preguntar."""
+        return subprocess.run([sys.executable, "-I", os.path.join(self.dir, "bin", "agentes"), "actualizar", *args],
+                              env=self.entorno(), cwd=self.tmp, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=300, start_new_session=True)
+
+    def con_modulos_falsos(self, *modulos):
+        for m in modulos:
+            self.commit_en_origen(f"modules/{m}/install.sh", MODULO_FALSO)
+
+    def junto_a_la_conf(self, nombre):
+        return os.path.join(os.path.dirname(self.conf), nombre)
+
+    def modulos_log(self, borrar=False):
+        """Lo que instalaron los módulos falsos (y, con borrar, se empieza de nuevo)."""
+        ruta = os.path.join(self.home, "modulos.log")
+        lineas = self.leer(ruta).splitlines() if os.path.exists(ruta) else []
+        if borrar and lineas:
+            os.remove(ruta)
+        return lineas
+
     def leer(self, ruta):
         with open(ruta, encoding="utf-8") as fh:
             return fh.read()
@@ -222,7 +244,122 @@ class Bootstrap(unittest.TestCase):
             self.commit_en_origen(f"modules/{m}/install.sh", MODULO_FALSO)
         self.instalar("--modulos", "security-audit,rutas-jump,skillspector,rutas-jump")
         self.assertEqual(self.leer(os.path.join(self.home, "modulos.log")).splitlines(),
-                         [f"rutas-jump --yes --base {self.trabajo}", "skillspector", "security-audit"])
+                         [f"rutas-jump --yes --reiniciar --base {self.trabajo}", "skillspector", "security-audit"])
+
+    def test_apunta_los_modulos_y_al_repetir_los_vuelve_a_instalar(self):
+        self.con_modulos_falsos("rutas-jump", "skillspector")
+        self.instalar("--modulos", "skillspector,rutas-jump")
+        apuntados = [m for m in self.leer(self.junto_a_la_conf("modulos")).splitlines() if not m.startswith("#")]
+        self.assertEqual(apuntados, ["rutas-jump", "skillspector"])
+        self.assertEqual(self.leer(self.junto_a_la_conf("instalado")).strip(), self.head(self.dir))
+        self.modulos_log(borrar=True)
+        self.instalar()                                         # sin --modulos: los que tiene la máquina
+        self.assertEqual(self.modulos_log(), [f"rutas-jump --yes --reiniciar --base {self.trabajo}", "skillspector"])
+
+    def test_un_modulo_apuntado_que_ya_no_existe_se_salta(self):
+        self.con_modulos_falsos("rutas-jump")
+        apoyo.escribir(self.junto_a_la_conf("modulos"), "# a mano\nya-no-existe\nrutas-jump\n")
+        r = self.instalar()
+        self.assertIn("el módulo «ya-no-existe», apuntado en", r.stdout)
+        self.assertEqual(self.modulos_log(), [f"rutas-jump --yes --reiniciar --base {self.trabajo}"])
+
+    def test_actualizar_trae_lo_nuevo_y_repite_la_instalacion_con_sus_modulos(self):
+        self.con_modulos_falsos("rutas-jump")
+        self.instalar("--modulos", "rutas-jump")
+        self.modulos_log(borrar=True)
+        antes = self.head(self.dir)
+        nuevo = self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        r = self.actualizar("--si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.head(self.dir), nuevo)
+        self.assertIn(f"({antes[:7]} → {nuevo[:7]})", r.stdout)
+        self.assertIn("  - cambia NUEVO.md\n", r.stdout)                   # lo que cambia
+        self.assertEqual(self.modulos_log(), ["rutas-jump --yes --reiniciar"])
+        self.assertEqual(self.leer(self.junto_a_la_conf("instalado")).strip(), nuevo)
+        self.assertIn("Instalación:", r.stdout)                             # y doctor
+        self.assertNotIn("para ponerlo al día más adelante", r.stdout)      # eso, solo al instalar
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_actualizar_sin_nada_nuevo_no_hace_nada(self):
+        self.con_modulos_falsos("rutas-jump")
+        r = self.instalar("--modulos", "rutas-jump")
+        self.assertIn("para ponerlo al día más adelante: agentes actualizar", r.stdout)
+        self.modulos_log(borrar=True)
+        r = self.actualizar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ya está al día: no hay nada que hacer", r.stdout)
+        self.assertEqual(self.modulos_log(), [])
+
+    def test_actualizar_termina_una_instalacion_a_medias(self):
+        self.con_modulos_falsos("rutas-jump")
+        self.instalar("--modulos", "rutas-jump")
+        os.remove(self.junto_a_la_conf("instalado"))      # como si la última vez se hubiera parado en un módulo
+        self.modulos_log(borrar=True)
+        r = self.actualizar("--si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("su instalación no consta como terminada: la repito", r.stdout)
+        self.assertEqual(self.modulos_log(), ["rutas-jump --yes --reiniciar"])
+        self.assertEqual(self.leer(self.junto_a_la_conf("instalado")).strip(), self.head(self.dir))
+
+    def test_actualizar_con_modulos_los_instala_y_los_apunta(self):
+        self.con_modulos_falsos("skillspector")
+        r = self.instalar()
+        self.assertNotIn("instalaría el módulo", r.stdout)
+        r = self.actualizar("--modulos", "skillspector")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ya está al día: instalo los módulos que pides", r.stdout)
+        self.assertEqual(self.modulos_log(), ["skillspector"])
+        self.assertIn("\nskillspector\n", self.leer(self.junto_a_la_conf("modulos")))
+
+    def test_actualizar_en_ensayo_no_cambia_nada(self):
+        self.instalar()
+        r = self.actualizar("--ensayo")   # también deja los .pyc de Python, para que la foto de abajo no los cuente
+        self.assertIn("ya está al día: no haría nada", r.stdout)
+        antes = self.head(self.dir)
+        nuevo = self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        foto = self.foto()
+        r = self.actualizar("--ensayo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"pondría al día {self.dir} ({antes[:7]} → {nuevo[:7]})", r.stdout)
+        self.assertIn("ensayo: no cambio nada", r.stdout)
+        self.assertEqual(self.head(self.dir), antes)
+        self.assertEqual(self.foto(), foto)
+
+    def test_actualizar_no_toca_un_clon_que_se_ha_separado(self):
+        # Como un clon que se quedó con una historia que GitHub ya no tiene (la reescrita al publicar el repo).
+        self.instalar()
+        antes = self.head(self.dir)
+        git("checkout", "-q", "--orphan", "nueva", cwd=self.origen)
+        git("commit", "-q", "-m", "historia nueva", cwd=self.origen)
+        git("branch", "-D", "main", cwd=self.origen)
+        git("branch", "-m", "main", cwd=self.origen)
+        r = self.actualizar("--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("se han separado", r.stderr)
+        self.assertEqual(self.head(self.dir), antes)
+
+    def test_actualizar_no_toca_un_clon_con_cambios_sin_guardar(self):
+        self.instalar()
+        antes = self.head(self.dir)
+        readme = os.path.join(self.dir, "README.md")
+        apoyo.escribir(readme, "mis cambios\n")
+        self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        r = self.actualizar("--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cambios sin guardar", r.stderr)
+        self.assertEqual(self.head(self.dir), antes)
+        self.assertEqual(self.leer(readme), "mis cambios\n")
+
+    def test_actualizar_sin_clon_dice_como_ponerlo_al_dia(self):
+        # Instalado con pip o pipx no hay clon que poner al día: lo dice, con su orden.
+        self.instalar()
+        paquete = os.path.join(self.tmp, "paquete")
+        shutil.copytree(self.dir, paquete, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        r = subprocess.run([sys.executable, "-I", os.path.join(paquete, "bin", "agentes"), "actualizar"],
+                           env=self.entorno(), cwd=self.tmp, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=60, start_new_session=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pipx upgrade harness-jump", r.stderr)
 
     def test_sin_terminal_ni_si_no_escribe_las_reglas_de_los_agentes(self):
         r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template")

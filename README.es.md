@@ -99,8 +99,8 @@ agentes sincronizar
 avance rápido (solo si está limpio y en `main`; si no, se para sin tocar nada). Crea `maquina.conf` con `agentes init`
 si no la hay, corre `install.sh` y los módulos que pidas, y escribe la ficha de la máquina
 (`Cerebro/maquinas/<id>.md`) si falta. Después enseña lo que cambiaría `agentes sincronizar`, lo aplica si dices que sí,
-y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el clon y deja tu configuración y la ficha
-como están.
+y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el clon, vuelve a instalar los módulos que ya
+tienes (los apunta en `~/.config/agentes/modulos`) y deja tu configuración y la ficha como están.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
@@ -115,6 +115,20 @@ curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/boots
   para ti.
 - `bash bootstrap.sh --ayuda` dice todas las opciones. Para leerlo antes de ejecutarlo, guárdalo primero con
   `curl -o`.
+
+### Actualizar
+
+Un solo comando, en tu terminal:
+
+```bash
+agentes actualizar
+```
+
+Trae lo nuevo de GitHub a tu clon (solo con un avance rápido, y solo si está limpio y en `main`: si no, se para sin
+tocar nada), te dice qué cambia y vuelve a pasar el `bootstrap.sh` nuevo con los módulos que ya tiene la máquina. Si
+el servidor del panel de rutas-jump estaba en marcha, vuelve con el código nuevo. Si no hay nada nuevo y la última
+instalación terminó, no hace nada. `--ensayo` dice lo que haría, `--si` aplica sin preguntar las reglas de los
+agentes y `--modulos` añade módulos. Si lo instalaste con pipx, es `pipx upgrade harness-jump`.
 
 ### Como paquete
 

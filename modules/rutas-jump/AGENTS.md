@@ -20,7 +20,7 @@ sus raíces en `rutas.config.sh` con líneas `RUTAS_ROOT_N="etiqueta|path|prefij
 | `loader.sh` | Punto de entrada que sourcea el rc: config → aliases → lib → custom | Estable |
 | `regenerate-rutas.sh` | Escanea `RUTAS_BASE` y reescribe `rutas.generated.sh` (escritura atómica, con el temporal en su misma carpeta; si no existe ninguna raíz, falla sin tocarlo) | Estable |
 | `rutas.generated.sh` | Aliases `cd-*` autogenerados (raíz + nivel 2) | **Autogenerado** · gitignored |
-| `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
+| `rutas.lib.sh` | Funciones: `rutas-jump`, `rutas-jump-stop`, `rutas-jump-reiniciar`, `rutas-jump-build`, `rutas-jump-rebuild`, `rutas-help`, `rutas-refresh` | Estable |
 | `custom-aliases.sh` | Atajos personales del usuario (override de los autogenerados) | Manual · **gitignored** |
 | `config.js` | Lector compartido de `rutas.config.sh` con reglas de comillas de bash (`readConfig`; Node, **runtime sin npm**) | Estable |
 | `generate-dashboard.js` | Inyecta datos (`window.DATA`) + el bundle commiteado en la plantilla → `dashboard.html` (Node, **runtime sin npm**) | Estable |
@@ -212,6 +212,8 @@ manda: `rutas-jump`/`rutas-jump-stop` hacen `systemctl --user start|stop`. En ma
 el LaunchAgent `~/Library/LaunchAgents/com.rutas-jump.plist` (`launchctl bootstrap|kickstart|bootout`;
 la plantilla está en el README).
 Sin ninguno de los dos se cae al modo `nohup`+`pkill` de siempre. No mezcles dos dueños del puerto.
+`rutas-jump-reiniciar` (`install.sh --reiniciar`, que pasa `bootstrap.sh`) reinicia con su dueño solo el servidor
+de este módulo (la unidad o el LaunchAgent que lanzan su `serve-dashboard.js`), y solo si está en marcha.
 Bajo launchd el PATH no trae `/usr/local/bin`: por eso el servidor antepone la carpeta de su `node` al
 lanzar `regenerate-rutas.sh`. Y `node` necesita el permiso de macOS para leer la Drive (File Provider):
 sin él, la regeneración se queda esperando y, al llegar al tope, se sirve la última versión.

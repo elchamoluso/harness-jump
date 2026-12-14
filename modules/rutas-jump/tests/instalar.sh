@@ -185,6 +185,105 @@ esperar "pkill apunta al servidor de este módulo" "1 1" "$(casa "node $M/serve-
 esperar "y no a un editor, otro clon u otra ruta parecida" "0 0 0 0" "$(casa "vim $M/serve-dashboard.js") \
 $(casa "node /otro/clon/rutas/serve-dashboard.js") $(casa "node ${M//./X}/serve-dashboard.js") $(casa "node $M/serve-dashboard.jsx")"
 
+echo "== rutas-jump-reiniciar (install.sh --reiniciar): solo el servidor de este módulo, y solo si está en marcha"
+# Falsos que apuntan cada llamada en $LLAMADAS y contestan lo que diga el caso (CASO_*). El node falso solo finge el
+# servidor: lo demás (generate-dashboard.js) va al de verdad. pgrep dice «en marcha» hasta que pasa pkill.
+F="$T/falsos"
+mkdir -p "$F"
+NODE_REAL=$(command -v node)
+export NODE_REAL
+cat >"$F/systemctl" <<'EOF'
+#!/bin/sh
+echo "systemctl $*" >>"$LLAMADAS"
+case "$*" in
+    "--user cat rutas-jump.service") [ "${CASO_UNIDAD-}" = si ] ;;
+    "--user show -p ExecStart --value rutas-jump.service")
+        printf '{ path=/usr/bin/node ; argv[]=/usr/bin/node %s ; }\n' "$CASO_PROGRAMA" ;;
+    "--user is-active --quiet rutas-jump.service") [ "${CASO_ACTIVO-}" = si ] ;;
+    "--user restart rutas-jump.service") [ "${CASO_FALLA-}" != si ] ;;
+    *) exit 1 ;;
+esac
+EOF
+cat >"$F/launchctl" <<'EOF'
+#!/bin/sh
+echo "launchctl $*" >>"$LLAMADAS"
+case "$1" in
+    print) [ "${CASO_ACTIVO-}" = si ] ;;
+    kickstart) exit 0 ;;
+    *) exit 1 ;;
+esac
+EOF
+cat >"$F/pgrep" <<'EOF'
+#!/bin/sh
+echo "pgrep $*" >>"$LLAMADAS"
+[ "${CASO_ACTIVO-}" = si ] && [ ! -e "$LLAMADAS.parado" ]
+EOF
+cat >"$F/pkill" <<'EOF'
+#!/bin/sh
+echo "pkill $*" >>"$LLAMADAS"
+: >"$LLAMADAS.parado"
+EOF
+cat >"$F/curl" <<'EOF'
+#!/bin/sh
+echo "curl $*" >>"$LLAMADAS"
+EOF
+cat >"$F/node" <<'EOF'
+#!/bin/sh
+case "$1" in
+    */serve-dashboard.js) echo "node $* RUTAS_PORT=$RUTAS_PORT" >>"$LLAMADAS" ;;
+    *) exec "$NODE_REAL" "$@" ;;
+esac
+EOF
+chmod +x "$F"/*
+con_falsos() { # con_falsos [CASO_…=…] <orden…>
+    rm -f "$T/llamadas" "$T/llamadas.parado"
+    env LLAMADAS="$T/llamadas" PATH="$F:$PATH" "$@"
+}
+reiniciar() { # reiniciar [CASO_…=…]: rutas-jump-reiniciar del módulo $M
+    con_falsos "$@" RUTAS_DIR="$M" RUTAS_PORT=7799 bash -c '. "$RUTAS_DIR/rutas.lib.sh"; rutas-jump-reiniciar' 2>&1
+}
+llamo() { awk -v p="$1" 'index($0, p) == 1 { n++ } END { print n + 0 }' "$T/llamadas" 2>/dev/null || echo 0; }
+aqui="$M/serve-dashboard.js"
+
+salida=$(reiniciar CASO_UNIDAD=si CASO_ACTIVO=si CASO_PROGRAMA="$aqui")
+esperar "la unidad de systemd de este módulo, en marcha, se reinicia" "1" "$(llamo 'systemctl --user restart rutas-jump.service')"
+contiene "y lo dice" "✓ servidor reiniciado" "$salida"
+salida=$(reiniciar CASO_UNIDAD=si CASO_ACTIVO=si CASO_PROGRAMA="/otro/clon/rutas/serve-dashboard.js")
+esperar "la de otro clon no se toca" "0" "$(llamo 'systemctl --user restart')"
+contiene "y dice por qué" "no lanza $aqui" "$salida"
+salida=$(reiniciar CASO_UNIDAD=si CASO_PROGRAMA="$aqui")
+esperar "una unidad parada no se arranca" "0 «»" "$(llamo 'systemctl --user restart') «${salida}»"
+
+mkdir -p "$HOME/Library/LaunchAgents"
+printf '<string>%s</string>\n' "$aqui" >"$HOME/Library/LaunchAgents/com.rutas-jump.plist"
+reiniciar CASO_ACTIVO=si >/dev/null
+esperar "el LaunchAgent de este módulo, cargado, se reinicia" "1" "$(llamo "launchctl kickstart -k gui/$(id -u)/com.rutas-jump")"
+reiniciar >/dev/null
+esperar "sin cargar, no se arranca" "0" "$(llamo 'launchctl kickstart')"
+printf '<string>/otro/clon/rutas/serve-dashboard.js</string>\n' >"$HOME/Library/LaunchAgents/com.rutas-jump.plist"
+reiniciar CASO_ACTIVO=si >/dev/null
+esperar "el de otro clon no se toca" "0" "$(llamo 'launchctl kickstart')"
+rm -rf "$HOME/Library"
+
+salida=$(reiniciar)
+esperar "sin dueño y sin servidor en marcha, no arranca ninguno" "0 0 «»" "$(llamo 'pkill') $(llamo 'node ') «${salida}»"
+salida=$(reiniciar CASO_ACTIVO=si)
+for _ in $(seq 40); do [ "$(llamo "node $aqui")" = 0 ] || break; sleep 0.1; done
+esperar "el suyo en nohup se para y se vuelve a lanzar, en su puerto" "1 1" \
+    "$(llamo 'pkill -f ') $(llamo "node $aqui RUTAS_PORT=7799")"
+patron=$(sed -n 's/^pkill -f //p' "$T/llamadas")
+esperar "pkill, con el mismo patrón que rutas-jump-stop" "1 0" "$(casa "node $aqui") $(casa "node /otro/clon/rutas/serve-dashboard.js")"
+contiene "y lo dice" "✓ servidor reiniciado" "$salida"
+
+salida=$(con_falsos CASO_UNIDAD=si CASO_ACTIVO=si CASO_PROGRAMA="$aqui" bash "$M/install.sh" --base "$B" --yes --no-shell 2>&1)
+esperar "install.sh sin --reiniciar no lo toca" "0" "$(llamo 'systemctl --user restart')"
+salida=$(con_falsos CASO_UNIDAD=si CASO_ACTIVO=si CASO_PROGRAMA="$aqui" bash "$M/install.sh" --base "$B" --yes --no-shell --reiniciar 2>&1)
+esperar "con --reiniciar, lo reinicia" "0 1" "$? $(llamo 'systemctl --user restart rutas-jump.service')"
+salida=$(con_falsos CASO_UNIDAD=si CASO_ACTIVO=si CASO_FALLA=si CASO_PROGRAMA="$aqui" bash "$M/install.sh" --base "$B" --yes --no-shell --reiniciar 2>&1)
+esperar "si no puede, avisa y la instalación sigue bien" "0" "$?"
+contiene "con el aviso" "AVISO: no pude reiniciar el servidor" "$salida"
+esperar "sin ejecutar nada" "nada" "$(marca)"
+
 echo "== README"
 esperar "no junta dos asignaciones en una línea" "" \
     "$(grep -nE '^[[:space:]]*RUTAS_[A-Z0-9_]+=.*;[[:space:]]*RUTAS_[A-Z0-9_]+=' "$R/README.md")"
