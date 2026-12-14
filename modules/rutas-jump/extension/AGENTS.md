@@ -40,6 +40,9 @@ está en el `AGENTS.md` de arriba.
   copia se queda atrás (`--comprobar`).
 - **Los textos, en los tres idiomas** a la vez, con las mismas claves y marcadores. Toda clave que use el código tiene
   que existir (`tests/extension.sh`).
+- **Lo que la extensión lee, guarda o envía, y sus permisos, están declarados** en la ficha de la Chrome Web Store
+  (`../tienda/ficha.md`) y en su política de privacidad (`../tienda/privacy.md`, en tres idiomas). Si cambia algo de
+  eso, cambia también esos dos archivos: la tienda retira una extensión cuya política no coincide con lo que hace.
 - **La `key` es pública**; la clave privada no se guarda en ningún sitio. La tienda la rechaza:
   `../empaquetar-extension.py` la quita del zip (`dist/`, sin versionar).
 
