@@ -10,10 +10,11 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
 - `python3 -I empaquetar-extension.py`, desde el módulo, deja `dist/rutas-jump-extension-<versión>.zip`. Lleva solo
   lo que carga Chrome y el manifest va sin `key`.
 - La tienda no acepta dos veces la misma versión: antes de cada subida, sube `version` en `extension/manifest.json`.
-- Sin `key`, el ID lo pone la tienda y no es el de la extensión descomprimida. rutas-jump acepta los dos, porque no fija
-  el ID: mira las cabeceras `Sec-Fetch-*` y que el `Origin` sea `chrome-extension://`. Las opciones de la extensión
-  explican de dónde sale el ID en cada caso. Si instalas la de la tienda, quita la descomprimida, para no tener dos
-  paneles iguales.
+- Sin `key`, el ID lo pone la tienda y no es el de la extensión descomprimida. El de la tienda es
+  `jgcebcpemnbojnlnakmfjkchjpnhahed`, y su ficha pública, https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed.
+  rutas-jump acepta los dos, porque no fija el ID: mira las cabeceras `Sec-Fetch-*` y que el `Origin` sea
+  `chrome-extension://`. Las opciones de la extensión explican de dónde sale el ID en cada caso. Si instalas la de la
+  tienda, quita la descomprimida, para no tener dos paneles iguales.
 
 ## La ficha («Store listing»)
 
@@ -126,21 +127,24 @@ Los textos de este apartado van en inglés, para la revisión.
 
 ## Para la revisión
 
-Si el panel tiene un campo de instrucciones para la revisión («Test instructions»), este texto:
+En «Test instructions», el usuario y la contraseña de prueba se quedan vacíos. «Additional instructions» admite 500
+caracteres como mucho y corta lo que sobra sin avisar; se guarda con «Save changes». Este texto tiene 497:
 
 ```text
-This extension needs rutas-jump, the open-source local dashboard of harness-jump, running on the same computer (macOS or Linux, with git, bash and Node.js). It listens only on 127.0.0.1, port 7777.
-
+Needs rutas-jump, harness-jump's open-source local server, on 127.0.0.1:7777 (macOS or Linux, with git, bash and Node.js):
 1. git clone https://github.com/elchamoluso/harness-jump.git
-2. bash harness-jump/modules/rutas-jump/install.sh --base "<a folder with subfolders, or your Google Drive for desktop folder>" --yes --no-shell
+2. bash harness-jump/modules/rutas-jump/install.sh --base <folder> --yes --no-shell
 3. cd harness-jump/modules/rutas-jump && node serve-dashboard.js
-4. Open the extension's side panel. The Search, Favorites and Commands views list the indexed folders and copy the same commands on any page. To see the cloud matching, open a Google Drive folder that Google Drive for desktop syncs under the folder given in --base.
-
-The extension never runs anything: it only copies text to the clipboard when the user clicks.
+4. Open the side panel: Search works on any page. With a Google Drive for desktop folder as --base, open it in Drive.
+It runs nothing: it only copies text on click.
 ```
 
 ## Al subirla
 
+- La extensión es del editor «elchamoluso». Si la cuenta tiene más de uno, elígelo arriba, en «Publisher», antes de
+  buscarla.
+- Para enviar nada a revisión, el editor necesita un correo de contacto verificado (Settings). «Why can't I submit?» dice
+  lo que falta.
 - Cambia el idioma de la ficha con el selector «Language» y comprueba cuál quedó antes de pegar: a veces no cambia, y el
   texto de un idioma pisa el de otro.
 - Para quitar una captura, confirma «Remove» en el diálogo. Si no, se queda, y al subir más avisa del máximo de cinco.
