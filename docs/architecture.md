@@ -132,6 +132,31 @@ flowchart LR
 | **Skills globales** | Todas las globales + proyecto | `~/.codex/skills/` | Cupo fijo + requiere `name:` en frontmatter | `instalar.py` cura `~/.local/share/agentes/skills-agy/`, añade `name:` faltantes y excluye plugins incompatibles; el guardián (`guardian.py`, con SkillSpector) escanea las nuevas o cambiadas antes de repartirlas a Codex y agy, y las que no pasan se quedan fuera; a Codex le llegan con enlaces, salvo `security-audit`, que va copiada (`codex.COPIAS`) y se renueva por su huella; instalar o quitar una (`agentes skill instalar\|quitar`) solo lo hace el usuario |
 | **Cortafuegos de comandos** | `deny` / `ask` nativo, con las reglas del guardián (`agentes skill reglas`) | `execpolicy` (`agentes.rules`) | Hook `PreToolUse` (`cortafuegos.py`) | Reglas unificadas en Python; `shell.py` parsea bash real en `agy` y bloquea aunque corra con permisos relajados |
 
+### 5.1 Qué agentes monta el kit
+
+- **Claude Code es el centro:** se da por instalado (sin él, `doctor` da un fallo) y siempre recibe lo suyo.
+- **agy y Codex, opcionales:** reciben algo solo si se permiten (`agentes|…` en `maquina.conf`; por defecto, los tres)
+  y están instalados. Lo decide `instalar.aqui(agente, maquina)`: agy, por su programa en el `PATH` o su carpeta
+  (`~/.gemini/antigravity-cli`); Codex, por `codex.real()`, sin contar su shim. Lo usan igual `generar.planear()` y
+  `al_dia()` (las reglas), `instalar.planear()` (hooks, skills, MCP), el reparto de skills y `doctor`. Uno que se
+  permite y no está no recibe nada (ni sus reglas: así no se crea `~/.gemini` ni `~/.codex`), `doctor` lo dice como
+  `info`, y la siguiente sincronización lo monta cuando aparece.
+- **Las tres maneras de agy:**
+  - sin agy;
+  - por su cuenta: reglas (`plantillas/agente-agy.md`), hooks con el cortafuegos, skills curadas y MCP del catálogo;
+  - como ejecutor de Claude (`solo_encargos|agy`, que exige `claude` en `agentes|`): solo sus reglas
+    (`plantillas/agente-agy-encargos.md`, un bloque corto) y sus hooks. El cortafuegos le niega todo fuera de los
+    encargos del plugin agy y, dentro, las herramientas MCP. `doctor` avisa si falta el plugin (`instalar.plugin_agy()`).
+- **figma-puente**, solo si el catálogo (`Cerebro/mcp.json`) le da Figma a Codex o a Claude, que son a quienes se lo
+  pasa (`instalar.figma_por_puente()`). Entonces, el punto de Figma (`plantillas/agente-agy-figma.md`) se añade a las
+  reglas de agy, y el texto sale igual que con la plantilla de antes, de una pieza. Si el catálogo está pero no se deja
+  leer, sigue como estaba: una caída de la Drive no cambia las reglas.
+- **Al instalar se eligen:** `agentes init --agentes … --solo-encargos agy --sin-agy …` y las mismas opciones en
+  `bootstrap.sh`. Van a una `maquina.conf` nueva; con una ya hecha, no la cambian y lo dicen. Una combinación que
+  `maquina.conf` rechazaría (`maquina.errores_de_agentes()`) no se escribe.
+- **El temporizador** (`agentes mantener` cada 2 h) va en launchd (macOS) o en el systemd de usuario (Linux). Sin
+  ninguno de los dos (`instalar.temporizador_posible()`), `doctor` avisa: un cron o `agentes sincronizar` a mano.
+
 ---
 
 ## 6. Inventario de componentes y módulos

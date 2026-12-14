@@ -8,9 +8,12 @@
 - Codex: lo suyo está en codex.py (config.toml, hooks.json, reglas, skills y shim), si está instalado.
 - El temporizador agentes-mantener: systemd de usuario en Linux, launchd en la Mac.
 
-Solo para los agentes que se permiten en la máquina («agentes|…» en maquina.conf), y nada dentro de la Drive:
-si ~/.claude/settings.json es un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca. Donde
-agy va solo en encargos de Claude («solo_encargos|agy»), de agy solo se ponen los hooks.
+Claude Code es el centro: se da por instalado y siempre recibe lo suyo. agy y Codex reciben algo solo si se permiten
+en la máquina («agentes|…» en maquina.conf) y además están instalados (aqui): uno que se permite y no está no recibe
+nada, y la próxima sincronización lo monta cuando aparezca. Nada va dentro de la Drive: si ~/.claude/settings.json es
+un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca. Donde agy va solo en encargos de Claude
+(«solo_encargos|agy»), de agy solo se ponen los hooks. figma-puente, solo si el catálogo le da Figma a Codex o a
+Claude, que son a quienes se lo pasa (figma_por_puente).
 
 Todo idempotente. Se escribe solo lo que cambia, de forma atómica, y la primera vez que se pisa un
 archivo hecho a mano queda una copia «.antes-agentes» al lado.
@@ -51,9 +54,25 @@ def agy_instalado() -> bool:
     return shutil.which("agy") is not None or os.path.isdir(os.path.join(dir_gemini(), "antigravity-cli"))
 
 
+def instalado(agente: str) -> bool:
+    """¿Está ese agente en esta máquina? agy, por agy_instalado(); Codex, si el kit encuentra el de verdad (codex.real,
+    sin contar su shim). Claude Code se da por instalado: es el centro, y si falta, el doctor da un fallo."""
+    if agente == "agy":
+        return agy_instalado()
+    if agente == "codex":
+        from . import codex
+        return codex.real() is not None
+    return True
+
+
+def aqui(agente: str, maquina) -> bool:
+    """Se permite en esta máquina («agentes|…») y está instalado: solo entonces recibe algo del kit (sus reglas, sus
+    hooks, sus skills, sus MCP). Lo deciden igual sincronizar, el doctor y el reparto de skills."""
+    return maquina.permite(agente) and instalado(agente)
+
+
 def agy_aqui(maquina) -> bool:
-    """agy se permite en esta máquina y está instalado: lo que deciden igual sincronizar, doctor y el reparto de skills."""
-    return maquina.permite("agy") and agy_instalado()
+    return aqui("agy", maquina)
 
 
 def skills_a_agy(maquina) -> bool:
@@ -178,6 +197,14 @@ def hooks_agy() -> Optional[Cambio]:
 
 def dir_plugin_agy() -> str:
     return os.environ.get("AGY_PLUGIN_CONFIG_DIR") or os.path.expanduser("~/.config/agy-plugin")
+
+
+def plugin_agy() -> bool:
+    """¿Tiene Claude Code el plugin agy (elchamoluso/agy-plugin-cc) instalado y activado para el usuario? Sin él, con
+    «solo_encargos|agy», agy no recibe ningún encargo. Vale cualquier marketplace: el plugin se llama «agy»."""
+    instalados = _leer_json(os.path.join(claude.dir_claude(), "plugins", "installed_plugins.json")) or {}
+    activos = {k for k, v in (claude.ajustes_usuario().get("enabledPlugins") or {}).items() if v}
+    return any(k.split("@", 1)[0] == "agy" and k in activos for k in (instalados.get("plugins") or {}))
 
 
 def puerta_plugin_agy(maquina) -> Optional[Cambio]:
@@ -385,6 +412,18 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
             f"+{len(enlazar) + len(copiar)} −{len(quitar)}", ruta, aplicar)
 
 
+def figma_por_puente(maquina) -> bool:
+    """¿Tiene agy a quién pasarle Figma? figma-puente se lo da a Codex o a Claude, así que el catálogo tiene que darle a
+    alguno de los dos un MCP de Figma. Si el catálogo está pero no se deja leer (la Drive caída, un JSON roto), sigue lo
+    de siempre: una caída no tiene que cambiar las reglas de agy. Sin catálogo, no hay Figma."""
+    from . import mcp
+    cat = mcp.catalogo(maquina)
+    if cat is None:
+        return bool(mcp.ruta_catalogo(maquina) or maquina.fallo_drive())
+    servidores = mcp.servidores_de(cat)
+    return any("mcp.figma.com" in (s.url or "") for a in ("codex", "claude") for s in mcp.para(a, servidores))
+
+
 def puente_figma() -> Optional[Cambio]:
     """~/.local/bin/figma-puente → bin/figma-puente: Figma para agy a través de Codex o de Claude."""
     enlace = os.path.expanduser("~/.local/bin/figma-puente")
@@ -510,6 +549,18 @@ def _temporizador_launchd() -> Optional[Cambio]:
     return ("temporizador agentes-mantener (launchd, cada 2 h y al entrar)", ruta, aplicar)
 
 
+def temporizador_posible() -> bool:
+    """¿Hay aquí con qué poner el temporizador? launchd en la Mac, o el systemd de usuario en Linux. Sin ninguno (un
+    contenedor, WSL sin systemd, otro sistema), temporizador() no tiene nada que hacer y nada pone al día las reglas
+    solo: el doctor lo avisa. Con AGENTES_SIN_TEMPORIZADOR (los tests), no se mira."""
+    if os.environ.get("AGENTES_SIN_TEMPORIZADOR") == "1":
+        return True
+    plataforma = os.environ.get("AGENTES_PLATAFORMA") or sys.platform
+    if plataforma == "darwin":
+        return True
+    return plataforma.startswith("linux") and bool(shutil.which("systemctl")) and os.path.isdir("/run/systemd/system")
+
+
 def temporizador() -> Optional[Cambio]:
     """agentes-mantener: el timer del systemd de usuario en Linux, o el agente de launchd en la Mac. Los tests lo
     apagan (AGENTES_SIN_TEMPORIZADOR) o eligen el sistema (AGENTES_PLATAFORMA)."""
@@ -518,8 +569,7 @@ def temporizador() -> Optional[Cambio]:
     plataforma = os.environ.get("AGENTES_PLATAFORMA") or sys.platform
     if plataforma == "darwin":
         return _temporizador_launchd()
-    if (not plataforma.startswith("linux") or not shutil.which("systemctl")
-            or not os.path.isdir("/run/systemd/system")):
+    if not temporizador_posible():
         return None
     d = dir_systemd()
     servicio = os.path.join(d, "agentes-mantener.service")
@@ -548,7 +598,8 @@ def planear(maquina=None) -> List[Cambio]:
         # Solo en encargos de Claude («solo_encargos|agy»): sus reglas (generar.py) y sus hooks, que llevan el
         # cortafuegos. Ni skills, ni MCP del catálogo, ni figma-puente.
         agy = ([hooks_agy()] if maquina.solo_en_encargos("agy")
-               else [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina), puente_figma()])
+               else [hooks_agy(), skills_agy(maquina), mcp.planear_agy(maquina),
+                     puente_figma() if figma_por_puente(maquina) else None])
     if maquina.permite("agy"):
         agy.append(puerta_plugin_agy(maquina))
     return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]

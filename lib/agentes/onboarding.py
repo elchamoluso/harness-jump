@@ -106,18 +106,29 @@ def init_maquina(
     maquina_id: Optional[str] = None,
     dev: str = "~/dev",
     agentes: Optional[str] = None,
+    solo_encargos: Optional[str] = None,
+    sin_agy: Optional[str] = None,
     mantenedora: bool = False,
     brain_template: bool = False,
     force: bool = False,
 ) -> Dict[str, object]:
-    """Write `~/.config/agentes/maquina.conf` atomically and optionally bootstrap `Cerebro/`."""
+    """Write `~/.config/agentes/maquina.conf` atomically and optionally bootstrap `Cerebro/`.
+
+    The agents (`agentes|`), the agents that only work on Claude's jobs (`solo_encargos|`) and the projects agy stays
+    out of (`sin_agy|`) go into a new conf only: an existing one keeps its lines (`sin_aplicar` says which were not
+    applied). A combination that `maquina.conf` would reject raises ValueError, and nothing is written."""
     conf_path = ruta_conf()
     existed = os.path.isfile(conf_path)
     wrote_conf = False
     drive_added = False
     cerebro_dir: Optional[str] = None
 
+    pedidas = {k: v for k, v in (("agentes", agentes), ("solo_encargos", solo_encargos), ("sin_agy", sin_agy)) if v}
+    sin_aplicar: List[str] = []
     if force or not existed:
+        errores = mod_maquina.errores_de_agentes(agentes, solo_encargos, "agentes init")
+        if errores:
+            raise ValueError("; ".join(errores))
         # Sin --maquina, el id de gws-cuentas, como en install.sh: así las dos herramientas llaman igual a la máquina.
         mid = (maquina_id or mod_maquina.id_de_gcuentas() or socket.gethostname() or "workstation").strip()
         drive_path = _absoluta(drive) if drive else detectar_drive()
@@ -129,14 +140,14 @@ def init_maquina(
             lines.extend(_lineas_montaje(drive_path))
         lines.append(f"dev|{dev}")
         lines.append(f"mantenedora|{'si' if mantenedora else 'no'}")
-        if agentes:
-            lines.append(f"agentes|{agentes}")
+        lines.extend(f"{k}|{v}" for k, v in pedidas.items())
         atomic_write_text(conf_path, "\n".join(lines) + "\n", mode=0o644)
         wrote_conf = True
         if drive_path:
             # El Cerebro, donde lo buscarán los demás comandos: el de la configuración recién escrita.
             cerebro_dir = mod_maquina.cargar().cerebro
     else:
+        sin_aplicar = [f"{k}|{v}" for k, v in pedidas.items()]
         existente = mod_maquina.cargar()
         mid = existente.id
         drive_path = existente.drive
@@ -176,4 +187,5 @@ def init_maquina(
         "drive": drive_path,
         "cerebro": cerebro_dir,
         "brain_files": brain_files,
+        "sin_aplicar": sin_aplicar,
     }

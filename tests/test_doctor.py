@@ -294,8 +294,8 @@ class AgySinInstalar(Entorno):
         self.assertFalse(os.path.exists(os.path.join(self.gemini, "config")))
         self.assertFalse(os.path.lexists(os.path.join(self.home, ".local", "bin", "figma-puente")))
         self.assertEqual(self.fallos_de_agy(), [])
-        self.assertIn("agy no está instalado aquí: cuando lo esté, «agentes sincronizar» le pone sus hooks, sus skills "
-                      "y figma-puente", [x.texto for x in lineas(cargar())])
+        self.assertIn("agy no está instalado aquí: cuando lo esté, «agentes sincronizar» le pone sus reglas, sus hooks, "
+                      "sus skills y sus MCP", [x.texto for x in lineas(cargar())])
 
     def test_con_gemini_cli_y_sin_agy_tampoco(self):
         escribir(os.path.join(self.gemini, "oauth_creds.json"), "{}")      # la carpeta de Gemini CLI, sin agy
@@ -306,6 +306,8 @@ class AgySinInstalar(Entorno):
 
     def test_con_agy_una_pasada_lo_deja_todo(self):
         os.makedirs(os.path.join(self.gemini, "antigravity-cli"))           # la carpeta que crea agy al usarse
+        escribir(self.u("Cerebro", "mcp.json"), json.dumps({"servidores": {    # Figma para Codex: figma-puente
+            "figma": {"url": "https://mcp.figma.com/mcp", "alcance": ["*"], "agentes": ["codex"]}}}))
         self.sincronizar()
         self.assertEqual([que for que, _, _ in instalar.planear(cargar())], [])
         self.assertTrue(os.path.isfile(os.path.join(self.gemini, "config", "hooks.json")))

@@ -23,6 +23,43 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 
 ---
 
+## One harness, three agents
+
+Claude Code is the centre: it is required, and it always gets the rules, the memory, the start hook and the guardian.
+Codex and agy are optional. The kit sets up only the agents a machine allows (`agentes|…` in
+`~/.config/agentes/maquina.conf`; by default, all three) **and** has installed. One that is allowed but not installed
+gets nothing, `agentes doctor` notes it, and the next `agentes sincronizar` sets it up once it is there.
+
+| Agent | Role | What the kit gives it |
+|---|---|---|
+| Claude Code | Required, at the centre | Rules, memory, the `SessionStart` hook, the guardian's `permissions.deny` rules and the MCP servers of your catalog |
+| OpenAI Codex | Optional | Rules, hooks, `execpolicy` rules, skills and MCP servers (its `config.toml` needs Python 3.11+) |
+| agy (Antigravity CLI) | Optional, in one of three ways | See below |
+
+agy comes in one of three ways:
+
+1. **No agy.** Don't install it, or leave it out of `agentes|` (`--agentes claude,codex`).
+2. **agy on its own** (the default when it is installed): its rules, hooks with the firewall, curated skills and the
+   MCP servers of your catalog. Claude can also hand it work through the
+   [agy plugin](https://github.com/elchamoluso/agy-plugin-cc).
+3. **agy as Claude's executor** (`solo_encargos|agy`, or `--solo-encargos agy` when installing): agy works only on the
+   jobs Claude gives it through the [agy plugin](https://github.com/elchamoluso/agy-plugin-cc), while Claude plans and
+   checks. Outside a job its firewall denies every tool; inside one it writes only within the job's folders, and MCP
+   tools and `git push` are denied. The kit gives it a short block of rules and its hooks, nothing else. It needs
+   `claude` in `agentes|` and the plugin, which you install from your own terminal (agents are not allowed to install
+   plugins), and then `/agy:setup` inside Claude Code:
+
+   ```bash
+   claude plugin marketplace add elchamoluso/agy-plugin-cc
+   claude plugin install agy@agy-marketplace --scope user
+   ```
+
+Projects agy must stay out of (for privacy or GDPR reasons) go in `sin_agy|ClientA,ClientB` (`--sin-agy`): no jobs
+in their folders, no tools that touch them, and none of their context in its start hook. And agy's rules mention
+`figma-puente` (Figma through Codex or Claude) only when your MCP catalog gives Figma to Codex or Claude.
+
+---
+
 ## 4-Layer Architecture
 
 1. **Cloud Control Plane (`templates/brain/` → `SharedDrives/Cerebro/`)**
@@ -112,6 +149,9 @@ curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/boots
 - `--ensayo` (dry run) says what it would do and changes nothing.
 - `--modulos gws-cuentas,graphify-global` adds modules (`skillspector` always goes before `security-audit`).
 - `--drive <folder>` takes a local folder instead of Google Drive (see below).
+- `--agentes claude,codex`, `--solo-encargos agy` and `--sin-agy ClientA,ClientB` choose the agents and how agy comes
+  in ([One harness, three agents](#one-harness-three-agents)). They go into a new `maquina.conf`: if there is one
+  already, it is left as it is, and the installer says which lines to change.
 - `--si` applies the agents' rules without asking. With no terminal to ask in, it shows them and leaves them for you.
 - `bash bootstrap.sh --ayuda` lists every option. To read it before running it, save it with `curl -o` first.
 
@@ -165,7 +205,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | Command | Purpose |
 |---|---|
 | `agentes demo` | Runs a 10-check offline verification in a temporary sandbox |
-| `agentes init [--drive PATH] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/`. `PATH` can be a Google Drive mount or any local folder |
+| `agentes init [--drive PATH] [--agentes A,B] [--solo-encargos agy] [--sin-agy P,Q] [--brain-template]` | Creates `~/.config/agentes/maquina.conf` and optionally bootstraps `Cerebro/`. `PATH` can be a Google Drive mount or any local folder. It refuses a combination of agents `maquina.conf` would reject, and writes nothing then |
 | `agentes doctor [--json]` | Checks the install on this machine: every failure and warning says what to run to fix it, and it warns when a CLI's version is not one the kit was tested with, and when an agent's credential file is not yours alone (it looks at the permissions, never at the contents, and changes nothing) |
 | `agentes actualizar [--ensayo] [--si] [--modulos A,B]` | Updates harness-jump with one command: a fast-forward of the clone from GitHub (it stops if the clone has changes of yours), what changed, and the install again with this machine's modules |
 | `agentes surfaces [--json]` | Prints the declarative `SurfaceSpec` matrix across supported CLIs |

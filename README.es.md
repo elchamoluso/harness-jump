@@ -23,6 +23,44 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 
 ---
 
+## Un harness, tres agentes
+
+Claude Code es el centro: es obligatorio y siempre recibe las reglas, la memoria, el hook de inicio y el guardián.
+Codex y agy son opcionales. El kit monta solo los agentes que la máquina permite (`agentes|…` en
+`~/.config/agentes/maquina.conf`; por defecto, los tres) **y** que están instalados. Uno que se permite y no está
+instalado no recibe nada, `agentes doctor` lo apunta, y el siguiente `agentes sincronizar` lo monta en cuanto esté.
+
+| Agente | Papel | Qué le da el kit |
+|---|---|---|
+| Claude Code | Obligatorio, en el centro | Reglas, memoria, el hook `SessionStart`, las reglas `permissions.deny` del guardián y los servidores MCP de tu catálogo |
+| OpenAI Codex | Opcional | Reglas, hooks, reglas `execpolicy`, skills y servidores MCP (su `config.toml` necesita Python 3.11 o más) |
+| agy (Antigravity CLI) | Opcional, de una de tres maneras | Mira abajo |
+
+agy entra de una de tres maneras:
+
+1. **Sin agy.** No lo instales, o déjalo fuera de `agentes|` (`--agentes claude,codex`).
+2. **agy por su cuenta** (lo de siempre cuando está instalado): sus reglas, los hooks con el cortafuegos, las skills
+   curadas y los servidores MCP de tu catálogo. Claude también puede pasarle trabajo con el
+   [plugin agy](https://github.com/elchamoluso/agy-plugin-cc).
+3. **agy como ejecutor de Claude** (`solo_encargos|agy`, o `--solo-encargos agy` al instalar): agy solo trabaja en los
+   encargos que le da Claude con el [plugin agy](https://github.com/elchamoluso/agy-plugin-cc), y Claude planifica y
+   revisa. Fuera de un encargo, su cortafuegos le niega todas las herramientas; dentro, solo escribe en las carpetas del
+   encargo, y se le niegan las herramientas MCP y `git push`. El kit le pone un bloque corto de reglas y sus hooks, y
+   nada más. Necesita `claude` en `agentes|` y el plugin, que instalas tú desde tu terminal (los agentes no pueden
+   instalar plugins), y después `/agy:setup` dentro de Claude Code:
+
+   ```bash
+   claude plugin marketplace add elchamoluso/agy-plugin-cc
+   claude plugin install agy@agy-marketplace --scope user
+   ```
+
+Los proyectos con los que agy no debe trabajar (por privacidad o por el RGPD) van en `sin_agy|ClienteA,ClienteB`
+(`--sin-agy`): ni encargos en sus carpetas, ni herramientas que las toquen, ni su contexto en el hook de inicio. Y las
+reglas de agy nombran `figma-puente` (Figma a través de Codex o de Claude) solo cuando tu catálogo de MCP le da Figma a
+Codex o a Claude.
+
+---
+
 ## Arquitectura en 4 capas
 
 1. **Plano de Control en la Nube (`templates/brain/` → `SharedDrives/Cerebro/`)**
@@ -111,6 +149,9 @@ curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/boots
 - `--ensayo` dice lo que haría y no cambia nada.
 - `--modulos gws-cuentas,graphify-global` añade módulos (`skillspector` va siempre antes que `security-audit`).
 - `--drive <carpeta>` usa una carpeta local en lugar de Google Drive (mira más abajo).
+- `--agentes claude,codex`, `--solo-encargos agy` y `--sin-agy ClienteA,ClienteB` eligen los agentes y cómo entra agy
+  ([Un harness, tres agentes](#un-harness-tres-agentes)). Van a una `maquina.conf` nueva: si ya la hay, se queda como
+  está, y el instalador dice qué líneas cambiar.
 - `--si` aplica las reglas de los agentes sin preguntar. Sin una terminal donde preguntarte, te las enseña y las deja
   para ti.
 - `bash bootstrap.sh --ayuda` dice todas las opciones. Para leerlo antes de ejecutarlo, guárdalo primero con

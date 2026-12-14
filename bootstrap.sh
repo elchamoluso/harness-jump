@@ -17,6 +17,11 @@
 #                      Los apunta en ~/.config/agentes/modulos, y al repetirlo se vuelven a instalar, para ponerlos al día
 #   --drive RUTA       la raíz de Google Drive, o una carpeta local cuyas subcarpetas son tus proyectos
 #   --maquina ID       el nombre de esta máquina (por defecto, el de gws-cuentas o el hostname)
+#   --agentes A,B      los agentes que se permiten aquí: claude,agy,codex (por defecto, los tres). Claude Code es el
+#                      centro; agy y Codex, opcionales: el kit monta solo los que se permiten y están instalados
+#   --solo-encargos agy  agy solo trabaja en encargos de Claude, con el plugin agy (necesita claude y agy)
+#   --sin-agy P,Q      los proyectos con los que agy no trabaja aquí, por el RGPD (nombres del mapa)
+#                      (--agentes, --solo-encargos y --sin-agy van a una maquina.conf nueva: si ya la hay, no se tocan)
 #   --brain-template   crea el Cerebro desde templates/brain, sin pisar nada de lo que ya tenga
 #   --dir RUTA         dónde va el clon (por defecto, ~/dev/harness-jump)
 #   --repo URL         de dónde se clona (por defecto, https://github.com/elchamoluso/harness-jump.git)
@@ -106,6 +111,7 @@ ordenar_modulos() {
 main() {
     ENSAYO=no SINCRONIZAR=preguntar CON_GH=no BRAIN=no
     MODULOS="" DRIVE="" MAQUINA="" RAMA=main REPO=$REPO_DEFECTO DIR=$HOME/dev/harness-jump
+    PERMITIDOS="" SOLO_ENCARGOS="" SIN_AGY=""
     while [ $# -gt 0 ]; do
         case $1 in
             --ensayo) ENSAYO=si ;;
@@ -113,7 +119,7 @@ main() {
             --sin-sincronizar) SINCRONIZAR=no ;;
             --gh) CON_GH=si ;;
             --brain-template) BRAIN=si ;;
-            --modulos | --drive | --maquina | --dir | --repo | --rama)
+            --modulos | --drive | --maquina | --dir | --repo | --rama | --agentes | --solo-encargos | --sin-agy)
                 [ $# -ge 2 ] && [ -n "$2" ] || fallo "$1 necesita un valor"
                 case $1 in
                     --modulos) MODULOS=$2 ;;
@@ -122,6 +128,9 @@ main() {
                     --dir) DIR=$2 ;;
                     --repo) REPO=$2 ;;
                     --rama) RAMA=$2 ;;
+                    --agentes) PERMITIDOS=$2 ;;
+                    --solo-encargos) SOLO_ENCARGOS=$2 ;;
+                    --sin-agy) SIN_AGY=$2 ;;
                 esac
                 shift ;;
             --ayuda | --help | -h) ayuda; exit 0 ;;
@@ -214,6 +223,9 @@ main() {
     [ "$BRAIN" = si ] && init_args+=(--brain-template)
     if [ ! -f "$CONF" ]; then
         [ -n "$MAQUINA" ] && init_args+=(--maquina "$MAQUINA")
+        [ -n "$PERMITIDOS" ] && init_args+=(--agentes "$PERMITIDOS")
+        [ -n "$SOLO_ENCARGOS" ] && init_args+=(--solo-encargos "$SOLO_ENCARGOS")
+        [ -n "$SIN_AGY" ] && init_args+=(--sin-agy "$SIN_AGY")
         if [ "$ENSAYO" = si ]; then
             paso "crearía $CONF con «agentes init${init_args[*]+ ${init_args[*]}}»"
         else
@@ -223,6 +235,8 @@ main() {
     else
         paso "ya hay $CONF: no la cambio"
         [ -z "$MAQUINA" ] || nota "--maquina no se aplica: para cambiarla, «agentes init --force --maquina ${MAQUINA}»"
+        [ -z "${PERMITIDOS}${SOLO_ENCARGOS}${SIN_AGY}" ] ||
+            nota "--agentes, --solo-encargos y --sin-agy no se aplican: cámbialos en ${CONF} (agentes|, solo_encargos|, sin_agy|) y repite"
         if [ ${#init_args[@]} -gt 0 ]; then
             if [ "$ENSAYO" = si ]; then
                 paso "agentes init ${init_args[*]} (solo le añadiría la Drive si le falta, y rellenaría el Cerebro)"

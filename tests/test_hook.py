@@ -161,6 +161,8 @@ class Instalar(Entorno):
                  json.dumps({"entries": [{"path": "/otra/cosa"}]}))
 
     def test_aplica_y_es_idempotente(self):
+        escribir(self.u("Cerebro", "mcp.json"), json.dumps({"servidores": {     # Figma para Codex: figma-puente
+            "figma": {"url": "https://mcp.figma.com/mcp", "alcance": ["*"], "agentes": ["codex"]}}}))
         cambios = instalar.planear()
         self.assertEqual(len(cambios), 6)          # hook, modo AGENTS.md y reglas del guardián de Claude; hook,
                                                    # skills y figma-puente de agy
