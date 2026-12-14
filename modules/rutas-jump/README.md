@@ -315,7 +315,9 @@ nada: copia el comando al portapapeles cuando haces clic. Los modificadores con 
 `--dangerously-skip-permissions`) se quedan en la memoria del navegador y vuelven a su valor por defecto al cerrarlo.
 
 `python3 empaquetar-extension.py` deja el zip para la Chrome Web Store en `dist/` (sin la `key`, que la tienda no
-acepta). Las notas para agentes están en `extension/AGENTS.md`.
+acepta). Instalada desde la tienda, el ID lo pone ella, y rutas-jump la acepta igual. Lo que se rellena en la tienda
+está en [`tienda/ficha.md`](tienda/ficha.md), y su política de privacidad, en [`tienda/privacy.md`](tienda/privacy.md).
+Las notas para agentes están en `extension/AGENTS.md`.
 
 ---
 
@@ -378,6 +380,7 @@ serve-dashboard.js      Sirve el dashboard por HTTP, y la API de la extensión (
 resolver.js             De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
 extension/              La extensión de Chrome (MV3): panel lateral, botón en la página, opciones e idiomas
 marca-extension.sh      Copia la marca de design/ a extension/ (--comprobar: que esté al día)
+tienda/                 La ficha de la Chrome Web Store y la política de privacidad de la extensión
 empaquetar-extension.py El zip de la extensión para la Chrome Web Store, en dist/
 dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
 src/                    UI React + React Spectrum (edítala aquí)

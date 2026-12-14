@@ -43,6 +43,8 @@ async function arrancar() {
   document.title = t('opciones_titulo');
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   $('id-extension').textContent = chrome.runtime.id;
+  // Sin «key» en el manifest (el paquete de la tienda la quita), el ID no sale de ella: lo pone la tienda.
+  if (!chrome.runtime.getManifest().key) $('id-ayuda').textContent = t('opciones_id_ayuda_tienda');
 
   const a = await servidor.ajustes();
   $('puerto').value = a.puerto;

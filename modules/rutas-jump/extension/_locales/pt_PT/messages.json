@@ -498,6 +498,9 @@
   "opciones_id_ayuda": {
     "message": "O Chrome obtém-no da chave do manifest.json: é o mesmo em todos os computadores."
   },
+  "opciones_id_ayuda_tienda": {
+    "message": "É atribuído pela Chrome Web Store: é o mesmo em todos os computadores onde instalar a extensão a partir da loja."
+  },
   "opciones_privacidad": {
     "message": "Privacidade"
   },

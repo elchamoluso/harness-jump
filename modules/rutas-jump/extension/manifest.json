@@ -3,7 +3,7 @@
   "name": "__MSG_nombre__",
   "short_name": "harness-jump",
   "description": "__MSG_descripcion__",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2iah4kXBvA7RRCk3kA22hyPFwnFyEdskZRD7KT3yhhsaHilkKFjEgWTZ+T5DCF4kn7V0wKgxct6RAHq1iLeX9w3MDiAkOFl5rDHQfg8sdT3Xo79IH1WaXxlf2MRaK3+uNh3ortNx+shTH3KS/I0fEEDxbdO8zP6JjLzuiZGYngoko2duckWNBXVmKpBzq3bMBLVic3+kLKofUF+msSd0Cgpel0SCEfe6L2BeggqTPzois7RrO+JuihJ5eAP8aR2Z2DWY8z5lbiU3F1CpFPDk6Gf8MGm2TxOeUiRXnx1ITnu5KMW1Q0bYHcWjG9ZlUm33fr6MuAERxy4+A2CrPOycfwIDAQAB",
