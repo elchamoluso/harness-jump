@@ -22,6 +22,8 @@
 #   --accent C     Color de acento en lugar del turquesa de la marca, p.ej. "#0070f3".
 #   --yes          No preguntar; usa lo detectado/los flags.
 #   --no-shell     No tocar ~/.bashrc / ~/.zshrc (solo config + generar).
+#   --reiniciar    Si el servidor del dashboard está en marcha, lo reinicia con el código nuevo (bootstrap.sh lo
+#                  pasa al instalar y al actualizar). Si no lo está, no lo arranca.
 #   --help         Muestra esta ayuda.
 set -e
 
@@ -62,7 +64,7 @@ for c in $CLAVES; do printf -v "ANTES_$c" '%s' "${!c}"; done
 
 # ---------- flags ----------
 print_help() { awk 'NR>1 && /^#/{sub(/^# ?/,"");print;next} NR>1{exit}' "$0"; }
-ASSUME_YES=false; DO_SHELL=true; BASE_FROM_FLAG=false
+ASSUME_YES=false; DO_SHELL=true; BASE_FROM_FLAG=false; REINICIAR=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --base)   RUTAS_BASE="${2:?--base requiere una ruta}"; BASE_FROM_FLAG=true; shift 2 ;;
@@ -72,6 +74,7 @@ while [ $# -gt 0 ]; do
         --accent) RUTAS_ACCENT="${2:?--accent requiere un color}"; shift 2 ;;
         --yes|-y) ASSUME_YES=true; shift ;;
         --no-shell) DO_SHELL=false; shift ;;
+        --reiniciar) REINICIAR=true; shift ;;
         --help|-h) print_help; exit 0 ;;
         *) echo "Flag desconocido: $1" >&2; exit 2 ;;
     esac
@@ -268,6 +271,14 @@ if [ "$DO_SHELL" = true ]; then
     echo "  ✓ Cableado $RC (backup en $RC.rutasjump.bak)"
 else
     echo "  (--no-shell: no se tocó ningún rc)"
+fi
+
+# ---------- el servidor, con el código nuevo ----------
+# Con --reiniciar, el servidor de este módulo que esté en marcha se reinicia con su dueño (rutas-jump-reiniciar, en
+# rutas.lib.sh). Sin set -e: un fallo aquí es un aviso, no una instalación fallida.
+if [ "$REINICIAR" = true ]; then
+    ( set +e; RUTAS_DIR="$REPO_DIR"; RUTAS_PORT="$RUTAS_PORT"; . "$REPO_DIR/rutas.lib.sh"; rutas-jump-reiniciar ) \
+        || echo "  AVISO: no pude reiniciar el servidor; hazlo tú con rutas-jump-stop y rutas-jump." >&2
 fi
 
 # Lo que se imprime para copiar y pegar, entre comillas simples (en el crontab, además, % es especial).

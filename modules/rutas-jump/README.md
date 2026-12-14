@@ -74,7 +74,9 @@ rutas-jump      # abre el dashboard en el navegador
 bash install.sh --base "/ruta/a/tu/carpeta" --yes
 ```
 
-Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" · --yes · --no-shell`.
+Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" · --yes · --no-shell · --reiniciar`.
+Con `--reiniciar`, si el servidor del dashboard está en marcha, lo reinicia con el código nuevo (no lo arranca si
+está parado). Lo pasa `bootstrap.sh` de harness-jump al instalar y al actualizar (`agentes actualizar`).
 
 ---
 
@@ -204,6 +206,7 @@ ficheros del manifiesto, nunca su contenido.
 |---|---|
 | `rutas-jump` | Regenera, sirve y abre el dashboard en el navegador |
 | `rutas-jump-stop` | Detiene el servidor |
+| `rutas-jump-reiniciar` | Si está en marcha, lo reinicia con el código nuevo, con su dueño (la unidad, el LaunchAgent o el modo nohup); si está parado, no lo arranca |
 | `rutas-jump-build` | Solo regenera el HTML (sin servir) — **solo node** |
 | `rutas-jump-rebuild` | Recompila el bundle React Spectrum desde `src/` — **solo para desarrollar la UI (requiere npm)** |
 

@@ -75,6 +75,13 @@ rutas-jump() {
     elif command -v open >/dev/null 2>&1; then open "$url"; fi
 }
 
+# El servidor de ESTE módulo en el modo nohup: «node <RUTAS_DIR>/serve-dashboard.js», con la ruta escapada para la
+# expresión regular. Con «serve-dashboard.js» a secas, pkill -f mataba también el de otro clon, o un editor que
+# tuviera abierto el archivo. (En la lista de sed, «[» va al final: «[.» abriría un símbolo de intercalación.)
+_rutas_patron() {
+    printf '%s' "^([^ ]*/)?node $(printf '%s' "$RUTAS_DIR" | sed 's/[]*.^$+?(){}|\\[]/\\&/g')/serve-dashboard\.js( |\$)"
+}
+
 # Detiene el servidor del dashboard.
 rutas-jump-stop() {
     if _rutas_tiene_unidad; then
@@ -82,14 +89,37 @@ rutas-jump-stop() {
     elif _rutas_tiene_launchd; then
         launchctl bootout "gui/$(id -u)/com.rutas-jump" 2>/dev/null && echo "✓ servicio detenido (vuelve al iniciar sesión o con rutas-jump)" || echo "(no había servidor corriendo)"
     else
-        # Solo el servidor de ESTE módulo: «node <RUTAS_DIR>/serve-dashboard.js», con la ruta escapada para
-        # la expresión regular. Con «serve-dashboard.js» a secas, pkill -f mataba también el de otro clon,
-        # o un editor que tuviera abierto el archivo. (En la lista de sed, «[» va al final: «[.» abriría un
-        # símbolo de intercalación.)
-        local patron
-        patron="^([^ ]*/)?node $(printf '%s' "$RUTAS_DIR" | sed 's/[]*.^$+?(){}|\\[]/\\&/g')/serve-dashboard\.js( |\$)"
-        pkill -f "$patron" >/dev/null 2>&1 && echo "✓ servidor detenido" || echo "(no había servidor corriendo)"
+        pkill -f "$(_rutas_patron)" >/dev/null 2>&1 && echo "✓ servidor detenido" || echo "(no había servidor corriendo)"
     fi
+}
+
+# Reinicia el servidor, si está en marcha, para que sirva el código nuevo (install.sh --reiniciar, que pasa bootstrap.sh
+# al instalar y al actualizar). Solo el de ESTE módulo y con su dueño: la unidad o el LaunchAgent, si lanzan
+# <RUTAS_DIR>/serve-dashboard.js, o el «node» del modo nohup. Si no está en marcha, no lo arranca.
+rutas-jump-reiniciar() {
+    local port="${RUTAS_PORT:-7777}" programa="$RUTAS_DIR/serve-dashboard.js" i
+    if _rutas_tiene_unidad; then
+        systemctl --user show -p ExecStart --value rutas-jump.service 2>/dev/null | grep -qF -- "$programa" \
+            || { echo "(rutas-jump.service no lanza $programa: no lo reinicio)"; return 0; }
+        systemctl --user is-active --quiet rutas-jump.service || return 0
+        systemctl --user restart rutas-jump.service || { echo "✗ no se reinició rutas-jump.service" >&2; return 1; }
+    elif _rutas_tiene_launchd; then
+        grep -qF -- "$programa" "$HOME/Library/LaunchAgents/com.rutas-jump.plist" 2>/dev/null \
+            || { echo "(com.rutas-jump no lanza $programa: no lo reinicio)"; return 0; }
+        launchctl print "gui/$(id -u)/com.rutas-jump" >/dev/null 2>&1 || return 0
+        launchctl kickstart -k "gui/$(id -u)/com.rutas-jump" >/dev/null 2>&1 \
+            || { echo "✗ no se reinició com.rutas-jump" >&2; return 1; }
+    else
+        pgrep -f "$(_rutas_patron)" >/dev/null 2>&1 || return 0
+        pkill -f "$(_rutas_patron)" >/dev/null 2>&1 || true
+        for i in $(seq 40); do   # hasta que suelte el puerto: si no, el nuevo saldría solo, con el puerto ocupado
+            pgrep -f "$(_rutas_patron)" >/dev/null 2>&1 || break
+            sleep 0.25
+        done
+        RUTAS_PORT="$port" nohup node "$programa" >"$RUTAS_DIR/.serve.log" 2>&1 </dev/null & disown 2>/dev/null
+    fi
+    _rutas_espera_health "$port" || { echo "✗ el servidor no respondió en el puerto $port" >&2; return 1; }
+    echo "✓ servidor reiniciado, con el código nuevo (puerto $port)"
 }
 
 # Solo regenera el HTML del dashboard (sin servir ni abrir).
