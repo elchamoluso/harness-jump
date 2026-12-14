@@ -45,6 +45,33 @@ class OtrasMaquinas(Entorno):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "CLAUDE.md")))
         self.assertTrue(generar.al_dia(m)["claude"])
 
+    def test_el_doctor_mira_que_el_claude_md_importe_las_reglas(self):
+        # Con reglas_claude en otro archivo, Claude Code solo las lee si su CLAUDE.md las importa.
+        m = self.conf_mas("reglas_claude|~/.claude/harness-jump.md")
+        generar.escribir({c.agente: c for c in generar.planear(m)}["claude"])
+        claude_md = os.path.join(self.home, ".claude", "CLAUDE.md")
+
+        def importa():
+            return [x for x in dict(doctor.comprobar(m))["Reglas globales"] if "importa" in x.texto]
+
+        [sin] = importa()                                      # no hay CLAUDE.md
+        self.assertEqual(sin.simbolo, "✗")
+        self.assertIn("@~/.claude/harness-jump.md", sin.remedio)
+        escribir(claude_md, "# Mis reglas\n\n```\n@~/.claude/harness-jump.md\n```\n")   # en un bloque de código no vale
+        self.assertEqual([x.simbolo for x in importa()], ["✗"])
+        escribir(claude_md, "# Mis reglas\n\n@~/.claude/harness-jump.md\n")
+        self.assertEqual([x.simbolo for x in importa()], ["✓"])
+        escribir(claude_md, "@~/.claude/otras.md\n")           # importado desde otro archivo importado
+        escribir(os.path.join(self.home, ".claude", "otras.md"), "- otra\n@harness-jump.md\n")
+        self.assertEqual([x.simbolo for x in importa()], ["✓"])
+        m = maquina.cargar()
+        with open(self.conf, encoding="utf-8") as fh:
+            sin_reglas = fh.read().replace("reglas_claude|~/.claude/harness-jump.md\n", "")
+        with open(self.conf, "w", encoding="utf-8") as fh:
+            fh.write(sin_reglas)
+        m = maquina.cargar()                                   # en su sitio de siempre, no hay nada que importar
+        self.assertEqual([x for x in dict(doctor.comprobar(m))["Reglas globales"] if "importa" in x.texto], [])
+
     def test_nada_de_los_agentes_se_escribe_en_la_drive(self):
         # La Mac enlaza ~/.claude/CLAUDE.md y settings.json al cerebro de su My Drive, que leen otras máquinas.
         cerebro_mac = os.path.join(self.drive, "MyDrive", ".claude")

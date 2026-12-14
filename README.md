@@ -111,6 +111,21 @@ Chrome extension share. Open `design/index.html` to see it live.
 
 ---
 
+## Install it with your agent
+
+Open Claude Code, Codex or any coding agent with a terminal on the machine, and tell it:
+
+> Download https://harness-jump.dev/install.md with curl to a temporary folder, read all of it and follow it.
+> Interview me before you change anything.
+
+It looks at your system first (the OS, the agents you have, Google Drive or a plain folder, an earlier install), asks
+you only what it could not see, shows you the plan with its exact commands, and changes nothing until you say yes. It
+backs up what it touches, and it ends with what is left for you, such as your logins. The prompt it follows is
+[docs/install-with-an-agent.md](docs/install-with-an-agent.md); if the site does not answer, it is also at
+`https://raw.githubusercontent.com/elchamoluso/harness-jump/main/docs/install-with-an-agent.md`.
+
+---
+
 ## Quickstart (30 seconds, zero credentials)
 
 ```bash
@@ -214,7 +229,7 @@ agentes init --drive ~/work --brain-template     # ~/work/Cerebro, and ~/work/<p
 | `agentes eval [suite] [--harness DIR] [--rollouts N]` | Runs decoupled behavioral evals (`None` on technical errors) with baseline comparison |
 | `agentes reflexionar [--harness DIR] [--eval-suite S] [--mode isolated\|sequential] [--aplicar]` | Runs *Propose → Probe → Compose*: a proposal is adopted only when the eval suite measures an improvement (no suite, no adoption), and each run goes to the project's `EXPERIENCE.md` with what was measured and at most one lesson (cue, lesson, evidence, confidence) or `NO_ENTRY`, plus an index of the adopted lessons. Exits 1 when there was something to try and nothing improved. Proposals are probed one after another (`isolated`, formerly called `parallel`); when two or more win alone, they are also measured together and adopted together only if the mix beats the best one, otherwise only the best is adopted. A memory note updates `MEMORY.md` inside the sandbox too, so what is adopted is exactly what was measured |
 | `agentes [contexto] [path] [--json]` | Shows resolved project, Drive cascade, memory, handoffs, and MCP status |
-| `agentes sincronizar [--ensayo]` | Atomically compiles global instructions, hooks, rules, and curated skills |
+| `agentes sincronizar [--ensayo\|--diff]` | Atomically compiles global instructions, hooks, rules, and curated skills; `--diff` shows the text that would change, without writing |
 | `agentes skill escanear\|instalar <origin> [--skill N] [--ruta P] [--ref R] [--llm]` | Copies a skill (a local folder or an `https://` git repo) to a quarantine, scans it with SkillSpector and says what it found; `instalar` installs it if it passes, for Claude, Codex and agy. Exit 0 safe, 1 caution (installed), 3 blocked, 2 error. `instalar` is only for you (an agent is refused), and `--forzar` only in your own terminal |
 | `agentes skill revisar [names] [--informe F]` · `aceptar <name>` · `quitar <name>` · `reglas` | Scans the skills already installed (Claude's, its plugins', Codex's and agy's) · lets one that failed pass, by your hand · removes one the guardian installed, from Claude, Codex and agy (you only) · prints the guardian's `permissions.deny` for a `settings.json` you keep by hand |
 | `agentes revisar [--proyecto P]` | Audits the entire Drive for missing `AGENTS.md`, broken links, stray handoffs, or invalid skills/subagents |

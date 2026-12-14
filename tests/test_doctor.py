@@ -160,7 +160,8 @@ class RemediosQueSirven(Entorno):
 
     def test_desde_un_clon_se_nombra_su_ruta(self):
         self.con_avisos_de_graphify()
-        remedios = self.remedios()
+        with mock.patch.object(doctor.sys, "platform", "linux"):
+            remedios = self.remedios()
         self.assertIn(bonita(os.path.join(KIT, "modules", "gws-cuentas", "install.sh")), remedios)
         self.assertIn(bonita(os.path.join(KIT, "modules", "graphify-global", "install.sh")), remedios)
         self.assertIn(f"./install.sh desde {bonita(KIT)}", remedios)
@@ -184,6 +185,31 @@ class RemediosQueSirven(Entorno):
         os.symlink(otra, enlace)
         [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
         self.assertEqual(linea.simbolo, "✓")
+
+
+class ParaCadaSistema(Entorno):
+    """Lo que el doctor propone depende del sistema: en macOS no hay módulos de Linux que instalar."""
+
+    def de_modulos(self, plataforma):
+        os.environ["PATH"] = "/usr/bin:/bin"
+        with mock.patch.object(doctor.sys, "platform", plataforma):
+            return [x for x in lineas(cargar()) if "«gcuenta»" in x.texto or "«grafo»" in x.texto]
+
+    def test_en_linux_se_proponen_gws_cuentas_y_graphify_global(self):
+        self.assertEqual([x.simbolo for x in self.de_modulos("linux")], ["⚠", "⚠"])
+
+    def test_en_macos_no(self):
+        ls = self.de_modulos("darwin")
+        self.assertEqual([x.simbolo for x in ls], ["·", "·"])
+        for x in ls:
+            self.assertIn("Linux y ChromeOS", x.texto)
+
+    def test_sin_claude_code_el_remedio_es_el_instalador_de_anthropic(self):
+        os.environ["PATH"] = "/usr/bin:/bin"
+        [linea] = [x for x in lineas(cargar()) if "Claude Code no está" in x.texto]
+        self.assertEqual(linea.simbolo, "✗")
+        self.assertIn("curl -fsSL https://claude.ai/install.sh | bash", linea.remedio)
+        self.assertNotIn("npm", linea.remedio)
 
 
 def codex_de_mentira(ruta, version="0.163.0"):
@@ -226,6 +252,16 @@ class CodexEnElPath(Entorno):
         r = subprocess.run([self.shim], capture_output=True, text=True, timeout=30, env=os.environ.copy())
         self.assertEqual(r.returncode, 127)
         self.assertIn("ni en el PATH", r.stderr)
+
+    def test_si_el_codex_del_path_no_es_el_shim_lo_avisa(self):
+        def de_path():
+            return [x for x in dict(doctor.comprobar(cargar()))["Codex"] if "en el PATH es" in x.texto]
+        self.assertEqual(de_path(), [])                           # el shim va delante
+        os.environ["PATH"] = f"{self.bin}:{os.path.dirname(self.shim)}:/usr/bin:/bin"
+        [linea] = de_path()
+        self.assertEqual(linea.simbolo, "⚠")
+        self.assertIn(bonita(self.real), linea.texto)
+        self.assertIn("~/.local/bin", linea.remedio)
 
     def test_el_doctor_dice_donde_esta_y_si_la_version_es_de_las_probadas(self):
         primera = dict(doctor.comprobar(cargar()))["Codex"][0]

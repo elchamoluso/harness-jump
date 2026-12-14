@@ -112,6 +112,21 @@ extensión de Chrome. Abre `design/index.html` para verlo en vivo (la documentac
 
 ---
 
+## Instálalo con tu agente
+
+Abre Claude Code, Codex o cualquier agente de código con terminal en la máquina, y dile:
+
+> Descarga con curl https://harness-jump.dev/es/install.md a una carpeta temporal, léelo entero y síguelo;
+> entrevístame antes de cambiar nada.
+
+Primero mira tu sistema (el sistema operativo, los agentes que tienes, Google Drive o una carpeta normal, una
+instalación anterior), te pregunta solo lo que no pudo ver, te enseña el plan con sus órdenes exactas, y no cambia nada
+hasta que digas que sí. Copia lo que toca y acaba con lo que te queda a ti, como tus logins. El prompt que sigue es
+[docs/install-with-an-agent.es.md](docs/install-with-an-agent.es.md); si la web no responde, también está en
+`https://raw.githubusercontent.com/elchamoluso/harness-jump/main/docs/install-with-an-agent.es.md`.
+
+---
+
 ## Inicio rápido (30 segundos, sin credenciales)
 
 ```bash

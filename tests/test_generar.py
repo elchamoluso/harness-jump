@@ -33,6 +33,22 @@ class Generar(Entorno):
         self.assertIn("## Si eres agy", t)
         self.assertNotIn("## Si eres Codex", t)
 
+    def test_el_ensayo_con_diff_enseña_el_texto_y_no_escribe(self):
+        # Para revisar las reglas antes de aplicarlas: el texto que cambia, no solo los bytes.
+        m = maquina.cargar()
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            cli.main(["sincronizar", "--ensayo", "--diff"])
+        self.assertIn("+- Regla común.", salida.getvalue())
+        self.assertIn("+## Esta máquina: «pruebas»", salida.getvalue())
+        self.assertFalse(os.path.exists(generar.destino("claude", m)))
+        self.assertFalse(os.path.exists(generar.destino("agy", m)))
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            cli.main(["sincronizar", "--diff"])                       # --diff solo no escribe: es un ensayo
+        self.assertIn("+- Regla común.", salida.getvalue())
+        self.assertFalse(os.path.exists(generar.destino("claude", m)))
+
     def test_claude_respeta_el_bloque_de_graphify_y_es_idempotente(self):
         escribir(generar.destino("claude"), GRAPHIFY)
         m = maquina.cargar()
