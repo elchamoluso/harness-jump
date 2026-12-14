@@ -244,8 +244,13 @@ bash "$REPO_DIR/regenerate-rutas.sh" || { echo "✗ Fallo al generar aliases; re
 # ---------- cablear el shell ----------
 if [ "$DO_SHELL" = true ]; then
     touch "$RC"
-    # Backup del rc original SOLO la primera vez (no clobberear en re-instalaciones).
-    [ -f "$RC.rutasjump.bak" ] || [ -f "$RC.drivejump.bak" ] || cp "$RC" "$RC.rutasjump.bak" 2>/dev/null || true
+    # Backup del rc original SOLO la primera vez (no clobberear en re-instalaciones). Si ya estaba la de drive-jump, no
+    # se hace otra: el mensaje dice la copia que hay de verdad.
+    COPIA_RC=""
+    if [ -f "$RC.rutasjump.bak" ]; then COPIA_RC="$RC.rutasjump.bak"
+    elif [ -f "$RC.drivejump.bak" ]; then COPIA_RC="$RC.drivejump.bak"
+    elif cp "$RC" "$RC.rutasjump.bak" 2>/dev/null; then COPIA_RC="$RC.rutasjump.bak"
+    fi
 
     # Quita el bloque previo (marcadores drive-jump O rutas-jump, para limpiar el legacy sin dejar
     # huérfanos), las líneas 'source' del sistema antiguo y las líneas en blanco del final (si no,
@@ -268,7 +273,11 @@ if [ "$DO_SHELL" = true ]; then
     } >> "$TMP_RC"
     # cat (no mv) para preservar inode/modo/propietario del rc original.
     cat "$TMP_RC" > "$RC"
-    echo "  ✓ Cableado $RC (backup en $RC.rutasjump.bak)"
+    if [ -n "$COPIA_RC" ]; then
+        echo "  ✓ Cableado $RC (la copia de antes de instalar está en $COPIA_RC)"
+    else
+        echo "  ✓ Cableado $RC (no pude guardar una copia de antes)"
+    fi
 else
     echo "  (--no-shell: no se tocó ningún rc)"
 fi
