@@ -176,6 +176,23 @@ mkdir -p "$T/otra/rel"
 esperar "un --base relativo se guarda absoluto y sin barra final" "$T/otra/rel" "$(en_bash "$R/rutas.config.sh" RUTAS_BASE)"
 esperar "no deja temporales" "" "$(ls -A "$T/tmp")"
 
+echo "== la copia del rc: se hace la primera vez y el mensaje dice la que hay"
+rm -f "$HOME/.bashrc" "$HOME/.bashrc.rutasjump.bak" "$HOME/.bashrc.drivejump.bak"
+printf '%s\n' 'alias mio=1' >"$HOME/.bashrc"
+salida=$(bash "$R/install.sh" --base "$HOME/raiz" --yes 2>&1)
+esperar "la primera vez, la copia es el rc de antes" "alias mio=1" "$(cat "$HOME/.bashrc.rutasjump.bak" 2>&1)"
+contiene "y el mensaje la nombra" "copia de antes de instalar está en $HOME/.bashrc.rutasjump.bak" "$salida"
+salida=$(bash "$R/install.sh" --base "$HOME/raiz" --yes 2>&1)
+esperar "reinstalar no la pisa" "alias mio=1" "$(cat "$HOME/.bashrc.rutasjump.bak" 2>&1)"
+contiene "y la sigue nombrando" "copia de antes de instalar está en $HOME/.bashrc.rutasjump.bak" "$salida"
+rm -f "$HOME/.bashrc.rutasjump.bak"
+printf '%s\n' 'alias de_drive_jump=1' >"$HOME/.bashrc.drivejump.bak"
+salida=$(bash "$R/install.sh" --base "$HOME/raiz" --yes 2>&1)
+esperar "con la de drive-jump, no hace otra" "no" "$([ -e "$HOME/.bashrc.rutasjump.bak" ] && echo sí || echo no)"
+contiene "y nombra la que hay" "copia de antes de instalar está en $HOME/.bashrc.drivejump.bak" "$salida"
+no_contiene "sin nombrar una que no existe" ".bashrc.rutasjump.bak" "$salida"
+rm -f "$HOME/.bashrc" "$HOME/.bashrc.rutasjump.bak" "$HOME/.bashrc.drivejump.bak"
+
 echo "== loader.sh y rutas-jump-stop"
 esperar "sourcear loader.sh sin RUTAS_START_DIR sale con 0" "0" "$(bash -c '. "$1" >/dev/null 2>&1; echo $?' _ "$R/loader.sh")"
 RUTAS_DIR="$M" bash -c '. "$RUTAS_DIR/rutas.lib.sh"; rutas-jump-stop' >/dev/null 2>&1
