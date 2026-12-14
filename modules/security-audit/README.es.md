@@ -1,10 +1,12 @@
 # security-audit (módulo opcional)
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 La skill [security-audit](https://github.com/cloudflare/security-audit-skill) de Cloudflare (MIT) convierte a Claude
 Code o a Codex en un auditor de seguridad de un repositorio. Lee el código, busca defectos que crucen una frontera de
 confianza real y, para cada uno, da el camino del ataque, el impacto, el arreglo y el veredicto de una segunda revisión
 independiente. Este módulo la instala fijada en un commit y pasada por el guardián de skills
-([`modules/skillspector`](../skillspector/README.md)).
+([`modules/skillspector`](../skillspector/README.es.md)).
 
 ## Instalar
 

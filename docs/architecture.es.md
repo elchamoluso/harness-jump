@@ -1,5 +1,7 @@
 # Arquitectura del Harness Multi-Agente sobre Google Drive
 
+*[English](architecture.md) · Español · [Português](architecture.pt-PT.md)*
+
 > **En 30 segundos:** Tu agente de IA (Claude Code, OpenAI Codex o Antigravity `agy`) es solo el motor. Este harness es la **oficina portátil**: tus reglas, tu memoria, tus proyectos, tus herramientas y tus frenos de seguridad viven organizados en Google Drive y se conectan en segundos a cualquier ordenador nuevo mediante un kit ligero sin dependencias externas.
 
 ---

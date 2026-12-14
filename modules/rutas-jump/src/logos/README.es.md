@@ -1,5 +1,7 @@
 # Logos de las CLIs
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 Los símbolos de Claude Code, Codex y agy (Antigravity) que salen en el dashboard en lugar de sus emojis.
 
 - **De dónde:** [Lobe Icons](https://github.com/lobehub/lobe-icons), paquete `@lobehub/icons-static-svg` 1.107.0, en

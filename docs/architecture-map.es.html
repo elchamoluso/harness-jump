@@ -66,7 +66,34 @@
       gap: 16px;
       padding: 16px 20px;
     }
-    .brand .hj-brand { margin-bottom: 6px; }
+    .brand-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .brand .hj-brand { margin-bottom: 0; }
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .lang-switch a {
+      color: var(--muted);
+      text-decoration: none;
+      padding: 2px 6px;
+      border-radius: 6px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+    .lang-switch a:hover { color: var(--text); background: var(--bg-hover); }
+    .lang-switch a[aria-current="page"] {
+      color: var(--hj-accent-text);
+      background: var(--hj-accent-soft);
+      font-weight: 600;
+    }
     .brand h1 {
       margin: 0;
       font-family: var(--hj-font-display);
@@ -450,7 +477,16 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div class="brand">
-        <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+        <div class="brand-top">
+          <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+          <nav class="lang-switch" aria-label="Idioma">
+            <a href="architecture-map.html">English</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.es.html" aria-current="page">Español</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.pt-PT.html">Português</a>
+          </nav>
+        </div>
         <h1>Mapa visual de arquitectura</h1>
         <p>Sistema multi-agente sobre Google Drive o una carpeta local · MIT · comparación de funciones con harness2 (sin afiliación)</p>
       </div>
@@ -719,7 +755,7 @@
         </div>
         <div class="score-card">
           <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">Sin notas</div>
-          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">No resuelven el mismo problema, así que aquí no hay puntuaciones: solo qué hace cada uno. El detalle, con el archivo de cada función, está en docs/benchmark-vs-google.md.</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">No resuelven el mismo problema, así que aquí no hay puntuaciones: solo qué hace cada uno. El detalle, con el archivo de cada función, está en docs/benchmark-vs-google.es.md.</div>
         </div>
       </div>
 
@@ -1030,7 +1066,7 @@
           h2: "no: no es su propósito." },
         { name: "MCP por carpeta",
           hj: "sí: un catálogo con alcance por carpetas para los tres CLIs.",
-          h2: "no." },
+          h2: "No." },
         { name: "Instalación",
           hj: "install.sh o pipx; Python 3.9+, sin dependencias.",
           h2: "pip; Python 3.12 o 3.13." },

@@ -150,7 +150,7 @@ wait "$srv" 2>/dev/null
 echo "== solo loopback, aunque RUTAS_HOST diga otra cosa"
 # El panel no tiene autenticación y el filtro de Host no es una contraseña: desde la red, cualquiera manda
 # «Host: 127.0.0.1:<puerto>». Por eso nada lo abre a la red, ni la documentación lo ofrece.
-no_contiene "el README no ofrece RUTAS_HOST=0.0.0.0" "RUTAS_HOST=0.0.0.0" "$(cat "$R/README.md")"
+no_contiene "el README no ofrece RUTAS_HOST=0.0.0.0" "RUTAS_HOST=0.0.0.0" "$(cat "$R"/README*.md)"
 no_contiene "serve-dashboard.js tampoco" "RUTAS_HOST=0.0.0.0" "$(cat "$R/serve-dashboard.js")"
 puerto2=$(puerto_libre)
 RUTAS_HOST=0.0.0.0 RUTAS_PORT=$puerto2 node "$R/serve-dashboard.js" >"$T/serve2.log" 2>&1 &

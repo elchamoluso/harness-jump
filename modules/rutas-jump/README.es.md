@@ -1,9 +1,11 @@
 # <img src="../../design/assets/logo/symbol.svg" width="32" height="32" alt=""> rutas-jump
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 **Salta a cualquier carpeta de tu Google Drive (o de donde sea) desde la terminal — sin
 memorizar rutas — y explóralas en un dashboard web local.**
 
-> Módulo opcional de [harness-jump](../../README.md): vive en `modules/rutas-jump/`, se instala desde ahí
+> Módulo opcional de [harness-jump](../../README.es.md): vive en `modules/rutas-jump/`, se instala desde ahí
 > y no depende del resto del harness.
 
 `rutas-jump` escanea una o varias **raíces** (p.ej. My Drive, Unidades Compartidas y carpetas de tu
@@ -71,7 +73,7 @@ rutas-jump      # abre el dashboard en el navegador
 ### Instalación no interactiva
 
 ```bash
-bash install.sh --base "/ruta/a/tu/carpeta" --yes
+bash install.sh --base "$HOME/Projects" --yes
 ```
 
 Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" · --yes · --no-shell · --reiniciar`.
@@ -370,31 +372,31 @@ Sin cron (en macOS, por ejemplo), basta con el botón **🔄 Actualizar** del da
 ## 📁 Estructura del proyecto
 
 ```
-install.sh              Instalador cross-platform
-loader.sh               Punto de entrada (lo sourcea tu shell rc)
-regenerate-rutas.sh     Escanea la base → genera los aliases cd-*
-rutas.lib.sh            Funciones (rutas-jump, rutas-help, rutas-refresh…)
-config.js               Lector compartido de rutas.config.sh con reglas de bash (Node, runtime sin npm)
-generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
-serve-dashboard.js      Sirve el dashboard por HTTP, y la API de la extensión (Node, runtime sin npm)
-resolver.js             De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
-extension/              La extensión de Chrome (MV3): panel lateral, botón en la página, opciones e idiomas
-marca-extension.sh      Copia la marca de design/ a extension/ (--comprobar: que esté al día)
-tienda/                 La ficha de la Chrome Web Store y la política de privacidad de la extensión
-empaquetar-extension.py El zip de la extensión para la Chrome Web Store, en dist/
-dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
-src/                    UI React + React Spectrum (edítala aquí)
-src/logos/              Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro
-build.js                esbuild: src/ → ui/dashboard.bundle.js (build-time, npm)
-ui/dashboard.bundle.js  Bundle precompilado y VERSIONADO (lo que realmente se sirve)
-package.json            Deps build-time (react, @adobe/react-spectrum, esbuild)
-commands.json           Secciones de comandos copiables (edítalo)
-launchers.json          Las CLIs de la barra lateral y sus modificadores (edítalo)
-rutas.config.example.sh Plantilla de configuración
-custom-aliases.example.sh Plantilla de atajos personales
-AGENTS.md               Notas para agentes AI
-VERSION                 Versión del módulo
-tests/                  Una suite por área (bash, sin red y sin tocar tu $HOME); ejecutar.sh las corre todas, y la CI también
+install.sh              # Instalador cross-platform
+loader.sh               # Punto de entrada (lo sourcea tu shell rc)
+regenerate-rutas.sh     # Escanea la base → genera los aliases cd-*
+rutas.lib.sh            # Funciones (rutas-jump, rutas-help, rutas-refresh…)
+config.js               # Lector compartido de rutas.config.sh con reglas de bash (Node, runtime sin npm)
+generate-dashboard.js   # Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
+serve-dashboard.js      # Sirve el dashboard por HTTP, y la API de la extensión (Node, runtime sin npm)
+resolver.js             # De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
+extension/              # La extensión de Chrome (MV3): panel lateral, botón en la página, opciones e idiomas
+marca-extension.sh      # Copia la marca de design/ a extension/ (--comprobar: que esté al día)
+tienda/                 # La ficha de la Chrome Web Store y la política de privacidad de la extensión
+empaquetar-extension.py # El zip de la extensión para la Chrome Web Store, en dist/
+dashboard.template.html # Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
+src/                    # UI React + React Spectrum (edítala aquí)
+src/logos/              # Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro
+build.js                # esbuild: src/ → ui/dashboard.bundle.js (build-time, npm)
+ui/dashboard.bundle.js  # Bundle precompilado y VERSIONADO (lo que realmente se sirve)
+package.json            # Deps build-time (react, @adobe/react-spectrum, esbuild)
+commands.json           # Secciones de comandos copiables (edítalo)
+launchers.json          # Las CLIs de la barra lateral y sus modificadores (edítalo)
+rutas.config.example.sh # Plantilla de configuración
+custom-aliases.example.sh # Plantilla de atajos personales
+AGENTS.md               # Notas para agentes AI
+VERSION                 # Versión del módulo
+tests/         # Una suite por área (bash, sin red y sin tocar tu $HOME); ejecutar.sh las corre todas, y la CI también
 ```
 
 Los tests, desde la raíz del harness (todas las suites, o una sola):

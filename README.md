@@ -5,10 +5,12 @@
 
 # harness-jump
 
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
+
 > **One portable brain on Google Drive for Claude Code, OpenAI Codex, and Antigravity (`agy`).**
 > Sign into Google Drive on any machine, run `./install.sh` + `agentes init`, and every CLI shares the same cascading `AGENTS.md` instructions, two-level memory, handoffs, MCP servers, and deterministic security guardrails — with **zero runtime config files polluting Drive**.
 
-*[Leer en español](README.es.md)* · [Interactive Architecture Map](docs/architecture-map.html) · [Architecture Guide](docs/architecture.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.md)
+[Interactive Architecture Map](docs/architecture-map.html) · [Architecture Guide](docs/architecture.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.md)
 
 ---
 
@@ -82,9 +84,9 @@ in their folders, no tools that touch them, and none of their context in its sta
 4. **Optional Modules (`modules/`)**
    - [`modules/gws-cuentas`](modules/gws-cuentas/README.md): automatic folder-based Google account isolation for `gws`, `gcloud`, `gsutil`, `bq`, and `clasp` (MIT). `gcuenta estado` also warns when gcloud keeps logs on disk, and `gcuenta purgar <id>` deletes what the machine keeps of an account you drop.
    - [`modules/graphify-global`](modules/graphify-global/README.md): AST + Markdown code graphs kept strictly outside Drive and without LLM calls.
-   - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH` (docs in Spanish).
-   - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first (docs in Spanish).
-   - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy the command that opens your agent in any folder, and a Chrome extension that does the same from the Google Drive website (Dropbox and OneDrive, experimental): a side panel and a button on the folder's page. The extension talks only to the dashboard on 127.0.0.1 and never runs anything (bash + Node; docs in Spanish).
+   - [`modules/skillspector`](modules/skillspector/README.md): installs the guardian's scanner, NVIDIA's SkillSpector (Apache-2.0), pinned and isolated with uv and Python 3.13, outside your `PATH`.
+   - [`modules/security-audit`](modules/security-audit/README.md): Cloudflare's security-audit skill (MIT) for Claude Code and Codex, pinned to a commit and passed through the guardian. It never runs by itself: you ask for an audit, and the skill states the cost first.
+   - [`modules/rutas-jump`](modules/rutas-jump/README.md): `cd-*` shortcuts to every folder under your Drive roots, regenerated as folders change, plus a local web dashboard (127.0.0.1 only) to browse the tree and copy the command that opens your agent in any folder, and a Chrome extension that does the same from the Google Drive website (Dropbox and OneDrive, experimental): a side panel and a button on the folder's page. The extension talks only to the dashboard on 127.0.0.1 and never runs anything (bash + Node).
 
 **rutas-jump in use** (demo data): the Chrome extension on a Google Drive folder, with its side panel and the button
 on the page, and the local dashboard.

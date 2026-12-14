@@ -1,9 +1,11 @@
 # skillspector
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 El escáner del **guardián de las skills** de harness-jump: [SkillSpector](https://github.com/NVIDIA/SkillSpector), de
 NVIDIA (Apache-2.0). Con él, ninguna skill llega a Claude, Codex ni agy sin que alguien la haya mirado antes.
 
-> Módulo opcional de [harness-jump](../../README.md). El guardián está en el núcleo (`lib/agentes/guardian.py`); este
+> Módulo opcional de [harness-jump](../../README.es.md). El guardián está en el núcleo (`lib/agentes/guardian.py`); este
 > módulo solo instala el escáner. Sin él no hay guardián: las skills se reparten como antes y `agentes doctor` lo avisa.
 
 ## Instalar

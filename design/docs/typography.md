@@ -1,5 +1,7 @@
 # Type
 
+*English · [Español](typography.es.md) · [Português](typography.pt-PT.md)*
+
 Two families, both variable and both under the SIL Open Font License 1.1. They ship in `assets/fonts/` as woff2,
 with `fonts.css`; nothing loads from the network.
 

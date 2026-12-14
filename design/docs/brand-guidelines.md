@@ -1,5 +1,7 @@
 # Brand guidelines
 
+*English · [Español](brand-guidelines.es.md) · [Português](brand-guidelines.pt-PT.md)*
+
 ## The story
 
 harness-jump lets coding agents (Claude Code, Codex, agy) jump between machines and folders while every guard stays

@@ -11,7 +11,8 @@ import apoyo  # noqa: F401  (pone lib/ en el path)
 from agentes import surface
 
 TESTS = os.path.join(apoyo.KIT, "tests")
-DOCS = ("README.md", "README.es.md", os.path.join("docs", "architecture.md"))
+DOCS = ("README.md", "README.es.md", "README.pt-PT.md", os.path.join("docs", "architecture.md"),
+        os.path.join("docs", "architecture.es.md"), os.path.join("docs", "architecture.pt-PT.md"))
 
 
 def leer(*partes: str) -> str:
@@ -67,10 +68,10 @@ class Documentacion(unittest.TestCase):
                 self.assertEqual(re.findall(r"[^\n]*\bLOC\b[^\n]*", texto), [])
 
     def test_los_readme_dicen_que_config_toml_pide_python_311(self):
-        for doc in ("README.md", "README.es.md"):
+        for doc in ("README.md", "README.es.md", "README.pt-PT.md"):
             texto = " ".join(leer(doc).split())
             with self.subTest(doc=doc):
-                self.assertRegex(texto, r"config\.toml` [^.]*(?:needs|necesita) Python 3\.11")
+                self.assertRegex(texto, r"config\.toml` [^.]*(?:needs|necesita|precisa d[eo]) Python 3\.11")
 
 
 class Bash32(unittest.TestCase):

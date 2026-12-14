@@ -59,4 +59,4 @@ packages = ["lib/agentes"]
 
 [tool.hatch.build.targets.sdist]
 only-include = ["lib", "bin", "config", "plantillas", "templates", "third_party", "VERSION", "LICENSE", "README.md",
-                "README.es.md"]
+                "README.es.md", "README.pt-PT.md"]

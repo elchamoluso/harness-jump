@@ -1,5 +1,7 @@
 # harness-jump y harness2: comparación de funciones
 
+*[English](benchmark-vs-google.md) · Español · [Português](benchmark-vs-google.pt-PT.md)*
+
 Este documento compara **harness-jump v0.1.0** (este repositorio) con **[google-research/harness2](https://github.com/google-research/harness2)**
 en el commit `6868817`, leído como texto el 12-dic-2026.
 

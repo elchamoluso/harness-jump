@@ -1,5 +1,7 @@
 # harness-jump · design system
 
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
+
 The brand and the interface kit of **harness-jump**: the logo, Phidi the mascot, the design tokens, the fonts and the
 components that the 7777 panel (rutas-jump) and the Chrome extension share.
 

@@ -1,5 +1,7 @@
 # Logo
 
+*English · [Español](logo.es.md) · [Português](logo.pt-PT.md)*
+
 The logo is **Phidi's face on a teal tile** (the symbol) and the name **harness-jump** in Lexend Bold, with the
 hyphen in teal (the wordmark). Together they form the lockup. The hyphen is the tile's teal, `#14C3B1`, on light and
 dark backgrounds alike.

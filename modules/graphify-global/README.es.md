@@ -1,5 +1,7 @@
 # graphify-global
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 [graphify](https://github.com/Graphify-Labs/graphify) en **todos** mis proyectos a la vez: repos de
 `~/dev` y carpetas de Google Drive. Funciona **sin LLM** y **sin escribir nada dentro de Drive**.
 

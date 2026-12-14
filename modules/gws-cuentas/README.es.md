@@ -1,5 +1,7 @@
 # gws-cuentas
 
+*[English](README.md) · Español · [Português](README.pt-PT.md)*
+
 Varias cuentas Google logueadas **a la vez** en la misma máquina, cada una en su propio
 espacio. La cuenta que usan [`gws`](https://github.com/googleworkspace/cli),
 [`gcloud`](https://cloud.google.com/cli) (con `gsutil` y `bq`) y
@@ -9,7 +11,7 @@ espacio. La cuenta que usan [`gws`](https://github.com/googleworkspace/cli),
 ~/Drive/SharedDrives/Asociación/…   → admin@asociacion.example
 ~/Drive/SharedDrives/Estudios/…     → yo@gmail.com
 ~/dev/asociacion/…                  → admin@asociacion.example
-cualquier otra carpeta              → admin@empresa.example   (cuenta por defecto)
+*                                   → admin@empresa.example   # cualquier otra carpeta: la cuenta por defecto
 ```
 
 Entras en una carpeta, ejecutas `gws gmail users getProfile --params '{"userId":"me"}'` y
