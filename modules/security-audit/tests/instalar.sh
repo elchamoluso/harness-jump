@@ -88,7 +88,7 @@ esperar "se lo pide al guardián" "agentes skill quitar security-audit" "$(llama
 for malo in "--otra" "--commit" "--actualizar --commit $NUEVO" "--desinstalar --forzar"; do
     # shellcheck disable=SC2086
     salida=$(instalar "$PATH_FALSO" $malo); rc=$?
-    esperar "«$malo» no vale" 1 "$rc"
+    esperar "«${malo}» no vale" 1 "$rc"
     contiene "y enseña el uso" "uso:" "$salida"
 done
 esperar "nada de eso llamó a nadie" "" "$(llamadas)"

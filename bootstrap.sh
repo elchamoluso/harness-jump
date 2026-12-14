@@ -132,7 +132,7 @@ main() {
         local rama_actual antes despues
         rama_actual=$(git -C "$DIR" symbolic-ref --short -q HEAD </dev/null || true)
         [ "$rama_actual" = "$RAMA" ] ||
-            fallo "$DIR está en «${rama_actual:-un commit suelto}», no en «$RAMA»: no lo toco (cámbialo tú, o pasa --rama)"
+            fallo "$DIR está en «${rama_actual:-un commit suelto}», no en «${RAMA}»: no lo toco (cámbialo tú, o pasa --rama)"
         # --no-optional-locks: status no reescribe el índice (el ensayo no cambia nada, ni dentro de .git)
         [ -z "$(git --no-optional-locks -C "$DIR" status --porcelain --untracked-files=no </dev/null)" ] ||
             fallo "$DIR tiene cambios sin guardar: no lo toco (guárdalos o descártalos, y repite)"
@@ -140,14 +140,14 @@ main() {
         if [ "$ENSAYO" = si ]; then
             despues=$(git_ -C "$DIR" ls-remote origin "refs/heads/$RAMA" </dev/null | cut -f1) ||
                 fallo "no puedo leer el origin de $DIR"
-            [ -n "$despues" ] || fallo "origin no tiene la rama «$RAMA»"
+            [ -n "$despues" ] || fallo "origin no tiene la rama «${RAMA}»"
             if [ "$despues" = "$antes" ]; then
                 paso "$DIR ya está al día (${antes:0:7})"
             else
                 paso "pondría al día $DIR (${antes:0:7} → ${despues:0:7}), si es un avance rápido"
             fi
         else
-            git_ -C "$DIR" fetch --quiet origin "refs/heads/$RAMA" </dev/null || fallo "no puedo traer «$RAMA» de origin"
+            git_ -C "$DIR" fetch --quiet origin "refs/heads/$RAMA" </dev/null || fallo "no puedo traer «${RAMA}» de origin"
             git -C "$DIR" merge --quiet --ff-only FETCH_HEAD </dev/null ||
                 fallo "no puedo avanzar $DIR hasta origin/$RAMA (¿se han separado, o estorba un archivo sin seguimiento?): arréglalo a mano y repite"
             despues=$(git -C "$DIR" rev-parse HEAD </dev/null)
@@ -172,7 +172,7 @@ main() {
     if [ -n "$MODULOS" ] && [ -d "$DIR/modules" ]; then
         for m in $MODULOS; do
             [ -f "$DIR/modules/$m/install.sh" ] ||
-                fallo "no hay módulo «$m» (hay: $(cd "$DIR/modules" && ls -d */ | tr -d / | tr '\n' ' '))"
+                fallo "no hay módulo «${m}» (hay: $(cd "$DIR/modules" && ls -d */ | tr -d / | tr '\n' ' '))"
         done
     elif [ -n "$MODULOS" ]; then
         nota "(los módulos se comprueban al clonar)"
@@ -192,7 +192,7 @@ main() {
         fi
     else
         paso "ya hay $CONF: no la cambio"
-        [ -z "$MAQUINA" ] || nota "--maquina no se aplica: para cambiarla, «agentes init --force --maquina $MAQUINA»"
+        [ -z "$MAQUINA" ] || nota "--maquina no se aplica: para cambiarla, «agentes init --force --maquina ${MAQUINA}»"
         if [ ${#init_args[@]} -gt 0 ]; then
             if [ "$ENSAYO" = si ]; then
                 paso "agentes init ${init_args[*]} (solo le añadiría la Drive si le falta, y rellenaría el Cerebro)"
