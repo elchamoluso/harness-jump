@@ -498,6 +498,9 @@
   "opciones_id_ayuda": {
     "message": "Chrome derives it from the key in manifest.json, so it is the same on every computer."
   },
+  "opciones_id_ayuda_tienda": {
+    "message": "The Chrome Web Store assigns it, so it is the same on every computer where you install the extension from the store."
+  },
   "opciones_privacidad": {
     "message": "Privacy"
   },

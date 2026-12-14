@@ -498,6 +498,9 @@
   "opciones_id_ayuda": {
     "message": "Chrome lo saca de la clave de manifest.json: es el mismo en todos los equipos."
   },
+  "opciones_id_ayuda_tienda": {
+    "message": "Lo asigna la Chrome Web Store: es el mismo en todos los equipos donde instales la extensión desde la tienda."
+  },
   "opciones_privacidad": {
     "message": "Privacidad"
   },
