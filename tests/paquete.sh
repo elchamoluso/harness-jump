@@ -23,11 +23,11 @@ cd "$t/trampa" || exit 1
 
 echo "El paquete instalado ($agentes):"
 v=$("$agentes" version 2>&1)
-if [ "$v" = "$(cat "$kit/VERSION")" ]; then ok "agentes version: $v"; else mal "agentes version da «$v»"; fi
+if [ "$v" = "$(cat "$kit/VERSION")" ]; then ok "agentes version: $v"; else mal "agentes version da «${v}»"; fi
 datos=$("$py" -I -c 'import agentes; print(agentes.KIT)' 2>&1)
 case $datos in
 */site-packages/agentes/_kit) ok "los datos del kit, dentro del paquete" ;;
-*) mal "agentes.KIT es «$datos»" ;;
+*) mal "agentes.KIT es «${datos}»" ;;
 esac
 salida=$("$agentes" demo 2>&1)
 if grep -q 'PASS (10/10' <<<"$salida"; then ok "demo 10/10"; else mal "demo: $(tail -3 <<<"$salida")"; fi
@@ -57,7 +57,7 @@ for orden in "$agentes" "$t/enlaces/agentes"; do
     if [ "$salida" = "$v" ] && [ ! -e "$t/envenenado" ]; then
         ok "un sitecustomize.py del PYTHONPATH no se carga ($orden)"
     else
-        mal "con PYTHONPATH ($orden): «$salida»$([ -e "$t/envenenado" ] && echo ', y se cargó el sitecustomize.py')"
+        mal "con PYTHONPATH ($orden): «${salida}»$([ -e "$t/envenenado" ] && echo ', y se cargó el sitecustomize.py')"
         rm -f "$t/envenenado"
     fi
 done

@@ -106,12 +106,6 @@ leaves your configuration and your machine card as they are.
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
 ```
 
-While the repository is private, fetch the script with the GitHub CLI, and `--gh` lets git use gh's credentials:
-
-```bash
-gh api -H 'Accept: application/vnd.github.raw' repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh --brain-template
-```
-
 - `--brain-template` starts your brain (`Cerebro/`) from `templates/brain`. Leave it out if you already have one: it
   never overwrites a file, but it adds the template files your brain lacks.
 - `--ensayo` (dry run) says what it would do and changes nothing.

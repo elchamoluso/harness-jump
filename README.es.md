@@ -106,13 +106,6 @@ como están.
 curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
 ```
 
-Mientras el repositorio sea privado, el script se baja con el CLI de GitHub, y `--gh` deja que git use las credenciales
-de gh:
-
-```bash
-gh api -H 'Accept: application/vnd.github.raw' repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh --brain-template
-```
-
 - `--brain-template` crea tu cerebro (`Cerebro/`) a partir de `templates/brain`. Quítalo si ya tienes uno: nunca pisa
   un archivo, pero añade los de la plantilla que le falten.
 - `--ensayo` dice lo que haría y no cambia nada.

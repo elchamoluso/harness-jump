@@ -1,9 +1,10 @@
-"""Lo que el repo dice de sí mismo: que cada archivo de tests se pueda lanzar solo y entero, y que la documentación
-no se desfase del código (módulos, superficies, cifras)."""
+"""Lo que el repo dice de sí mismo: que cada archivo de tests se pueda lanzar solo y entero, que la documentación
+no se desfase del código (módulos, superficies, cifras) y que los scripts de shell corran con el bash 3.2 de la Mac."""
 
 import ast
 import os
 import re
+import subprocess
 import unittest
 
 import apoyo  # noqa: F401  (pone lib/ en el path)
@@ -70,6 +71,33 @@ class Documentacion(unittest.TestCase):
             texto = " ".join(leer(doc).split())
             with self.subTest(doc=doc):
                 self.assertRegex(texto, r"config\.toml` [^.]*(?:needs|necesita) Python 3\.11")
+
+
+class Bash32(unittest.TestCase):
+    """El bash de la Mac es el 3.2 de /bin/bash, y allí «$RAMA» pegado a «»» se come el primer byte de la comilla como si
+    fuera del nombre: el mensaje sale sin la rama y con un byte suelto (los 4 errores de test_bootstrap en la Mac). Con
+    llaves, «${RAMA}», no pasa. El bash 5 de la CI no lo nota, por eso se mira el texto. graphify-global y gws-cuentas
+    piden bash 4 (arrays asociativos) y solo corren en Linux."""
+
+    SOLO_LINUX = ("modules/graphify-global/", "modules/gws-cuentas/")
+    PEGADA = re.compile(rb"\$[A-Za-z_][A-Za-z0-9_]*[\x80-\xff]")
+
+    def test_ninguna_variable_va_pegada_a_un_caracter_no_ascii(self):
+        try:
+            salida = subprocess.run(["git", "-C", apoyo.KIT, "ls-files", "-z"], capture_output=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("sin git no sé qué archivos son del repo")
+        for rel in sorted(filter(None, salida.decode("utf-8").split("\0"))):
+            ruta = os.path.join(apoyo.KIT, rel)
+            if rel.startswith(self.SOLO_LINUX) or not os.path.isfile(ruta) or os.path.islink(ruta):
+                continue
+            with open(ruta, "rb") as fh:
+                datos = fh.read()
+            if not (rel.endswith(".sh") or re.match(rb"#![^\n]*\b(?:ba)?sh\b", datos)):
+                continue
+            with self.subTest(archivo=rel):
+                malas = [n for n, linea in enumerate(datos.splitlines(), 1) if self.PEGADA.search(linea)]
+                self.assertEqual(malas, [], "pon la variable entre llaves: «${VAR}»")
 
 
 if __name__ == "__main__":
