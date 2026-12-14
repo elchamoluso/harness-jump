@@ -9,8 +9,8 @@ import sys
 import time
 from typing import List, Optional
 
-from . import (KIT, claude, contexto, demo, doctor, envguard, evaluar, ficha, generar, hook, iniciar, instalar, ledger,
-               mantener, mcp, memoria, onboarding, reflexionar, revisar, surface, validar, version)
+from . import (KIT, actualizar, claude, contexto, demo, doctor, envguard, evaluar, ficha, generar, hook, iniciar,
+               instalar, ledger, mantener, mcp, memoria, onboarding, reflexionar, revisar, surface, validar, version)
 from .proyectos import Mapa
 from .maquina import cargar
 from .util import bonita, leer_texto, materializar_drive, real
@@ -52,6 +52,9 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes mcp claude [--aplicar]       dónde le falta a Claude registrar un MCP de su alcance (y lo registra)
   agentes hook claude|agy|codex        el contexto de inicio de sesión (lo lanzan los hooks de cada agente)
   agentes doctor [--json]              revisa la instalación en esta máquina y dice cómo arreglar cada fallo
+  agentes actualizar [--ensayo] [--si] [--modulos A,B]
+                                       pone al día harness-jump: trae lo nuevo de GitHub y repite la instalación
+                                       con los módulos de esta máquina (se para si el clon tiene cambios tuyos)
   agentes skill escanear <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--json]
                                        escanea una skill con SkillSpector (carpeta o https://…), sin instalarla
   agentes skill instalar <origen> [--skill N] [--ruta R] [--ref REF] [--llm] [--forzar]
@@ -92,7 +95,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     orden = "contexto"
     if argv and argv[0] in ("contexto", "revisar", "doctor", "version", "maquina", "sincronizar", "memoria", "mcp",
                             "iniciar", "mantener", "init", "demo", "surfaces", "validar", "ledger", "eval",
-                            "reflexionar", "skill"):
+                            "reflexionar", "skill", "actualizar"):
         orden = argv.pop(0)
     if orden == "skill":
         if not argv or argv[0] not in ("escanear", "instalar", "revisar", "aceptar", "quitar", "reglas"):
@@ -154,6 +157,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--json", action="store_true")
     elif orden == "doctor":
         ap.add_argument("--json", action="store_true", help="la misma comprobación, en JSON (con el remedio de cada fallo)")
+    elif orden == "actualizar":
+        ap.add_argument("--ensayo", action="store_true", help="dice lo que haría, sin cambiar nada")
+        ap.add_argument("--si", action="store_true", help="escribe las reglas de los agentes sin preguntar")
+        ap.add_argument("--modulos", help="instala también estos módulos (separados por comas) y los apunta")
     elif orden == "validar":
         ap.add_argument("ruta", nargs="?", default=None)
         ap.add_argument("--surface", default=None, help="superficie (claude, agy, codex, all)")
@@ -213,6 +220,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if orden == "version":
         print(version())
         return 0
+    if orden == "actualizar":
+        return actualizar.actualizar(a.ensayo, a.si, a.modulos)
     if orden == "surfaces":
         if a.json:
             from dataclasses import asdict

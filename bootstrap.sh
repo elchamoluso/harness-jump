@@ -5,6 +5,7 @@
 #   Con el repo privado:   gh api -H 'Accept: application/vnd.github.raw' \
 #                              repos/elchamoluso/harness-jump/contents/bootstrap.sh | bash -s -- --gh
 #   Desde un clon:         bash bootstrap.sh [opciones]
+#   Después, para ponerlo al día:  agentes actualizar   (trae lo nuevo de GitHub y repite esto con tus módulos)
 #   Opciones por tubería:  … | bash -s -- --modulos gws-cuentas,graphify-global --si
 #
 # Opciones:
@@ -12,7 +13,8 @@
 #   --si               escribe las reglas globales de los agentes sin preguntar («agentes sincronizar»)
 #   --sin-sincronizar  no las escribe: solo enseña lo que cambiaría
 #   --modulos A,B      instala también esos módulos: gws-cuentas, graphify-global, rutas-jump, skillspector y
-#                      security-audit (este, solo desde tu terminal: el guardián no deja que lo instale un agente)
+#                      security-audit (este, solo desde tu terminal: el guardián no deja que lo instale un agente).
+#                      Los apunta en ~/.config/agentes/modulos, y al repetirlo se vuelven a instalar, para ponerlos al día
 #   --drive RUTA       la raíz de Google Drive, o una carpeta local cuyas subcarpetas son tus proyectos
 #   --maquina ID       el nombre de esta máquina (por defecto, el de gws-cuentas o el hostname)
 #   --brain-template   crea el Cerebro desde templates/brain, sin pisar nada de lo que ya tenga
@@ -29,11 +31,13 @@
 #   3. Si no hay ~/.config/agentes/maquina.conf, «agentes init» la crea. Si ya la hay, no la cambia: con --drive o
 #      --brain-template, init solo le añade la Drive que le falte y rellena el Cerebro.
 #   4. install.sh: «agentes» en ~/.local/bin.
-#   5. Los módulos de --modulos, cada uno con su install.sh (skillspector, siempre antes que security-audit).
+#   5. Los módulos de --modulos y los que ya tiene la máquina (los de ~/.config/agentes/modulos), cada uno con su
+#      install.sh (skillspector, siempre antes que security-audit). rutas-jump reinicia su servidor si está en marcha.
 #   6. Si falta la ficha de la máquina (Cerebro/maquinas/<id>.md), «agentes maquina --escribir». Si ya la hay, no la
 #      toca: las notas a mano y el bloque generado se quedan como están.
 #   7. «agentes sincronizar --ensayo» y, si dices que sí (o con --si), «agentes sincronizar».
-#   8. «agentes doctor»: lo que falte, con cómo arreglarlo.
+#   8. Apunta en ~/.config/agentes/instalado el commit que quedó instalado entero («agentes actualizar» sabe así si
+#      una actualización se quedó a medias) y pasa «agentes doctor»: lo que falte, con cómo arreglarlo.
 #
 # Todo va dentro de main(), que se llama en la última línea: con «curl … | bash», bash lee el script entero antes de
 # empezar, y nada de lo que lanza puede comerse el resto por la entrada estándar (además, todo va con </dev/null).
@@ -70,6 +74,22 @@ git_() { # git con las credenciales de gh si se pidió --gh (lo mismo que hace �
 agentes_() { python3 -I "$DIR/bin/agentes" "$@" </dev/null; }
 
 hay_terminal() { { : </dev/tty; } 2>/dev/null; }
+
+# Los módulos que ya tiene esta máquina ($REGISTRO, uno por línea), separados por comas.
+apuntados() {
+    [ -f "$REGISTRO" ] || return 0
+    sed -e 's/#.*//' -e 's/[[:space:]]//g' "$REGISTRO" | grep -v '^$' | tr '\n' ',' || true
+}
+
+apuntar() { # apuntar <módulo>: en $REGISTRO, para volver a instalarlo (ponerlo al día) cada vez que se repita
+    grep -qxF -- "$1" "$REGISTRO" 2>/dev/null && return 0
+    mkdir -p "$(dirname "$REGISTRO")"
+    [ -s "$REGISTRO" ] ||
+        printf '# Los módulos de harness-jump de esta máquina: bootstrap.sh y «agentes actualizar» los ponen al día.\n' >"$REGISTRO"
+    printf '%s\n' "$1" >>"$REGISTRO"
+}
+
+es_pedido() { case " $PEDIDOS " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # Los módulos pedidos, sin repetir, en el orden de ORDEN_MODULOS; los que no conoce, detrás, en el orden dado.
 ordenar_modulos() {
@@ -112,7 +132,10 @@ main() {
     case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
     case $DRIVE in "" | /*) ;; *) DRIVE=$PWD/$DRIVE ;; esac
     CONF=${AGENTES_MAQUINA_CONF:-$HOME/.config/agentes/maquina.conf}
-    MODULOS=$(ordenar_modulos "$MODULOS")
+    REGISTRO=$(dirname "$CONF")/modulos     # los módulos de esta máquina
+    INSTALADO=$(dirname "$CONF")/instalado  # el commit que quedó instalado entero
+    PEDIDOS=$(ordenar_modulos "$MODULOS")
+    MODULOS=$(ordenar_modulos "$MODULOS,$(apuntados)")
     [ "$ENSAYO" = si ] && paso "ensayo: no cambio nada"
 
     # 1. Lo que hace falta
@@ -168,12 +191,19 @@ main() {
     fi
 
     # Los módulos, comprobados contra el clon antes de instalar nada (sin clon, en el ensayo, se comprueban al clonar).
-    local m
+    # Uno apuntado que ya no existe (se quitó de harness-jump) se salta; uno pedido que no existe para todo.
+    local m quedan=""
     if [ -n "$MODULOS" ] && [ -d "$DIR/modules" ]; then
         for m in $MODULOS; do
-            [ -f "$DIR/modules/$m/install.sh" ] ||
+            if [ -f "$DIR/modules/$m/install.sh" ]; then
+                quedan="$quedan $m"
+            elif es_pedido "$m"; then
                 fallo "no hay módulo «${m}» (hay: $(cd "$DIR/modules" && ls -d */ | tr -d / | tr '\n' ' '))"
+            else
+                nota "el módulo «${m}», apuntado en $REGISTRO, ya no está en harness-jump: lo salto"
+            fi
         done
+        MODULOS=${quedan# }
     elif [ -n "$MODULOS" ]; then
         nota "(los módulos se comprueban al clonar)"
     fi
@@ -214,7 +244,7 @@ main() {
     for m in $MODULOS; do
         local mod_args=()
         if [ "$m" = rutas-jump ]; then
-            mod_args+=(--yes)
+            mod_args+=(--yes --reiniciar)
             [ -n "$DRIVE" ] && mod_args+=(--base "$DRIVE")
         fi
         if [ "$ENSAYO" = si ]; then
@@ -223,6 +253,7 @@ main() {
             paso "módulo $m"
             bash "$DIR/modules/$m/install.sh" ${mod_args[@]+"${mod_args[@]}"} </dev/null ||
                 fallo "el módulo $m no se pudo instalar (lo de antes ya está hecho; arréglalo y repite)"
+            apuntar "$m"
         fi
     done
 
@@ -273,7 +304,10 @@ main() {
         fi
     fi
 
-    # 8. La revisión
+    # 8. La marca de que esta versión quedó instalada entera, y la revisión
+    if [ "$ENSAYO" != si ]; then
+        git -C "$DIR" rev-parse HEAD </dev/null >"$INSTALADO" || nota "no pude apuntar el commit instalado en $INSTALADO"
+    fi
     paso "agentes doctor"
     if agentes_ doctor; then
         paso "listo"
@@ -284,6 +318,9 @@ main() {
         *":$HOME/.local/bin:"*) ;;
         *) [ "$ENSAYO" = si ] || nota "~/.local/bin no está en tu PATH: añádelo para llamar a «agentes» por su nombre" ;;
     esac
+    if [ "$ENSAYO" != si ] && [ -z "${AGENTES_DESDE_ACTUALIZAR-}" ]; then
+        nota "para ponerlo al día más adelante: agentes actualizar"
+    fi
 }
 
 main "$@"
