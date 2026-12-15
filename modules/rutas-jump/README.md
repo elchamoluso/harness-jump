@@ -36,7 +36,9 @@ in the terminal.
   search, light/dark theme and configurable accent colour. A single self-contained, offline HTML file.
 - **Launchers per CLI** — the sidebar lists your CLIs (Claude Code, agy, codex…). You pick how it
   starts in the top bar and each folder gives you **a single copyable command**:
-  `cd '<ruta>' && claude -c`. Defined in `launchers.json`, with no rebuild needed.
+  `cd '<ruta>' && claude -c`. Defined in `launchers.json`, with no rebuild needed. None is required: one that is not
+  installed on this computer shows in grey, without a command to copy, and the dashboard opens with the first one
+  that is.
 - **Command directory** — sections of copyable commands (Claude Code, git, etc.), completely
   configurable by you.
 - **Configurable** — your base folder, port and title in a single file; with the harness-jump brand or with your own
@@ -156,6 +158,14 @@ Claude Code, agy and codex appear with their logo instead of their emoji: this i
 A CLI without `logo`, or with one not included in the bundle, falls back to the `"icon"` emoji. The logos live
 in `src/logos/` and are bundled at build time.
 
+The dashboard checks whether each CLI is installed: its `bin` on the `PATH` or in the usual install folders
+(`~/.local/bin`, `~/bin`, Homebrew, `~/.npm-global/bin`, nvm, Bun and Volta), because the server runs under launchd or
+systemd with a short `PATH`. A `bin` given with its full path is checked right there. A `<bin>-shim` does not count, and
+the optional `buscar` list says where else to look (codex uses it for the real binary behind harness-jump's shim). A
+CLI that is not installed shows in grey: you can still pick it, but it has no command to copy. If yours lives somewhere
+else, give its full path in `bin`, or add its folder to the server's `PATH` (`EnvironmentVariables` in the plist,
+`Environment=` in the systemd unit).
+
 ### Machine-specific command sections
 
 Anything that only makes sense on **this** computer goes in `commands.local.json` (same format,
@@ -174,7 +184,7 @@ generic and each environment adds its own without cluttering the project.
   mi-lanzador acme 'subcarpeta/relativa' -c
   ```
 
-  Without `cd` and only with Claude Code. It also omits toggles marked `warn`, because the launcher brings
+  Without `cd` and only with Claude Code: the other CLIs show in grey there. It also omits toggles marked `warn`, because the launcher brings
   its own confirmations. The wrapper must accept `[subcarpeta] [argumentos de claude…]`.
 
 ### Environments that encrypt their credentials
@@ -288,7 +298,8 @@ a Google Drive folder page, it finds its local copy in the rutas-jump index and 
 agent there, with your usual CLI, mode and modifiers:
 
 - **A side panel** (the extension icon): "This folder", with its path and how it was found; "Search",
-  "Favorites" and "Commands", just like in the dashboard; the status of the server and the vault.
+  "Favorites" and "Commands", just like in the dashboard; the status of the server and the vault. The agents that are
+  not installed, or that have no command in that root, show in grey.
 - **A button in the page**, at the bottom right (88 px from the edge, so it does not cover Drive's sidebar): collapsed,
   it shows only Phidi (with an amber dot if the command will not ask permission), and opens on hover or when reached by
   keyboard; on a touchscreen it stays open. It copies the command with one click and, if a modifier skips permission,

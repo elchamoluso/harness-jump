@@ -29,6 +29,9 @@ está en el `AGENTS.md` de arriba.
   `LLAVE_PIN`.
 - **El comando sale de `lib/rutas.js`.** No lo armes en otro sitio: el panel del 7777 lo importa al compilar
   (`npm run build`, que también rehace `ui/dashboard.bundle.js`). El comando va en una línea, con comillas simples.
+- **Un agente que no está instalado sale en gris y sin comando** (`cliInstalada` y `sinComando` de `lib/rutas.js`, los
+  mismos del panel del 7777): se puede elegir, pero no se copia nada, y al abrir sale el primero instalado
+  (`cliPorDefecto`, en `lib/estado.js`). Si no hay ninguno, el botón de la página lo dice (`sin-instalar`).
 - **Los toggles `warn` nunca se guardan en disco:** viven en `chrome.storage.session` (`lib/estado.js`) y vuelven a su
   `default` al cerrar el navegador. Lo demás va a `chrome.storage.local`.
 - **Nada de HTML desde texto:** ni `innerHTML` ni nada parecido. El panel construye el DOM con `h()`; el botón, con su

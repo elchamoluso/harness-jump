@@ -3,7 +3,7 @@
 //     7777: leerPrefs y prefsAGuardar, en rutas.js). Esos viven solo en chrome.storage.session, en memoria: los
 //     comparten el panel lateral y el botón de la página, y vuelven a su `default` al cerrar el navegador;
 //   - la carpeta que elegiste cuando varias coincidían con una página (elegidas, por la clave de lib/pagina.js).
-import { leerPrefs, prefsAGuardar } from './rutas.js';
+import { leerPrefs, prefsAGuardar, cliPorDefecto } from './rutas.js';
 
 const ELEGIDAS_MAX = 500;
 
@@ -23,7 +23,8 @@ export async function leerPreferencias(clis) {
     const w = idsWarn(c);
     out[c.id].toggles = out[c.id].toggles.filter((id) => !w.includes(id)).concat(enSesion.filter((id) => w.includes(id)));
   }
-  return { prefs: out, cli: clis.find((c) => c.id === cli) || clis[0] || null };
+  // La CLI elegida, si está instalada; si no, la primera que lo esté (cliPorDefecto).
+  return { prefs: out, cli: cliPorDefecto(clis, cli) };
 }
 
 export async function guardarPreferencias(prefs, cliId, clis) {

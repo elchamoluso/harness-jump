@@ -7,7 +7,7 @@ import { buildSectionTree } from '../extension/lib/rutas.js';
 
 export {
   buildSectionTree, shellQuote, cdCommand, ambitoPendiente, seccionDe, buildCommand, SEARCH_CAP, filterFolders,
-  filterCommands,
+  filterCommands, cliInstalada, sinComando, cliPorDefecto,
 } from '../extension/lib/rutas.js';
 
 // Decora recursivamente un nodo de carpeta con id estable + aliases, para TreeView.

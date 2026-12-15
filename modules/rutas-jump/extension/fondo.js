@@ -2,7 +2,7 @@
 // cuando les das permiso (en Google Drive lo pone el manifest) y contesta al botón de la página (en-pagina.js): un
 // content script no puede llamar a 127.0.0.1, así que le pide aquí el estado y el comando. Nunca ejecuta nada: el
 // comando solo se copia, y lo copia la página con tu clic.
-import { buildCommand, seccionDe } from './lib/rutas.js';
+import { buildCommand, seccionDe, cliInstalada } from './lib/rutas.js';
 import * as servidor from './lib/servidor.js';
 import { leerPreferencias, elegida } from './lib/estado.js';
 import { OPCIONALES, clavePagina } from './lib/pagina.js';
@@ -91,6 +91,8 @@ async function estadoBoton(p) {
   const clis = (datos.launchers && datos.launchers.clis) || [];
   const { prefs, cli } = await leerPreferencias(clis);
   if (!cli) return { estado: 'sin-clis' };
+  // leerPreferencias da la primera instalada si la elegida no lo está: si esta no lo está, no lo está ninguna.
+  if (!cliInstalada(cli)) return { estado: 'sin-instalar' };
   const vault = datos.llaveAmbito ? await servidor.llave().then((r) => r.cuerpo, () => null) : null;
   const pref = prefs[cli.id];
   const comando = buildCommand({

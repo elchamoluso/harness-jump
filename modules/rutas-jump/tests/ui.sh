@@ -162,4 +162,33 @@ EOF
 )
 esperar "nivel 1 (también vacío) aparece en orden de árbol, con ruta, alias, sin duplicados y bajo SEARCH_CAP" "fin" "$salida"
 
+echo "== los agentes que no están instalados: en gris y sin comando"
+salida=$(node - <<'EOF'
+const ui = require(process.env.AYUDA).dataJs(process.env.R);
+const si = { id: 'a', name: 'A', bin: 'claude', instalada: true, modos: [], toggles: [] };
+const no = { id: 'b', name: 'B', bin: 'codex', instalada: false, modos: [], toggles: [] };
+const viejo = { id: 'c', name: 'C', bin: 'agy', modos: [], toggles: [] }; // datos de antes, sin la marca
+const otra = { ...si, id: 'o', bin: 'agy' };
+const lz = { id: 'r', base: '/b', roots: ['x'], folders: [], lanzador: 'lz' };
+const d = { ...no, id: 'd' };
+console.log([
+  'instalada: ' + [si, no, viejo, null].map((c) => ui.cliInstalada(c)).join(' '),
+  'sin comando: ' + [[si, null], [no, null], [otra, lz], [no, lz], [si, lz]].map(([c, s]) => ui.sinComando(c, s) || '-').join(' '),
+  'comando: ' + JSON.stringify(ui.buildCommand({ cli: no, abs: '/x' })) + ' ' + JSON.stringify(ui.buildCommand({ cli: no, abs: '/b/x', seccion: lz }))
+    + ' | ' + ui.buildCommand({ cli: si, abs: '/x' }) + ' | ' + ui.buildCommand({ cli: viejo, abs: '/x' }),
+  'por defecto: ' + [[[no, si], 'b'], [[no, si], 'a'], [[no, si], ''], [[no, d], 'd'], [[no, d], 'zz'], [[], 'a']]
+    .map(([l, g]) => (ui.cliPorDefecto(l, g) || { id: 'nadie' }).id).join(' '),
+].join('\n'));
+EOF
+)
+esperar "sin la marca cuenta como instalada; sin instalar no hay comando, ni con lanzador; y por defecto, la guardada si está, si no la primera que está" \
+    "instalada: true false true false
+sin comando: - no-instalada lanzador no-instalada -
+comando: \"\" \"\" | cd '/x' && claude | cd '/x' && agy
+por defecto: a a a d b nadie" "$salida"
+esperar "el panel elige y pinta con cliPorDefecto, cliInstalada y sinComando de la lib" "App.jsx FlagsBar.jsx Sidebar.jsx" \
+    "$(cd "$R/src" && grep -lE 'cliPorDefecto|cliInstalada|sinComando' App.jsx components/*.jsx | xargs -n1 basename | sort | tr '\n' ' ' | sed 's/ $//')"
+esperar "y el bundle está recompilado con ellos (lleva el aviso del agente sin instalar)" "sí" \
+    "$(grep -q 'instalado en este equipo' "$R/ui/dashboard.bundle.js" && echo sí || echo no)"
+
 resumen

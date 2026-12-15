@@ -85,7 +85,10 @@ main { display: grid; align-content: start; gap: var(--hj-space-3); min-width: 0
 .hj-switch { font-size: var(--hj-text-sm); }
 .hj-switch__text code { overflow-wrap: anywhere; }
 .hj-cmd { overflow-wrap: anywhere; }
-.hj-launch:disabled .hj-launch__logo { opacity: 0.6; }
+.hj-launch:disabled .hj-launch__logo { opacity: 0.6; filter: grayscale(1); }
+/* Un agente sin comando aquí (no está instalado, o la raíz es solo de Claude Code): en gris, aunque se pueda elegir. */
+.hj-cli__opt--off img, .hj-cli__opt--off .logo-cli { filter: grayscale(1); opacity: 0.5; }
+.hj-cli__opt--off .hj-cli__name { color: var(--hj-muted); }
 .fila-botones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hj-space-2); }
 .fila-botones .hj-chip--alias { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .hj-note .ic { margin-top: 1px; }

@@ -184,6 +184,14 @@
       }
     }
   },
+  "cli_no_instalada": {
+    "message": "$CLI$ isn't installed on this computer: install it to copy its command.",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
   "aviso_sin_clis": {
     "message": "No agents on this computer: add them to launchers.json."
   },
@@ -410,6 +418,9 @@
   },
   "boton_pagina_solo_claude": {
     "message": "Only Claude Code here"
+  },
+  "boton_pagina_sin_instalar": {
+    "message": "No agent installed"
   },
   "boton_pagina_elegir": {
     "message": "$N$ folders match: choose",

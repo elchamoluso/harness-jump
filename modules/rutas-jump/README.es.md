@@ -36,7 +36,8 @@ en la terminal.
   instantáneo, tema claro/oscuro y color de acento configurable. Un único HTML autocontenido y offline.
 - **Lanzadores por CLI** — la barra lateral son tus CLIs (Claude Code, agy, codex…). Eliges cómo
   arranca en la banda superior y cada carpeta te da **un solo comando copiable**:
-  `cd '<ruta>' && claude -c`. Se definen en `launchers.json`, sin recompilar nada.
+  `cd '<ruta>' && claude -c`. Se definen en `launchers.json`, sin recompilar nada. Ninguna es obligatoria: la que no
+  está instalada en este equipo sale en gris, sin comando que copiar, y el dashboard abre con la primera que sí lo está.
 - **Directorio de comandos** — secciones de comandos copiables (Claude Code, git, etc.), totalmente
   configurables por ti.
 - **Configurable** — tu carpeta base, el puerto y el título en un solo archivo; con la marca de harness-jump o con tu
@@ -156,6 +157,14 @@ Claude Code, agy y codex salen con su logo y no con su emoji: lo dice su campo `
 Una CLI sin `logo`, o con uno que el bundle no trae, sale con el emoji de `"icon"`. Los logos están
 en `src/logos/` y entran en el bundle al compilarlo.
 
+El dashboard comprueba si cada CLI está instalada: su `bin` en el `PATH` o en las carpetas donde suelen instalarse
+(`~/.local/bin`, `~/bin`, Homebrew, `~/.npm-global/bin`, nvm, Bun y Volta), porque el servidor corre bajo launchd o
+systemd con un `PATH` corto. Un `bin` con su ruta completa se comprueba ahí mismo. Un `<bin>-shim` no cuenta, y la lista
+opcional `buscar` dice dónde más mirar (codex la usa para el binario de verdad que hay detrás del shim de harness-jump).
+Una CLI que no está instalada sale en gris: puedes elegirla, pero no tiene comando que copiar. Si la tuya está en otro
+sitio, pon su ruta completa en `bin` o añade su carpeta al `PATH` del servidor (`EnvironmentVariables` en el plist,
+`Environment=` en la unidad de systemd).
+
 ### Secciones de comandos propias de una máquina
 
 Lo que solo tenga sentido en **este** equipo va en `commands.local.json` (mismo formato,
@@ -174,7 +183,7 @@ queda genérico y cada entorno añade lo suyo sin ensuciar el proyecto.
   mi-lanzador acme 'subcarpeta/relativa' -c
   ```
 
-  Sin `cd` y solo con Claude Code. Tampoco lleva los toggles marcados `warn`, porque el lanzador trae
+  Sin `cd` y solo con Claude Code: las demás CLIs salen ahí en gris. Tampoco lleva los toggles marcados `warn`, porque el lanzador trae
   sus propias confirmaciones. El envoltorio debe aceptar `[subcarpeta] [argumentos de claude…]`.
 
 ### Entornos que cifran sus credenciales
@@ -288,7 +297,8 @@ una carpeta de Google Drive, busca su copia local en el índice de rutas-jump y 
 con la CLI, el modo y los modificadores de siempre:
 
 - **Un panel lateral** (el icono de la extensión): «Esta carpeta», con su ruta y cómo se encontró; «Buscar»,
-  «Favoritos» y «Comandos», como en el dashboard; el estado del servidor y de la bóveda.
+  «Favoritos» y «Comandos», como en el dashboard; el estado del servidor y de la bóveda. Los agentes que no están
+  instalados, o que no tienen comando en esa raíz, salen en gris.
 - **Un botón en la página**, abajo a la derecha (a 88 px del borde, para no tapar la barra lateral de Drive): plegado,
   solo enseña a Phidi (con un punto ámbar si el comando no pedirá permiso), y se abre al pasar el ratón o al llegar con
   el teclado; en una pantalla táctil va siempre abierto. Copia el comando con un clic y, si lleva un modificador que no

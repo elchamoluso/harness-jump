@@ -19,8 +19,12 @@ export default function RouteActions({ abs, aliases = [] }) {
   // La CLI activa viene por contexto (ver launcher.js). El comando se calcula aquí, en el
   // render, para que onPress pueda llamar a copyText SÍNCRONAMENTE: si se copiara tras un
   // await o un fetch, la activación transitoria del usuario ya habría caducado.
-  const { cli, comando } = useLauncher();
+  const { cli, comando, motivo } = useLauncher();
   const cmd = cli ? comando(abs) : '';
+  // Sin comando, el botón sale en gris y dice por qué: la CLI no está instalada, o la raíz es de su lanzador (solo Claude Code).
+  const por = cli && !cmd ? motivo(abs) : '';
+  const porQue = por === 'no-instalada' ? 'no está instalado en este equipo'
+    : por === 'lanzador' ? 'esta raíz se abre con su lanzador, solo con Claude Code' : '';
   // Citado con shellQuote, como el de la CLI: entre comillas dobles, una carpeta con $(…), `…`, «"» o
   // «!» ejecutaría lo que lleva dentro al pegarlo en la terminal.
   const cd = cdCommand(abs);
@@ -50,7 +54,11 @@ export default function RouteActions({ abs, aliases = [] }) {
         <Tooltip>{cd}</Tooltip>
       </TooltipTrigger>
 
-      {cli && cmd ? (
+      {porQue ? (
+        <ActionButton isQuiet isDisabled UNSAFE_className="rutas-runbtn" aria-label={cli.name + ': ' + porQue} UNSAFE_style={BTN}>
+          <Text UNSAFE_style={{ fontSize: '12px' }}><Logo id={cli.logo} fallback="📋" size={13} chip gris />{cli.name}</Text>
+        </ActionButton>
+      ) : cli && cmd ? (
         <TooltipTrigger delay={400}>
           <ActionButton
             isQuiet

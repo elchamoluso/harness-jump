@@ -91,6 +91,30 @@ export function seccionDe(abs, sections) {
   return best;
 }
 
+// ¿Está instalada esta CLI en el equipo? Lo dice generate-dashboard.js (instalados.js) en `instalada`. Unos datos de
+// antes, sin la marca, cuentan como instalada: así un servidor viejo no deja todo en gris.
+export function cliInstalada(cli) {
+  return !!cli && cli.instalada !== false;
+}
+
+// Por qué esta CLI no tiene comando en esa sección: 'no-instalada' (su programa no está en este equipo), 'lanzador' (la
+// raíz se abre con su propio lanzador, que envuelve a claude) o '' si lo tiene. El panel y la extensión la pintan en gris
+// con eso, y buildCommand no da comando: ninguna vía de copiar se salta la regla.
+export function sinComando(cli, seccion) {
+  if (!cliInstalada(cli)) return 'no-instalada';
+  if (seccion && seccion.lanzador && cli.bin !== 'claude') return 'lanzador';
+  return '';
+}
+
+// La CLI que sale elegida al abrir: la guardada (su id), si está instalada; si no, la primera instalada; y si no hay
+// ninguna, la guardada o la primera, que saldrán en gris. Ningún agente es obligatorio: tampoco el primero de la lista.
+export function cliPorDefecto(clis, guardada) {
+  const lista = clis || [];
+  const suya = lista.find((c) => c.id === guardada) || null;
+  if (suya && cliInstalada(suya)) return suya;
+  return lista.find(cliInstalada) || suya || lista[0] || null;
+}
+
 // El comando completo de una carpeta para la CLI activa. UNA sola línea y sin salto final:
 // un \n haría que el terminal lo EJECUTE al pegarlo, con los flags peligrosos dentro.
 //
@@ -99,9 +123,8 @@ export function seccionDe(abs, sections) {
 // no tiene comando. Tampoco lleva los toggles `warn`: el lanzador trae sus propias confirmaciones
 // y saltárselas es justo lo que no se quiere ahí.
 export function buildCommand({ cli, modo, toggles, abs, vault, ambito, seccion }) {
-  if (!cli || !abs) return '';
+  if (!cli || !abs || sinComando(cli, seccion)) return '';
   const lanzador = (seccion && seccion.lanzador) || '';
-  if (lanzador && cli.bin !== 'claude') return '';
   const partes = [];
   const amb = ambitoPendiente(ambito, vault);
   if (amb) partes.push('llave unlock ' + amb + ' &&');

@@ -18,9 +18,10 @@ other pages or tabs, your browsing history, forms or passwords.
 ## Where it sends it
 
 It sends this only to rutas-jump on your own computer, at `http://127.0.0.1` or `http://localhost`, on the port set in
-the options (7777 by default). rutas-jump uses it to find the local folder that matches. Nothing is sent to the
-developer or to anyone else. The extension makes no other network requests, has no analytics or advertising, and runs
-no remote code.
+the options (7777 by default). rutas-jump uses it to find the local folder that matches, and answers with your local
+folders, your commands and which of your agents are installed, so that the ones that are not show in grey. The extension
+keeps that in memory only. Nothing is sent to the developer or to anyone else. The extension makes no other network
+requests, has no analytics or advertising, and runs no remote code.
 
 ## What it keeps
 
@@ -83,9 +84,10 @@ archivos, ni otras páginas o pestañas, ni tu historial, ni formularios, ni con
 ### Adónde lo envía
 
 Solo a rutas-jump en tu propio equipo, en `http://127.0.0.1` o `http://localhost`, en el puerto de las opciones (7777
-por defecto). rutas-jump lo usa para encontrar la carpeta local que coincide. No se envía nada al desarrollador ni a
-nadie más. La extensión no hace ninguna otra petición de red, no tiene analítica ni publicidad y no ejecuta código
-remoto.
+por defecto). rutas-jump lo usa para encontrar la carpeta local que coincide, y responde con tus carpetas locales, tus
+comandos y qué agentes tienes instalados, para que los que no lo están salgan en gris. La extensión lo guarda solo en
+memoria. No se envía nada al desarrollador ni a nadie más. La extensión no hace ninguna otra petición de red, no tiene
+analítica ni publicidad y no ejecuta código remoto.
 
 ### Qué guarda
 
@@ -149,8 +151,10 @@ outras páginas ou separadores, nem o seu histórico, nem formulários, nem pala
 ### Para onde o envia
 
 Só para o rutas-jump no seu próprio computador, em `http://127.0.0.1` ou `http://localhost`, na porta das opções (7777
-por omissão). O rutas-jump usa-o para encontrar a pasta local correspondente. Nada é enviado ao programador nem a mais
-ninguém. A extensão não faz mais nenhum pedido de rede, não tem análise nem publicidade e não executa código remoto.
+por omissão). O rutas-jump usa-o para encontrar a pasta local correspondente e responde com as suas pastas locais, os
+seus comandos e os agentes que tem instalados, para que os que não estão apareçam a cinzento. A extensão guarda isso só
+em memória. Nada é enviado ao programador nem a mais ninguém. A extensão não faz mais nenhum pedido de rede, não tem
+análise nem publicidade e não executa código remoto.
 
 ### O que guarda
 

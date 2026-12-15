@@ -188,6 +188,7 @@
 
   const TEXTOS = {
     'sin-comando': 'boton_pagina_solo_claude',
+    'sin-instalar': 'boton_pagina_sin_instalar',
     varias: 'boton_pagina_elegir',
     'no-encontrada': 'boton_pagina_fuera',
     'sin-raices': 'boton_pagina_sin_raices',

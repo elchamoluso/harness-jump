@@ -6,6 +6,7 @@ import Light from '@spectrum-icons/workflow/Light';
 import Refresh from '@spectrum-icons/workflow/Refresh';
 import Logo from './Logo';
 import { SIMBOLO } from '../theme';
+import { cliInstalada } from '../data';
 
 // «Actualizar»: el servidor vuelve a escanear las carpetas y regenera los alias cd-*
 // (regenerate-rutas.sh, ~2 s); después se recarga la página. Recargar a secas solo rehace las
@@ -72,12 +73,18 @@ export default function Sidebar({ brand, stats, clis, view, onViewChange, scheme
           {/* Una entrada por CLI: el mismo árbol de carpetas, pero lo que copias sale ya
               montado para ella. Sin <Divider> aquí dentro: ActionGroup es una colección de
               Spectrum y solo admite <Item>. */}
+          {/* La que no está instalada en este equipo, en gris: se puede elegir, pero no copia su comando. */}
           {(clis || []).length
-            ? clis.map((c) => (
-                <Item key={'cli:' + c.id} textValue={c.name}>
-                  <Text><Logo id={c.logo} fallback={c.icon} />{c.name}</Text>
-                </Item>
-              ))
+            ? clis.map((c) => {
+                const instalada = cliInstalada(c);
+                return (
+                  <Item key={'cli:' + c.id} textValue={c.name} aria-label={instalada ? undefined : c.name + ': no está instalado en este equipo'}>
+                    <Text UNSAFE_className={instalada ? undefined : 'rutas-cli-off'}>
+                      <Logo id={c.logo} fallback={c.icon} gris={!instalada} />{c.name}
+                    </Text>
+                  </Item>
+                );
+              })
             : <Item key="rutas">📁 Rutas</Item>}
           <Item key="comandos">⌨ Comandos</Item>
         </ActionGroup>
