@@ -33,7 +33,7 @@ from . import claude, instrucciones, mcp, memoria, validar
 from .maquina import Maquina, cargar
 from .proyectos import Mapa, Ubicacion
 from .surface import get_surface
-from .util import bonita, leer_texto, listar, nfc, tam
+from .util import bonita, indice_de_maquina, leer_texto, listar, nfc, tam
 
 TOPE_CLAUDE = 9_500            # caracteres (Claude guarda en un archivo lo que pase de 10.000)
 # agy corta cada mensaje inyectado hacia los 48.000-50.000 caracteres, pero acepta varios:
@@ -219,6 +219,13 @@ def _relativa(maquina: Maquina, ruta: str) -> str:
     return bonita(ruta)
 
 
+def _notas_de_maquina(maquina: Maquina, carpeta: str) -> List[str]:
+    """El MEMORY-<id>.md de una memoria: el índice de sus notas que solo valen en esta máquina."""
+    ruta = indice_de_maquina(carpeta, maquina.id)
+    texto = (leer_texto(ruta) or "").strip()
+    return ["", f"## Notas que solo valen en esta máquina (`{_relativa(maquina, ruta)}`)", texto] if texto else []
+
+
 def construir(agente: str, datos: dict) -> Tuple[str, List[Tuple[str, str]], List[Tuple[str, int]]]:
     """(texto principal, [(título, texto) de cada instrucción de arriba], [(ruta, bytes) que no caben])."""
     maquina = cargar()
@@ -308,14 +315,19 @@ def construir(agente: str, datos: dict) -> Tuple[str, List[Tuple[str, str]], Lis
                      "Lee las notas que "
                      "toquen; guarda lo nuevo con el protocolo de memoria")
             s.append(indice.strip())
+    comun = mapa.cerebro().memoria
+    # Las notas que solo valen en esta máquina (MEMORY-<id>.md) no las carga nadie solo: van siempre. En Claude, salvo
+    # las de la memoria común, que entran por import en sus reglas.
+    if p and p.memoria and (agente in ("agy", "codex") or p.memoria != comun):
+        s += _notas_de_maquina(maquina, p.memoria)
     if agente in ("agy", "codex"):
-        comun = mapa.cerebro().memoria
         if comun and (not p or p.memoria != comun):
             indice = leer_texto(os.path.join(comun, "MEMORY.md"))
             if indice:
                 s.append("")
                 s.append(f"## Memoria común (`{_relativa(maquina, comun)}/`)")
                 s.append(indice.strip())
+            s += _notas_de_maquina(maquina, comun)
         if skills:
             s.append("")
             s.append("## Skills de este proyecto (si una encaja, lee su SKILL.md y síguela)")

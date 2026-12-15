@@ -184,7 +184,7 @@ flowchart LR
 | `mcp.json` | Declarative catalog of MCP servers with glob-based `alcance` (`X/**`, `X`, `*`), `excepto`, `registrar`, `despues` and `nombre_agy`. |
 | `maquinas/<id>.md` | Auto-generated machine card + hand-written notes for each computer (Drive paths, Google accounts per folder, allowed agents, kits). |
 | `handoffs.md` | Aggregated, auto-generated index of open handoffs across projects. |
-| `memoria/` | `MEMORY.md` index (<17 KB) and atomic notes on how the system itself works. |
+| `memoria/` | `MEMORY.md` index (<17 KB) and atomic notes on how the system itself works. The notes that only apply to one machine are indexed in `MEMORY-<id>.md`, which only that machine loads. |
 
 ### 6.2 Core Engine (`lib/agentes/` and `bin/`, zero dependencies)
 

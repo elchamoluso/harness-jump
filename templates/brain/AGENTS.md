@@ -20,6 +20,7 @@
 - **System memory** (`Cerebro/memoria/`): tool tips, cross-machine setups, and agent workflow rules.
 - **Project memory** (`<Project>/memoria/`): project decisions, preferences, and references.
 - **Index limit**: keep `MEMORY.md` concise (one line per note, under 17 KB).
+- **Machine-only notes**: a note that only applies to one machine carries `maquina: <id>` in its frontmatter and is indexed in `MEMORY-<id>.md`, next to `MEMORY.md`. Only that machine loads it, so the shared index does not grow with each machine's notes.
 - **Handoffs** (`<Project>/memoria/handoffs/<name>.md`): track paused work (done, remaining, next step, blockers). Delete once completed and promote durable lessons to `AGENTS.md` or memory notes.
 
 ## Never

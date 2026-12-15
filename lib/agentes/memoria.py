@@ -5,6 +5,8 @@ Formato estándar compatible con Claude Code:
   máquina, maquina: <id>);
 - MEMORY.md, el índice que se carga al empezar: una línea por nota, «- [Título](archivo.md) — gancho»,
   agrupadas en secciones «## …»;
+- MEMORY-<id>.md, junto a él, el índice de las notas que solo valen en la máquina <id>: lo carga solo esa máquina
+  (Claude, el de la memoria común por import en sus reglas; lo demás, el hook);
 - handoffs/<nombre>.md, el progreso de lo que queda a medias (no van en el índice de notas: los lista
   el hook).
 
@@ -25,7 +27,7 @@ from . import claude
 from .maquina import RAICES_DRIVE
 from .proyectos import Mapa, Proyecto
 from .runmark import atomic_write_text
-from .util import NO_SON_NOTAS, home, leer_texto, listar, nfc, nfd
+from .util import es_indice_de_maquina, home, leer_texto, listar, nfc, nfd, no_es_nota
 
 LIMITE_LINEAS = 200          # lo que carga Claude del índice al empezar
 LIMITE_BYTES = 17_000        # Claude Code avisa desde ~17,1 KB de índice, y desde 24,4 KB no lo carga entero
@@ -57,9 +59,14 @@ def notas(carpeta: str) -> List[str]:
             if e.is_dir():
                 if e.name != "handoffs" and not e.name.startswith((".", "_")):
                     pila.append(r)
-            elif e.name.endswith(".md") and e.name not in NO_SON_NOTAS and not e.name.startswith("_"):
+            elif e.name.endswith(".md") and not no_es_nota(e.name) and not e.name.startswith("_"):
                 salida.append(r)
     return sorted(salida)
+
+
+def indices_de_maquina(carpeta: str) -> List[str]:
+    """Los MEMORY-<id>.md de una carpeta memoria/: los índices de las notas de cada máquina."""
+    return sorted(e.name for e in listar(carpeta) if not e.is_dir() and es_indice_de_maquina(e.name))
 
 
 def enlaces_del_indice(indice: str) -> List[str]:
@@ -78,8 +85,9 @@ class Revision:
     notas: int = 0
     lineas: int = 0
     bytes: int = 0
-    sin_indice: List[str] = field(default_factory=list)       # notas que no están en MEMORY.md
-    rotas: List[str] = field(default_factory=list)            # líneas del índice sin archivo
+    sin_indice: List[str] = field(default_factory=list)       # notas que no están en ningún índice
+    rotas: List[str] = field(default_factory=list)            # líneas de un índice sin archivo
+    de_maquina: List[str] = field(default_factory=list)       # los MEMORY-<id>.md
     sin_frontmatter: List[str] = field(default_factory=list)
     handoffs: List[str] = field(default_factory=list)
     con_fingerprint: int = 0
@@ -94,8 +102,12 @@ def revisar(carpeta: str) -> Revision:
         return Revision(carpeta, False)
     indice = leer_texto(os.path.join(carpeta, "MEMORY.md")) or ""
     enlaces = set(enlaces_del_indice(indice))
+    de_maquina = indices_de_maquina(carpeta)
+    for nombre in de_maquina:       # una nota de una sola máquina está indexada en el MEMORY-<id>.md de la suya
+        enlaces |= set(enlaces_del_indice(leer_texto(os.path.join(carpeta, nombre)) or ""))
     lista = notas(carpeta)
     r = Revision(carpeta, True, len(lista), len(indice.splitlines()), len(indice.encode("utf-8")))
+    r.de_maquina = de_maquina
     r.sin_indice = [n for n in lista if n not in enlaces]
     r.rotas = sorted(e for e in enlaces if not os.path.isfile(os.path.join(carpeta, e)))
     fms = [(n, frontmatter(leer_texto(os.path.join(carpeta, n), 2048) or "")) for n in lista]
@@ -106,23 +118,31 @@ def revisar(carpeta: str) -> Revision:
 
 
 def arreglar(carpeta: str) -> Tuple[int, int]:
-    """Añade al índice las notas que faltan (en «## Sin clasificar») y quita las líneas rotas."""
+    """Añade las notas que no están en ningún índice y quita las líneas rotas de todos (el MEMORY.md y los
+    MEMORY-<id>.md). La nota que dice «maquina: <id>» va al MEMORY-<id>.md de su máquina; las demás, al MEMORY.md, en
+    «## Sin clasificar»."""
     r = revisar(carpeta)
-    ruta = os.path.join(carpeta, "MEMORY.md")
-    texto = leer_texto(ruta) or ""
-    lineas = texto.splitlines()
     rotas = set(r.rotas)
-    nuevas = [l for l in lineas if not (_LINEA.match(l) and _LINEA.match(l).group(1).split("#", 1)[0] in rotas)]
-    if r.sin_indice:
-        if "## Sin clasificar" not in nuevas:
-            nuevas += ["", "## Sin clasificar"]
-        for n in r.sin_indice:
-            fm = frontmatter(leer_texto(os.path.join(carpeta, n), 4096) or "")
-            titulo = fm.get("name") or os.path.splitext(os.path.basename(n))[0]
-            gancho = fm.get("description", "")[:160]
-            nuevas.append(f"- [{titulo}]({n})" + (f" — {gancho}" if gancho else ""))
-    if nuevas != lineas:
-        atomic_write_text(ruta, "\n".join(nuevas).rstrip("\n") + "\n")
+    nuevas_en: Dict[str, List[str]] = {}
+    for n in r.sin_indice:
+        fm = frontmatter(leer_texto(os.path.join(carpeta, n), 4096) or "")
+        titulo = fm.get("name") or os.path.splitext(os.path.basename(n))[0]
+        gancho = fm.get("description", "")[:160]
+        suyo = f"MEMORY-{fm.get('maquina', '')}.md"
+        nuevas_en.setdefault(suyo if es_indice_de_maquina(suyo) else "MEMORY.md", []).append(
+            f"- [{titulo}]({n})" + (f" — {gancho}" if gancho else ""))
+    for nombre in ["MEMORY.md"] + sorted((set(r.de_maquina) | set(nuevas_en)) - {"MEMORY.md"}):
+        ruta = os.path.join(carpeta, nombre)
+        lineas = (leer_texto(ruta) or "").splitlines()
+        nuevas = [l for l in lineas if not (_LINEA.match(l) and _LINEA.match(l).group(1).split("#", 1)[0] in rotas)]
+        if nuevas_en.get(nombre):
+            if nombre == "MEMORY.md" and "## Sin clasificar" not in nuevas:
+                nuevas += ["", "## Sin clasificar"]
+            elif nombre != "MEMORY.md" and not nuevas:
+                nuevas = [f"# Las notas que solo valen en «{nombre[len('MEMORY-'):-len('.md')]}»", ""]
+            nuevas += nuevas_en[nombre]
+        if nuevas != lineas:
+            atomic_write_text(ruta, "\n".join(nuevas).rstrip("\n") + "\n")
     return len(r.sin_indice), len(rotas)
 
 
@@ -214,7 +234,7 @@ def plan_enlaces(mapa: Mapa) -> List[Enlace]:
         if os.path.islink(mem):
             estado = "ya enlazada" if nfc(os.path.realpath(mem)) == nfc(os.path.realpath(destino)) else "otro enlace"
         elif os.path.isdir(mem):
-            n = len([x for x in os.listdir(mem) if x.endswith(".md") and x not in NO_SON_NOTAS])
+            n = len([x for x in os.listdir(mem) if x.endswith(".md") and not no_es_nota(x)])
             estado = f"sustituir ({n} notas)"
         else:
             estado = "enlazar"

@@ -716,7 +716,8 @@ def _memoria_revisar(maquina, solo, arreglar: bool) -> int:
             r = memoria.revisar(p.memoria)
         estado = "✓" if r.problemas == 0 else "✗"
         problemas += r.problemas
-        extra = f" · {len(r.handoffs)} handoff(s)" if r.handoffs else ""
+        extra = f" · {len(r.de_maquina)} índice(s) de máquina" if r.de_maquina else ""
+        extra += f" · {len(r.handoffs)} handoff(s)" if r.handoffs else ""
         print(f"{estado} {p.nombre}: {r.notas} notas · índice de {r.lineas} líneas ({r.bytes} bytes){extra}")
         for n in r.sin_indice:
             print(f"    falta en el índice: {n}")

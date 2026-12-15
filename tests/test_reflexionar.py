@@ -486,6 +486,24 @@ class Composicion(unittest.TestCase):
                 self.assertEqual(pr.archivos_tocados, ["memoria/MEMORY.md", "memoria/leccion-a.md"])
                 self.assertEqual((pr.veredicto, pr.score_antes, pr.score_despues), (reflexionar.SIN_EFECTO, 0.5, 0.5))
 
+    def test_el_indice_de_una_maquina_tambien_es_indice(self):
+        """Adoptar una nota pone al día todos los índices, también el MEMORY-<id>.md de cada máquina (le quita sus
+        líneas rotas): eso no es tocar más de lo que se propone."""
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")))
+        for modo in ("isolated", "sequential"):
+            with self.subTest(modo=modo):
+                shutil.rmtree(self.harness)
+                shutil.copytree(os.path.join(apoyo.KIT, "templates", "brain"), self.harness)
+                with open(os.path.join(self.harness, "memoria", "MEMORY-pruebas.md"), "w", encoding="utf-8") as fh:
+                    fh.write("# Solo en «pruebas»\n- [Se fue](se-fue.md) — ya no está\n")
+                inf = self.vuelta([self.nota("a")], suite, modo)
+                [pr] = inf.probes
+                self.assertEqual(pr.archivos_tocados,
+                                 ["memoria/MEMORY-pruebas.md", "memoria/MEMORY.md", "memoria/leccion-a.md"])
+                self.assertEqual(inf.aplicadas, ["memoria/leccion-a.md"])        # sin tocar de más: se adopta
+                with open(os.path.join(self.harness, "memoria", "MEMORY-pruebas.md"), encoding="utf-8") as fh:
+                    self.assertNotIn("se-fue.md", fh.read())
+
     def test_sequential_deshace_tambien_el_indice(self):
         """Una nota que empeora se deshace con su línea del índice: la siguiente se mide sobre la base limpia."""
         suite = self.suite(("b", self.existe("b.txt")), ("indice-limpio", self.INDICE_LIMPIO))

@@ -33,6 +33,20 @@ class Generar(Entorno):
         self.assertIn("## Si eres agy", t)
         self.assertNotIn("## Si eres Codex", t)
 
+    def test_claude_importa_el_indice_de_su_maquina(self):
+        # Las notas comunes que solo valen en una máquina (MEMORY-<id>.md): Claude las carga por import, solo las suyas.
+        m = maquina.cargar()
+        mem = os.path.join(self.cerebro, "memoria")
+        sin = generar.componer("claude", m, generar.leer_fuentes(m))
+        self.assertIn(f"@{os.path.join(mem, 'MEMORY.md')}", sin)
+        self.assertNotIn("MEMORY-pruebas.md", sin)                    # sin el archivo, no hay import
+        escribir(os.path.join(mem, "MEMORY-pruebas.md"), "- [M](m.md) — solo aquí\n")
+        escribir(os.path.join(mem, "MEMORY-otra.md"), "- [O](o.md) — en otra\n")
+        con = generar.componer("claude", m, generar.leer_fuentes(m))
+        self.assertIn(f"@{os.path.join(mem, 'MEMORY-pruebas.md')}", con)
+        self.assertNotIn("MEMORY-otra.md", con)
+        self.assertNotIn("MEMORY-pruebas.md", generar.componer("agy", m, generar.leer_fuentes(m)))   # agy: por el hook
+
     def test_el_ensayo_con_diff_enseña_el_texto_y_no_escribe(self):
         # Para revisar las reglas antes de aplicarlas: el texto que cambia, no solo los bytes.
         m = maquina.cargar()

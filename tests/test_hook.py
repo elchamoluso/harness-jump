@@ -51,6 +51,24 @@ class Hook(Entorno):
         self.assertIn("**reviewer** (subagent)", texto)
         self.assertFalse(os.path.islink(claude.dir_memoria(self.ufcd)))   # agy no toca la memoria de Claude
 
+    def test_las_notas_de_esta_maquina_y_no_las_de_otra(self):
+        # Un MEMORY-<id>.md (las notas que solo valen en una máquina) no lo carga nadie solo: va en el hook. El de la
+        # memoria común, en Claude, no: entra por import en sus reglas.
+        escribir(self.u("Cerebro", "memoria", "MEMORY-pruebas.md"), "- [M](m.md) — común, solo aquí\n")
+        escribir(self.u("Cerebro", "memoria", "MEMORY-otra.md"), "- [O](o.md) — común, en otra\n")
+        escribir(self.u("Study", "memoria", "MEMORY-pruebas.md"), "- [P](p.md) — de Study, solo aquí\n")
+        agy = "\n".join(p["systemMessage"]["systemMessage"] for p in
+                        json.loads(hook.principal("agy", json.dumps({"workspacePaths": [self.ufcd]})))["injectSteps"])
+        codex = contexto_codex(hook.principal("codex", json.dumps({"cwd": self.ufcd})))
+        for texto in (agy, codex):
+            self.assertIn("común, solo aquí", texto)
+            self.assertIn("de Study, solo aquí", texto)
+            self.assertNotIn("en otra", texto)
+        for _ in range(2):          # la primera vez y con la memoria ya enlazada
+            texto = hook.principal("claude", json.dumps({"cwd": self.ufcd, "source": "startup"}))
+            self.assertIn("de Study, solo aquí", texto)
+            self.assertNotIn("común, solo aquí", texto)
+
     def test_agy_parte_un_agents_md_grande(self):
         viejo = hook.TOPE_MENSAJE_AGY
         hook.TOPE_MENSAJE_AGY = 8_000        # el AGENTS.md de Study (25 KB en el entorno) va en varios trozos

@@ -52,6 +52,39 @@ class Indices(Entorno):
         self.assertNotIn("AGENTS.md", texto)
         self.assertNotIn("CLAUDE.md", texto)
 
+    def test_el_indice_de_una_maquina_indexa_y_no_es_nota(self):
+        # Las notas que solo valen en una máquina van en su MEMORY-<id>.md, junto al índice: no en el común.
+        escribir(os.path.join(self.mem, "MEMORY-pruebas.md"),
+                 "# Solo en «pruebas»\n- [B](b.md) — la b\n- [Rota](se-fue.md) — tampoco está\n")
+        r = memoria.revisar(self.mem)
+        self.assertEqual(r.notas, 3)                                  # el MEMORY-<id>.md no es una nota
+        self.assertEqual(r.sin_indice, ["context/c.md"])              # la b está en el índice de su máquina
+        self.assertEqual(r.rotas, ["no-existe.md", "se-fue.md"])
+        self.assertEqual(r.de_maquina, ["MEMORY-pruebas.md"])
+        self.assertEqual(memoria.arreglar(self.mem), (1, 2))
+        with open(os.path.join(self.mem, "MEMORY.md"), encoding="utf-8") as fh:
+            comun = fh.read()
+        with open(os.path.join(self.mem, "MEMORY-pruebas.md"), encoding="utf-8") as fh:
+            de_maquina = fh.read()
+        self.assertNotIn("b.md", comun)                               # no se repite en el común
+        self.assertIn("- [B](b.md) — la b", de_maquina)
+        self.assertNotIn("se-fue.md", de_maquina)                     # la línea rota sale de donde estaba
+
+    def test_arreglar_lleva_la_nota_de_una_maquina_a_su_indice(self):
+        # Una nota nueva que dice «maquina: <id>» va al MEMORY-<id>.md de su máquina, no al índice que cargan todas.
+        escribir(os.path.join(self.mem, "solo-alli.md"),
+                 "---\nname: solo-alli\ndescription: \"solo en otra\"\nmaquina: otra\n---\n")
+        self.assertEqual(memoria.arreglar(self.mem), (3, 1))
+        with open(os.path.join(self.mem, "MEMORY.md"), encoding="utf-8") as fh:
+            comun = fh.read()
+        with open(os.path.join(self.mem, "MEMORY-otra.md"), encoding="utf-8") as fh:
+            de_maquina = fh.read()
+        self.assertIn("- [b](b.md) — la nota b", comun)
+        self.assertNotIn("solo-alli.md", comun)
+        self.assertTrue(de_maquina.startswith("# "))
+        self.assertIn("- [solo-alli](solo-alli.md) — solo en otra", de_maquina)
+        self.assertEqual(memoria.revisar(self.mem).sin_indice, [])
+
     def test_handoffs(self):
         self.assertEqual(memoria.handoffs(self.mem), [("HANDOFF-x.md", "El handoff de x")])
 
@@ -95,7 +128,7 @@ class EnlacesClaude(Entorno):
     def test_los_recuentos_no_cuentan_agents_ni_claude(self):
         ruta = self.u("Study", "04-Track")
         d = claude.dir_memoria(ruta)
-        for n in ("vieja.md", "MEMORY.md", "AGENTS.md", "CLAUDE.md"):
+        for n in ("vieja.md", "MEMORY.md", "MEMORY-pruebas.md", "AGENTS.md", "CLAUDE.md"):
             escribir(os.path.join(d, n), "x")
         self.assertEqual(claude.estado_memoria(ruta)["notas"], 1)
         planes = {os.path.basename(e.carpeta): e for e in memoria.plan_enlaces(self.mapa())}

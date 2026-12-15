@@ -33,7 +33,7 @@ from .ficha import ruta_ficha
 from .maquina import Maquina
 from .runmark import atomic_write_text
 from .surface import ACTIVE_CLI_SURFACES, get_surface
-from .util import bonita, leer_texto
+from .util import bonita, indice_de_maquina, leer_texto
 
 AGENTES = ACTIVE_CLI_SURFACES
 INICIO = "<!-- harness-jump:inicio · GENERADO por «agentes sincronizar»: no lo edites aquí, se edita en el Cerebro -->"
@@ -91,6 +91,7 @@ class Fuentes:
     ruta_ficha: Optional[str]
     ilegibles: List[str] = field(default_factory=list)   # existen pero no se pudieron leer (¿sin descargar?)
     figma: bool = False                                    # figma-puente tiene a quién pasarle Figma (instalar)
+    memoria_maquina: Optional[str] = None                  # el MEMORY-<id>.md de la memoria común, si existe
 
 
 def leer_fuentes(maquina: Maquina) -> Fuentes:
@@ -98,6 +99,7 @@ def leer_fuentes(maquina: Maquina) -> Fuentes:
     rf = ruta_ficha(maquina)
     comun = leer_texto(rc) if rc else None
     ficha = leer_texto(rf) if rf else None
+    rm = indice_de_maquina(os.path.join(maquina.cerebro, "memoria"), maquina.id) if maquina.cerebro else None
     return Fuentes(
         comun=comun,
         ficha=ficha,
@@ -106,6 +108,7 @@ def leer_fuentes(maquina: Maquina) -> Fuentes:
         ruta_ficha=rf,
         ilegibles=[r for r, t in ((rc, comun), (rf, ficha)) if r and t is None and os.path.exists(r)],
         figma=instalar.figma_por_puente(maquina),
+        memoria_maquina=rm if rm and os.path.isfile(rm) else None,
     )
 
 
@@ -131,6 +134,8 @@ def componer(agente: str, maquina: Maquina, f: Fuentes) -> str:
         if agente == "claude" and maquina.cerebro:
             # El hook de Claude tiene tope de 10.000 caracteres: el índice común entra por import.
             bloque += (f"\n- Índice de la memoria común (se carga solo): @{os.path.join(maquina.cerebro, 'memoria', 'MEMORY.md')}")
+            if f.memoria_maquina:
+                bloque += f"\n- Y el de sus notas que solo valen en esta máquina: @{f.memoria_maquina}"
         partes.append(bloque)
     cuerpo = "\n\n".join(p for p in partes if p)
     huella = hashlib.sha256(cuerpo.encode("utf-8")).hexdigest()[:12]

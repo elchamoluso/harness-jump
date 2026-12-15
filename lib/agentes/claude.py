@@ -15,7 +15,7 @@ import os
 from typing import Dict, List, Optional
 
 from .proyectos import raiz_git
-from .util import NO_SON_NOTAS, leer_json
+from .util import leer_json, no_es_nota
 
 PLUGIN_AGENTS_MD = "cc-plugin-agents-md@builtin"
 MODO_DEFECTO = "claude-md-or-agents-md"
@@ -62,7 +62,7 @@ def estado_memoria(ruta: str) -> Dict[str, object]:
         info["roto"] = not os.path.exists(d)
     if info["existe"] and os.path.isdir(d):
         try:
-            info["notas"] = sum(1 for e in os.listdir(d) if e.endswith(".md") and e not in NO_SON_NOTAS)
+            info["notas"] = sum(1 for e in os.listdir(d) if e.endswith(".md") and not no_es_nota(e))
         except OSError:
             info["notas"] = None
     return info
