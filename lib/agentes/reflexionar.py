@@ -666,6 +666,11 @@ def probar(
                 resultados.append(_descartada(prop, cur_score, str(e)))
                 continue
             tocados = _tocados(antes, _snapshot_tree(base_sandbox))
+            # Un índice que la adopción acaba de crear (el MEMORY-<id>.md de una nota sin índice de otra máquina) también
+            # está permitido, y deshacer lo borra: antes no existía.
+            for rel in _permitidos([prop], mem_rel, base_sandbox) - permitidos:
+                guardado[rel] = None
+            permitidos = set(guardado)
 
             probe_res = _evaluar_sandbox(base_sandbox, eval_suite, rollouts, cur_score, prop, tocados, cur_errores,
                                          permitidos)
