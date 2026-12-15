@@ -149,7 +149,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--maquina", help="identificador de esta máquina")
         ap.add_argument("--dev", default="~/dev", help="carpeta raíz de repos locales")
         ap.add_argument("--agentes", help="lista separada por comas de CLIs permitidos (claude,agy,codex; por "
-                                          "defecto, los tres). Claude Code es el centro: agy y Codex son opcionales")
+                                          "defecto, los tres). Ninguno es obligatorio: el kit monta los que se "
+                                          "permiten y están instalados")
         ap.add_argument("--solo-encargos", help="agy solo trabaja en encargos de Claude, con el plugin agy "
                                                 "(solo_encargos|agy; necesita claude y agy en --agentes)")
         ap.add_argument("--sin-agy", help="proyectos (nombres del mapa, separados por comas) con los que agy no "
@@ -662,6 +663,10 @@ def _mcp_carpeta(maquina, ruta: str) -> int:
 
 
 def _mcp_claude(maquina, aplicar: bool) -> int:
+    if not instalar.aqui("claude", maquina):
+        print("agentes: Claude Code no está instalado aquí (o no se permite en «agentes|»): no hay a quién registrarle "
+              "los MCP", file=sys.stderr)
+        return 1
     if not mcp.cargar(maquina):
         print("agentes: no hay catálogo de MCP (Cerebro/mcp.json)", file=sys.stderr)
         return 1

@@ -147,14 +147,16 @@ flowchart LR
 
 ### 5.1 Que agentes monta o kit
 
-- **O Claude Code é o centro:** assume-se que está instalado (sem ele, o `doctor` dá uma falha) e recebe sempre a sua
-  configuração.
-- **agy e Codex, opcionais:** só recebem configuração se forem permitidos (`agentes|…` em `maquina.conf`; por omissão,
-  os três) e estiverem instalados. Decide-o `instalar.aqui(agente, maquina)`: o agy, pelo seu programa no `PATH` ou pela
-  sua pasta (`~/.gemini/antigravity-cli`); o Codex, por `codex.real()`, sem contar o seu shim. Usam-no da mesma forma
-  `generar.planear()` e `al_dia()` (as regras), `instalar.planear()` (hooks, skills, MCP), a distribuição de skills e o
-  `doctor`. Um que seja permitido mas não esteja presente não recebe nada (nem as suas regras: assim não se cria
-  `~/.gemini` nem `~/.codex`), o `doctor` assinala-o como `info`, e a sincronização seguinte monta-o quando aparecer.
+- **Nenhum agente é obrigatório, nem sequer o Claude Code:** cada um só recebe configuração se for permitido
+  (`agentes|…` em `maquina.conf`; por omissão, os três) e estiver instalado. Decide-o `instalar.aqui(agente, maquina)`:
+  o Claude Code, por `claude.binario()`, no `PATH` ou onde o deixam os seus instaladores (`~/.local/bin`,
+  `~/.claude/local` e as pastas do npm), porque o temporizador corre com um `PATH` curto; o agy, pelo seu programa no
+  `PATH` ou pela sua pasta (`~/.gemini/antigravity-cli`); o Codex, por `codex.real()`, sem contar o seu shim. Usam-no da
+  mesma forma `generar.planear()` e `al_dia()` (as regras), `instalar.planear()` (hooks, skills, MCP), a distribuição
+  de skills, o registo dos MCP no Claude e o `doctor`. Um que seja permitido mas não esteja presente não recebe nada
+  (nem as suas regras: assim não se cria `~/.gemini` nem `~/.codex`), o `doctor` assinala-o como `info`, e a
+  sincronização seguinte monta-o quando aparecer. O `doctor` só dá uma falha se não estiver instalado nenhum dos que se
+  permitem.
 - **As três maneiras do agy:**
   - sem agy;
   - por conta própria: regras (`plantillas/agente-agy.md`), hooks com a firewall, skills selecionadas e servidores MCP

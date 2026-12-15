@@ -343,7 +343,7 @@ class ShimSinBucles(Entorno):
     def setUp(self):
         super().setUp()
         self.enlace = os.path.join(self.home, ".local", "bin", "codex")
-        os.makedirs(os.path.dirname(self.enlace))
+        os.makedirs(os.path.dirname(self.enlace), exist_ok=True)
         os.symlink(self.SHIM, self.enlace)
         self.otro = os.path.join(self.tmp, "otro-bin")
         ejecutable(os.path.join(self.otro, "codex"), '#!/bin/sh\necho "codex-cli 0.163.0"\n')
@@ -419,7 +419,7 @@ class CodexDeNpmEnLocal(Entorno):
         self.js = ejecutable(os.path.join(self.paquete, "bin", "codex.js"), '#!/bin/sh\necho "codex-cli 0.170.0"\n')
         escribir(os.path.join(self.paquete, "package.json"), json.dumps({"version": "0.170.0"}))
         self.enlace = os.path.join(self.home, ".local", "bin", "codex")
-        os.makedirs(os.path.dirname(self.enlace))
+        os.makedirs(os.path.dirname(self.enlace), exist_ok=True)
         os.symlink("../lib/node_modules/@openai/codex/bin/codex.js", self.enlace)    # como lo deja npm
         os.environ["PATH"] = f"{os.path.dirname(self.enlace)}:/usr/bin:/bin"
 

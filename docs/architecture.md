@@ -146,14 +146,15 @@ flowchart LR
 
 ### 5.1 Which agents the kit sets up
 
-- **Claude Code is the centre:** it is assumed to be installed (without it, `doctor` reports a failure) and always
-  receives its setup.
-- **agy and Codex, optional:** they receive a setup only if allowed (`agentes|…` in `maquina.conf`; by default, all
-  three) and installed. This is decided by `instalar.aqui(agente, maquina)`: agy by its binary on `PATH` or its folder
+- **No agent is required, not even Claude Code:** each one receives a setup only if allowed (`agentes|…` in
+  `maquina.conf`; by default, all three) and installed. This is decided by `instalar.aqui(agente, maquina)`: Claude Code
+  by `claude.binario()`, on `PATH` or where its installers put it (`~/.local/bin`, `~/.claude/local` and npm's
+  folders), because the timer runs with a short `PATH`; agy by its binary on `PATH` or its folder
   (`~/.gemini/antigravity-cli`); Codex by `codex.real()`, not counting its shim. The same check is used by
-  `generar.planear()` and `al_dia()` (the rules), `instalar.planear()` (hooks, skills, MCP), skill distribution and
-  `doctor`. An agent that is allowed but not present receives nothing (not even its rules, so `~/.gemini` or `~/.codex`
-  is not created), `doctor` notes it as `info`, and the next sync sets it up once it appears.
+  `generar.planear()` and `al_dia()` (the rules), `instalar.planear()` (hooks, skills, MCP), skill distribution,
+  Claude's MCP registration and `doctor`. An agent that is allowed but not present receives nothing (not even its
+  rules, so `~/.gemini` or `~/.codex` is not created), `doctor` notes it as `info`, and the next sync sets it up once
+  it appears. `doctor` reports a failure only when none of the allowed agents is installed.
 - **The three ways for agy:**
   - no agy;
   - on its own: rules (`plantillas/agente-agy.md`), hooks with the firewall, curated skills and MCP servers from the

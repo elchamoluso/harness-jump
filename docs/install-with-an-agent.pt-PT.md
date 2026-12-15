@@ -54,8 +54,8 @@ A partir daí, descobre:
   do systemd do utilizador (Linux). Sem nenhum dos dois o kit funciona na mesma, mas as regras dos agentes só são
   atualizadas quando alguém corre `agentes sincronizar`.
 - **O que está instalado.** São precisos o Python 3.9 ou mais recente, o git e o bash. O Node 20 ou mais recente só é
-  preciso para o rutas-jump (e o Node 18 para o security-audit), e o uv só para o skillspector. O Claude Code é
-  obrigatório. O kit foi testado com o Claude Code 2.1, o Codex 0.163 e o agy 1.5: outras versões funcionam, e o
+  preciso para o rutas-jump (e o Node 18 para o security-audit), e o uv só para o skillspector. Dos agentes, basta
+  um, seja qual for. O kit foi testado com o Claude Code 2.1, o Codex 0.163 e o agy 1.5: outras versões funcionam, e o
   doctor do kit avisa. Propõe atualizá-las, e não o faças sem o sim da pessoa.
 - **Onde estão os seus projetos.** O Google Drive para computador monta no macOS em
   `~/Library/CloudStorage/GoogleDrive-<account>/`, com duas pastas lá dentro que têm o nome na língua do sistema: em
@@ -100,11 +100,12 @@ Se o passo 1 encontrou uma `maquina.conf` anterior, propõe os mesmos valores e 
    própria pasta dos discos partilhados, e acrescenta `mydrive|<path>` no passo 4. Sem discos partilhados, o habitual
    nas contas pessoais da Google, dá-lhe a pasta d'O meu disco; sem Google Drive, qualquer pasta. Se ainda não houver
    `Cerebro/` lá dentro, `--brain-template` cria um a partir do modelo, e nunca substitui um ficheiro.
-2. **Os agentes.** O Claude Code é o centro e é obrigatório. Se faltar, dá à pessoa o instalador da Anthropic
+2. **Os agentes.** Nenhum dos três é obrigatório, nem sequer o Claude Code, mas é preciso pelo menos um: os que
+   estiverem instalados ficam. Se a pessoa quiser o Claude Code e não o tiver, dá-lhe o instalador da Anthropic
    (`curl -fsSL https://claude.ai/install.sh | bash`, ou `brew install --cask claude-code`), diz-lhe que corra
-   `claude` uma vez para iniciar a sessão, e espera. O Codex é opcional: se estiver instalado, fica; se a pessoa o
-   quiser e não o tiver, `npm i -g @openai/codex --prefix ~/.local/opt/codex` (precisa do Node), e o seu próprio
-   login. O agy, o Antigravity CLI da Google, também é opcional, de uma de três maneiras:
+   `claude` uma vez para iniciar a sessão, e espera. Se quiser o Codex e não o tiver, dá-lhe
+   `npm i -g @openai/codex --prefix ~/.local/opt/codex` (precisa do Node), e o seu próprio login. O agy, o
+   Antigravity CLI da Google, entra de uma de três maneiras:
    - sem agy: `--agentes claude,codex`, ou `--agentes claude`;
    - o agy por conta própria, com as suas regras, os seus hooks, as suas skills e os seus servidores MCP: o habitual
      quando está instalado;

@@ -68,6 +68,11 @@ class Bootstrap(unittest.TestCase):
         git("add", "-A", cwd=self.origen)
         git("commit", "-q", "-m", "origen", cwd=self.origen)
 
+    def con_claude(self):
+        """Claude Code donde lo deja su instalador nativo: el kit solo le escribe sus reglas si lo encuentra."""
+        apoyo.escribir(os.path.join(self.home, ".local", "bin", "claude"), "#!/bin/sh\n")
+        os.chmod(os.path.join(self.home, ".local", "bin", "claude"), 0o755)
+
     def commit_en_origen(self, rel, texto):
         apoyo.escribir(os.path.join(self.origen, rel), texto)
         if rel.endswith(".sh"):
@@ -144,6 +149,7 @@ class Bootstrap(unittest.TestCase):
     # --- Los casos ---
 
     def test_instala_de_cero_con_un_solo_comando(self):
+        self.con_claude()
         r = self.instalar()
         self.assertEqual(self.head(self.dir), self.head(self.origen))
         self.assertEqual(git("symbolic-ref", "--short", "HEAD", cwd=self.dir).strip(), "main")
@@ -163,6 +169,7 @@ class Bootstrap(unittest.TestCase):
 
     def test_por_una_tuberia_como_curl(self):
         # Con «curl … | bash», lo que lanza el script no puede comerse el resto del script por la entrada estándar.
+        self.con_claude()
         r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template", "--si", tuberia=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
@@ -410,6 +417,7 @@ class Bootstrap(unittest.TestCase):
         self.assertIn("pipx upgrade harness-jump", r.stderr)
 
     def test_sin_terminal_ni_si_no_escribe_las_reglas_de_los_agentes(self):
+        self.con_claude()
         r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--brain-template")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("~/.claude/CLAUDE.md cambiaría", r.stdout)          # el ensayo, sí
@@ -420,6 +428,7 @@ class Bootstrap(unittest.TestCase):
     def test_sin_cerebro_lo_explica_y_sigue_con_doctor(self):
         # Sin --brain-template y sin Cerebro, sincronizar no tiene reglas comunes que repartir: el bootstrap lo dice,
         # no escribe nada en los agentes, y lo demás queda hecho.
+        self.con_claude()
         r = self.bootstrap("--drive", self.trabajo, "--maquina", "prueba", "--si")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("repite con --brain-template", r.stdout)

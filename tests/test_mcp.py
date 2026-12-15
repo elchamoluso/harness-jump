@@ -1,12 +1,15 @@
 """Los MCP de cada carpeta en los tres agentes: alcance, Codex (config.toml, tabla y shim), agy, hook y Claude."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
 import unittest
+from unittest import mock
 
 from apoyo import KIT, Entorno, escribir
-from agentes import codex, hook, mcp, toml_simple
+from agentes import cli, codex, hook, iniciar, mantener, mcp, toml_simple
 from agentes.maquina import cargar
 from agentes.proyectos import Mapa
 
@@ -209,6 +212,30 @@ class SinCatalogo(EntornoMCP):
         self.assertEqual(toml_simple.cargar(self.leer(config))["mcp_servers"], mcp_antes)
         self.assertEqual(self.leer(registro), registro_antes)
         self.assertEqual(self.leer(mcp.ruta_tsv()), tsv_antes)
+
+
+class SinClaude(EntornoMCP):
+    """Sin Claude Code, nadie intenta registrarle los MCP: ni el temporizador, ni «agentes iniciar», ni la orden."""
+
+    def setUp(self):
+        super().setUp()
+        self.sin_claude()
+
+    def test_el_temporizador_no_le_registra_nada(self):
+        self.assertTrue(mcp.huecos_claude(self.maquina))                  # le faltarían...
+        lineas, _ = mantener.mantener(self.maquina, ensayo=True)
+        self.assertEqual([x for x in lineas if "en Claude" in x], [])     # ...pero no está
+
+    def test_iniciar_no_le_registra_nada(self):
+        with mock.patch.object(mcp, "registrar_claude", return_value=[]) as registrar:
+            iniciar.iniciar(self.ufcd, self.maquina)
+        registrar.assert_not_called()
+
+    def test_la_orden_lo_dice(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(cli.main(["mcp", "claude"]), 1)
+        self.assertIn("Claude Code no está instalado", err.getvalue())
 
 
 class Claude(EntornoMCP):

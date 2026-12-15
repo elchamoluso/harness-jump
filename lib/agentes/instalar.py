@@ -8,9 +8,9 @@
 - Codex: lo suyo está en codex.py (config.toml, hooks.json, reglas, skills y shim), si está instalado.
 - El temporizador agentes-mantener: systemd de usuario en Linux, launchd en la Mac.
 
-Claude Code es el centro: se da por instalado y siempre recibe lo suyo. agy y Codex reciben algo solo si se permiten
-en la máquina («agentes|…» en maquina.conf) y además están instalados (aqui): uno que se permite y no está no recibe
-nada, y la próxima sincronización lo monta cuando aparezca. Nada va dentro de la Drive: si ~/.claude/settings.json es
+Ningún agente es obligatorio, tampoco Claude Code: cada uno recibe algo solo si se permite en la máquina («agentes|…»
+en maquina.conf) y además está instalado (aqui). Uno que se permite y no está no recibe nada, y la próxima
+sincronización lo monta cuando aparezca. Nada va dentro de la Drive: si ~/.claude/settings.json es
 un symlink a la Drive (la Mac lo enlaza al cerebro de la My Drive), no se toca. Donde agy va solo en encargos de Claude
 («solo_encargos|agy»), de agy solo se ponen los hooks. figma-puente, solo si el catálogo le da Figma a Codex o a
 Claude, que son a quienes se lo pasa (figma_por_puente).
@@ -55,14 +55,15 @@ def agy_instalado() -> bool:
 
 
 def instalado(agente: str) -> bool:
-    """¿Está ese agente en esta máquina? agy, por agy_instalado(); Codex, si el kit encuentra el de verdad (codex.real,
-    sin contar su shim). Claude Code se da por instalado: es el centro, y si falta, el doctor da un fallo."""
+    """¿Está ese agente en esta máquina? Claude Code, si claude.binario() lo encuentra; agy, por agy_instalado();
+    Codex, si el kit encuentra el de verdad (codex.real, sin contar su shim). Ninguno es obligatorio: el doctor solo da
+    un fallo si no hay ninguno."""
     if agente == "agy":
         return agy_instalado()
     if agente == "codex":
         from . import codex
         return codex.real() is not None
-    return True
+    return claude.binario() is not None
 
 
 def aqui(agente: str, maquina) -> bool:
@@ -606,7 +607,9 @@ def planear(maquina=None) -> List[Cambio]:
                      puente_figma() if figma_por_puente(maquina) else None])
     if maquina.permite("agy"):
         agy.append(puerta_plugin_agy(maquina))
-    return ([c for c in [hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)] + agy if c]
+    de_claude = ([hooks_claude(maquina), modo_agents_md_claude(maquina), permisos_claude(maquina)]
+                 if aqui("claude", maquina) else [])
+    return ([c for c in de_claude + agy if c]
             + (codex.planear(maquina) if maquina.permite("codex") else [])
             + [c for c in [temporizador()] if c])
 

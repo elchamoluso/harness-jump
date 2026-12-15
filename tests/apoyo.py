@@ -1,4 +1,4 @@
-"""Un entorno falso para los tests: un HOME con ~/.claude y una Drive con tres Unidades.
+"""Un entorno falso para los tests: un HOME con ~/.claude y Claude Code, y una Drive con tres Unidades.
 
 Nada de esto toca la máquina: todo vive en una carpeta temporal y las variables de entorno
 (HOME, PATH, AGENTES_*, GCUENTAS_CONF, CODEX_HOME) se restauran al terminar.
@@ -56,12 +56,23 @@ class Entorno(unittest.TestCase):
         escribir(os.environ["AGENTES_MAQUINA_CONF"],
                  f"maquina|pruebas\ndrive|{self.drive}\ndev|~/dev\n")
         escribir(os.environ["AGENTES_CLAUDE_JSON"], json.dumps({"projects": {}}))
+        self.con_claude()
         self.construir_drive()
 
     def tearDown(self):
         os.environ.clear()
         os.environ.update(self.env_antes)
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def con_claude(self):
+        """Claude Code donde lo deja su instalador nativo, ~/.local/bin (que no está en el PATH de los tests): el kit
+        solo lo da por instalado si lo encuentra, como a agy y a Codex."""
+        self.claude = os.path.join(self.home, ".local", "bin", "claude")
+        escribir(self.claude, '#!/bin/sh\necho "2.1.0 (Claude Code)"\n')
+        os.chmod(self.claude, 0o755)
+
+    def sin_claude(self):
+        os.remove(self.claude)
 
     def u(self, *partes):
         """Ruta dentro de SharedDrives."""

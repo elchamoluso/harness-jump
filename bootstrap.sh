@@ -17,8 +17,8 @@
 #                      Los apunta en ~/.config/agentes/modulos, y al repetirlo se vuelven a instalar, para ponerlos al día
 #   --drive RUTA       la raíz de Google Drive, o una carpeta local cuyas subcarpetas son tus proyectos
 #   --maquina ID       el nombre de esta máquina (por defecto, el de gws-cuentas o el hostname)
-#   --agentes A,B      los agentes que se permiten aquí: claude,agy,codex (por defecto, los tres). Claude Code es el
-#                      centro; agy y Codex, opcionales: el kit monta solo los que se permiten y están instalados
+#   --agentes A,B      los agentes que se permiten aquí: claude,agy,codex (por defecto, los tres). Ninguno es
+#                      obligatorio: el kit monta solo los que se permiten y están instalados
 #   --solo-encargos agy  agy solo trabaja en encargos de Claude, con el plugin agy (necesita claude y agy)
 #   --sin-agy P,Q      los proyectos con los que agy no trabaja aquí, por el RGPD (nombres del mapa)
 #                      (--agentes, --solo-encargos y --sin-agy van a una maquina.conf nueva: si ya la hay, no se tocan)
