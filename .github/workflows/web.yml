@@ -53,6 +53,10 @@ jobs:
         env:
           # Cloudflare Web Analytics, without cookies: a public token, set as a variable of the environment.
           CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+          # Google Analytics 4 and Microsoft Clarity, only with consent (site/src/components/Aviso.astro): their ids
+          # are public too. Until they are set, the site carries neither, nor the notice.
+          GA4_ID: ${{ vars.GA4_ID }}
+          CLARITY_ID: ${{ vars.CLARITY_ID }}
       - name: Validate the deploy without uploading
         run: npx cf deploy ./dist --dry-run
       - name: Deploy

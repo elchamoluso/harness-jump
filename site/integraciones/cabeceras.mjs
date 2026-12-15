@@ -28,11 +28,18 @@ export function hashesDeScripts(salida) {
 	return [...hashes].sort();
 }
 
-export function escribirCabeceras(salida, plantilla) {
+// fuentes: what else each directive of the CSP allows, as { 'script-src': [...] } (integraciones/analitica.mjs).
+export function escribirCabeceras(salida, plantilla, fuentes = {}) {
 	const hashes = hashesDeScripts(salida);
 	const plantillaTexto = fs.readFileSync(plantilla, 'utf8');
 	if (plantillaTexto.split('{{scripts}}').length !== 2) throw new Error('_headers: la plantilla tiene que tener {{scripts}} una sola vez, en la CSP');
-	const texto = plantillaTexto.replace('{{scripts}}', hashes.join(' '));
+	let texto = plantillaTexto.replace('{{scripts}}', hashes.join(' '));
+	for (const [directiva, mas] of Object.entries(fuentes)) {
+		if (!mas.length) continue;
+		const csp = new RegExp(`(Content-Security-Policy:[^\\n]*?[:;] ${directiva} )([^;\\n]*)`);
+		if (!csp.test(texto)) throw new Error(`_headers: la CSP no tiene «${directiva}»`);
+		texto = texto.replace(csp, (_, antes, valor) => `${antes}${valor} ${mas.join(' ')}`);
+	}
 	const larga = texto.split('\n').find((l) => l.length > 2000);
 	if (larga) throw new Error(`_headers: una línea pasa de 2.000 caracteres, el tope de Cloudflare (${larga.length})`);
 	fs.writeFileSync(path.join(salida, '_headers'), texto);
