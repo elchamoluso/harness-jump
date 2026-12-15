@@ -136,8 +136,25 @@ class ModosDeAgy(Base):
             self.assertIn("**Figma:**", self.reglas("agy", m))
 
     def test_con_el_catalogo_ilegible_sigue_como_estaba(self):
-        escribir(self.u("Cerebro", "mcp.json"), '{"servidores": {"figma": ')
-        self.assertTrue(instalar.figma_por_puente(self.conf()))
+        """Una caída de la Drive o un JSON a medio editar no cambian Figma: manda lo que dicen las reglas de agy ya
+        escritas. Antes daba «sí» solo porque el catálogo existía (codex review del PR #6, P2)."""
+        self.con_agy()
+        roto = '{"servidores": {"figma": '
+        escribir(self.u("Cerebro", "mcp.json"), roto)
+        self.assertFalse(instalar.figma_por_puente(self.conf()))           # sin reglas de agy escritas todavía
+        self.figma_para("codex")
+        self.sincronizar()                                                 # sus reglas, con el punto de Figma
+        escribir(self.u("Cerebro", "mcp.json"), roto)
+        m = maquina.cargar()
+        self.assertTrue(instalar.figma_por_puente(m))
+        self.assertIn("**Figma:**", self.reglas("agy", m))
+        escribir(self.u("Cerebro", "mcp.json"), json.dumps({"servidores": {}}))
+        self.sincronizar()                                                 # sin Figma, y el enlace se queda
+        escribir(self.u("Cerebro", "mcp.json"), roto)
+        m = maquina.cargar()
+        self.assertFalse(instalar.figma_por_puente(m))
+        self.assertNotIn("**Figma:**", self.reglas("agy", m))
+        self.assertNotIn(os.path.join(self.home, ".local", "bin", "figma-puente"), self.rutas_de_instalar(m))
 
     def test_solo_encargos_sin_claude_es_un_error(self):
         m = self.conf("agentes|agy", "solo_encargos|agy")

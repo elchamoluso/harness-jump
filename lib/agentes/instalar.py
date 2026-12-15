@@ -414,12 +414,16 @@ def skills_agy(maquina=None) -> Optional[Cambio]:
 
 def figma_por_puente(maquina) -> bool:
     """¿Tiene agy a quién pasarle Figma? figma-puente se lo da a Codex o a Claude, así que el catálogo tiene que darle a
-    alguno de los dos un MCP de Figma. Si el catálogo está pero no se deja leer (la Drive caída, un JSON roto), sigue lo
-    de siempre: una caída no tiene que cambiar las reglas de agy. Sin catálogo, no hay Figma."""
-    from . import mcp
+    alguno de los dos un MCP de Figma. Si el catálogo está pero no se deja leer (la Drive caída, un JSON a medio
+    editar), sigue como estaba: lo dicen las reglas de agy ya escritas, con el punto de Figma o sin él. Una caída no
+    tiene que cambiar las reglas de agy. Sin catálogo, no hay Figma."""
+    from . import generar, mcp
     cat = mcp.catalogo(maquina)
     if cat is None:
-        return bool(mcp.ruta_catalogo(maquina) or maquina.fallo_drive())
+        if not (mcp.ruta_catalogo(maquina) or maquina.fallo_drive()):
+            return False
+        punto = (leer_texto(os.path.join(KIT, "plantillas", "agente-agy-figma.md")) or "").strip("\n").split("\n")[0]
+        return bool(punto) and punto in (leer_texto(generar.destino("agy", maquina)) or "")
     servidores = mcp.servidores_de(cat)
     return any("mcp.figma.com" in (s.url or "") for a in ("codex", "claude") for s in mcp.para(a, servidores))
 
