@@ -10,7 +10,7 @@
 > **Un único cerebro portátil en Google Drive para Claude Code, OpenAI Codex y Antigravity (`agy`).**
 > Inicia sesión en Google Drive en cualquier ordenador, ejecuta `./install.sh` + `agentes init`, y todos tus agentes comparten la misma cascada de `AGENTS.md`, memoria en dos niveles, handoffs, servidores MCP y cortafuegos determinista — con **cero archivos de configuración local ensuciando Drive**.
 
-[Mapa Visual Interactivo](docs/architecture-map.es.html) · [Guía de Arquitectura](docs/architecture.es.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.es.md)
+[harness-jump.dev](https://harness-jump.dev/es/) · [Mapa Visual Interactivo](docs/architecture-map.es.html) · [Guía de Arquitectura](docs/architecture.es.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.es.md)
 
 ---
 
@@ -158,8 +158,11 @@ y acaba con `agentes doctor`. Puedes repetirlo cuando quieras: pone al día el c
 tienes (los apunta en `~/.config/agentes/modulos`) y deja tu configuración y la ficha como están.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
+curl -fsSL https://harness-jump.dev/install.sh | bash -s -- --brain-template
 ```
+
+La web solo redirige al `bootstrap.sh` de GitHub (`main`). Si no responde, pon
+`https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh` en la misma orden.
 
 - `--brain-template` crea tu cerebro (`Cerebro/`) a partir de `templates/brain`. Quítalo si ya tienes uno: nunca pisa
   un archivo, pero añade los de la plantilla que le falten.

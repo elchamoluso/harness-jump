@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://harness-jump.dev/sitemap-index.xml

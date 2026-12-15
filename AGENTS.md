@@ -16,6 +16,7 @@ This file is for agents working **on this repository**. What the kit does is in 
 | `config/` | Example configuration (`maquina.example.conf`) |
 | `design/` | The design system: tokens, assets, docs and their generator (`design/build/`) |
 | `docs/` | The architecture, the benchmark and the install interview (`install-with-an-agent`) |
+| `site/` | The website, harness-jump.dev: Astro + Starlight, built from the docs above (see [The website](#the-website)) |
 | `tests/` | The suite: `bash tests/ejecutar.sh` |
 | `third_party/` | Vendored code with its licences: leave it as it is |
 
@@ -40,7 +41,8 @@ them; `python3 -I tests/test_idiomas.py --familia <name.md>` checks one document
 - Change the three together. A new document needs its two siblings, or the test fails.
 - The language line goes right under the title. In English, `*English · [Español](name.es.md) · [Português](name.pt-PT.md)*`;
   in the other two, the same line, with their own language unlinked and English linked.
-- Links go to pages in the same language: a Spanish page links to `docs/architecture.es.md`.
+- Links go to pages in the same language: a Spanish page links to `docs/architecture.es.md`, and to
+  `https://harness-jump.dev/es/…` on the website (English at `/`, Portuguese at `/pt/`).
 - Keep the structure: the same headings at the same levels, and the same tables, lists and code blocks. A translated
   heading gets a new anchor: update the links to it.
 - Translate the prose, the headings, the text in tables, the `alt` text of images and the comments in code blocks.
@@ -52,6 +54,30 @@ them; `python3 -I tests/test_idiomas.py --familia <name.md>` checks one document
 - Portuguese from Portugal, speaking to the reader as `tu`: `estar a` + infinitive, never the gerund; `contacto`,
   `equipa`, `aplicação`, `gerir`, `ecrã`, `telemóvel`. The test rejects Brazilian forms such as `arquivo`, `usuário`,
   `tela`, `você` and `registrar`.
+
+## The website
+
+`site/` builds harness-jump.dev with Astro and Starlight. The repo's documents are its only source: the build copies
+them into the site, so a page changes in its document, never in `site/`. Node is for the website only; the kit stays on
+the Python standard library, and `site/` never goes into the Python package (`tests/paquete.sh` checks it).
+
+- Build it with `cd site && npm ci && npm run build`; `npm run dev` serves it on `localhost:4321`. The build fails on a
+  broken internal link or anchor.
+- Which documents become pages, and at which address, is the `DOCS` list in `site/integraciones/docs.mjs`. A new
+  document for people goes there too, in its three languages.
+- Generated, never edited and never committed: `site/public/`, `site/src/content/docs/`, `site/src/assets/marca/` and
+  `site/dist/`. The rest of `site/` is source.
+- The landing page's texts are in `site/src/i18n/portada.json`, in the three languages; `tests/test_idiomas.py` checks
+  them like a document.
+- The Mermaid diagrams of the docs are drawn at build time, as inline SVG in light and in dark, with a headless Chrome
+  or Chromium (`site/integraciones/diagramas.mjs`; `CHROME_PATH` if it is not where it usually is). Each one links to
+  itself alone, full size, in `/diagramas/`. Without a browser the build fails.
+- The security headers are in `site/estatico/_headers`. The build adds the hash of each inline script to the CSP, so an
+  inline script needs no change there, but an inline event handler (`onclick=…`) fails the build.
+- It deploys only from `main`, through `.github/workflows/web.yml` and its `production` environment. Pull requests
+  build it in the `web` job of `ci.yml`, with no secrets.
+- After each deploy, `site/indexnow.mjs` tells IndexNow (Bing and others) about every page in the sitemap. Its key is
+  public by design and is served from `site/estatico/<key>.txt`: keep that file, or IndexNow refuses the pings.
 
 Not translated: the `CHANGELOG.md` files (history); the instructions for agents (`AGENTS.md`, `CLAUDE.md`,
 `SKILL.md`); `templates/`, `plantillas/`, `third_party/` and `tests/`; and the store listing in

@@ -1,0 +1,70 @@
+name: Web
+
+# harness-jump.dev: built from the repo's docs and deployed to Cloudflare when they change on main, or by hand.
+# Pull requests build it in ci.yml (the web job), with no secrets.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "design/**"
+      - "README*.md"
+      - "SECURITY*.md"
+      - "modules/*/README*.md"
+      - "modules/rutas-jump/src/logos/README*.md"
+      - "modules/rutas-jump/tienda/privacy.md"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only the original repo deploys, only from main, and only through the production environment, which holds the
+    # token and is limited to main as well.
+    if: github.repository == 'elchamoluso/harness-jump' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://harness-jump.dev
+    env:
+      CF_SEND_TELEMETRY: "false"
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - name: Build (links, anchors and the CSP hashes checked)
+        run: npm run build
+        env:
+          # Cloudflare Web Analytics, without cookies: a public token, set as a variable of the environment.
+          CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+      - name: Validate the deploy without uploading
+        run: npx cf deploy ./dist --dry-run
+      - name: Deploy
+        run: npx cf deploy ./dist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # IndexNow tells Bing and the other IndexNow search engines (Google does not use it) about the pages. Its key is
+      # public by design (estatico/<key>.txt, served at the root), so it needs no secret. If it fails, the site is
+      # already live and only the ping is missing: the step shows the failure and the run stays green.
+      - name: Tell IndexNow about the pages
+        continue-on-error: true
+        run: node indexnow.mjs
+        env:
+          INDEXNOW: "1"

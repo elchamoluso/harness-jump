@@ -10,7 +10,7 @@
 > **One portable brain on Google Drive for Claude Code, OpenAI Codex, and Antigravity (`agy`).**
 > Sign into Google Drive on any machine, run `./install.sh` + `agentes init`, and every CLI shares the same cascading `AGENTS.md` instructions, two-level memory, handoffs, MCP servers, and deterministic security guardrails — with **zero runtime config files polluting Drive**.
 
-[Interactive Architecture Map](docs/architecture-map.html) · [Architecture Guide](docs/architecture.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.md)
+[harness-jump.dev](https://harness-jump.dev/) · [Interactive Architecture Map](docs/architecture-map.html) · [Architecture Guide](docs/architecture.md) · [Benchmark vs. Google Research](docs/benchmark-vs-google.md)
 
 ---
 
@@ -158,8 +158,11 @@ again the modules you already have (it keeps them in `~/.config/agentes/modulos`
 machine card as they are.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh | bash -s -- --brain-template
+curl -fsSL https://harness-jump.dev/install.sh | bash -s -- --brain-template
 ```
+
+The site only redirects to `bootstrap.sh` on GitHub (`main`). If it does not answer, put
+`https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh` in the same command.
 
 - `--brain-template` starts your brain (`Cerebro/`) from `templates/brain`. Leave it out if you already have one: it
   never overwrites a file, but it adds the template files your brain lacks.

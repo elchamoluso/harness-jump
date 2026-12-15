@@ -1,0 +1,132 @@
+/* harness-jump.dev: the brand on Starlight.
+   The tokens come from design/ (the build copies them to src/assets/marca; never edit those copies). This file only
+   maps them onto Starlight's variables and adds the web's action colour. Unlayered, so it wins over Starlight's
+   layered defaults. */
+@import '../assets/marca/fonts/fonts.css';
+@import '../assets/marca/tokens/primitives/color.css';
+@import '../assets/marca/tokens/primitives/typography.css';
+@import '../assets/marca/tokens/primitives/space.css';
+@import '../assets/marca/tokens/primitives/motion.css';
+@import '../assets/marca/tokens/semantic/color.css';
+
+/* Actions: buttons and the controls that act. The brand teal, as it is, stays for the logo and accents; actions take a
+   shade of it that passes WCAG AA with their text (light: teal-700 and white, 5.50:1; dark: teal-300 and teal-950,
+   10.37:1). Same theme switching as semantic/color.css. */
+:root,
+[data-theme='light'] {
+	--web-action: var(--hj-teal-700);
+	--web-action-hover: color-mix(in oklab, var(--hj-teal-700) 86%, var(--hj-neutral-925));
+	--web-on-action: var(--hj-neutral-0);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--web-action: var(--hj-teal-300);
+		--web-action-hover: var(--hj-teal-glint);
+		--web-on-action: var(--hj-teal-950);
+	}
+}
+[data-theme='dark'] {
+	--web-action: var(--hj-teal-300);
+	--web-action-hover: var(--hj-teal-glint);
+	--web-on-action: var(--hj-teal-950);
+}
+
+/* Starlight sizes the header's two selects for English. In Spanish and Portuguese the theme select's «Automático»
+   (79 px of text in a 46 px space) was cut, and in Portuguese the language select's «Português» (69 in 56). Measured
+   with the fonts loaded, at 14 px. Each select shows only the page's own choice, so only those pages get more room. */
+:root[lang='pt-PT'] starlight-lang-select label {
+	--sl-select-width: calc(7em + 1.25rem) !important;
+}
+:root:is([lang='es'], [lang='pt-PT']) starlight-theme-select label {
+	--sl-select-width: calc(6.25em + 2.5rem) !important;
+}
+
+/* Starlight's palette, from the brand's roles. The roles already switch with the theme, so one block serves both. */
+:root,
+[data-theme] {
+	--sl-font: var(--hj-font-ui);
+	--sl-font-mono: var(--hj-font-mono);
+
+	--sl-color-white: var(--hj-ink);
+	--sl-color-gray-1: color-mix(in oklab, var(--hj-ink) 90%, var(--hj-bg));
+	--sl-color-gray-2: color-mix(in oklab, var(--hj-ink) 80%, var(--hj-bg));
+	--sl-color-gray-3: var(--hj-muted);
+	--sl-color-gray-4: var(--hj-line-strong);
+	--sl-color-gray-5: var(--hj-line);
+	--sl-color-gray-6: var(--hj-surface-2);
+	--sl-color-gray-7: var(--hj-surface);
+	--sl-color-black: var(--hj-bg);
+
+	--sl-color-accent-low: var(--hj-accent-soft);
+	--sl-color-accent: var(--web-action);
+	--sl-color-accent-high: var(--hj-accent-text);
+	--sl-color-text-accent: var(--hj-accent-text);
+	--sl-color-text-invert: var(--web-on-action);
+
+	--sl-color-bg-nav: var(--hj-surface);
+	--sl-color-bg-sidebar: var(--hj-bg);
+	--sl-color-bg-inline-code: var(--hj-surface-2);
+	--sl-color-hairline: var(--hj-line);
+	--sl-color-hairline-light: var(--hj-line);
+	--sl-color-hairline-shade: var(--hj-line);
+
+	/* Asides: note in iris, tip in teal, caution in amber, danger in rose. */
+	--sl-color-blue-low: var(--hj-iris-soft);
+	--sl-color-blue: var(--hj-iris);
+	--sl-color-blue-high: var(--hj-iris-text);
+	--sl-color-purple-low: var(--hj-iris-soft);
+	--sl-color-purple: var(--hj-iris);
+	--sl-color-purple-high: var(--hj-iris-text);
+	--sl-color-green-low: var(--hj-accent-soft);
+	--sl-color-green: var(--hj-accent);
+	--sl-color-green-high: var(--hj-accent-text);
+	--sl-color-orange-low: var(--hj-warn-soft);
+	--sl-color-orange: var(--hj-warn);
+	--sl-color-orange-high: var(--hj-warn-text);
+	--sl-color-red-low: var(--hj-danger-soft);
+	--sl-color-red: var(--hj-danger);
+	--sl-color-red-high: var(--hj-danger-text);
+}
+
+:focus-visible {
+	outline-color: var(--hj-focus);
+}
+
+::selection {
+	background: var(--hj-accent-soft);
+	color: var(--hj-ink);
+}
+
+/* The Mermaid diagrams of the docs (integraciones/diagramas.mjs) come drawn twice, in light and in dark: only the
+   theme's shows. Same theme switching as above. */
+.hj-diagrama {
+	margin-block: 1.5rem;
+	overflow-x: auto;
+}
+.hj-diagrama svg {
+	display: block;
+	height: auto;
+	margin-inline: auto;
+}
+.hj-diagrama figcaption {
+	margin-top: 0.5rem;
+	font-size: var(--sl-text-sm);
+	text-align: center;
+}
+.hj-diagrama-oscuro {
+	display: none;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .hj-diagrama-claro {
+		display: none;
+	}
+	:root:not([data-theme='light']) .hj-diagrama-oscuro {
+		display: block;
+	}
+}
+[data-theme='dark'] .hj-diagrama-claro {
+	display: none;
+}
+[data-theme='dark'] .hj-diagrama-oscuro {
+	display: block;
+}

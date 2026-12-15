@@ -3,9 +3,13 @@
 se traduce sale igual en las tres: los títulos por nivel, los bloques de código (menos sus comentarios), el código en
 línea y los destinos de los enlaces, que en cada versión van a las páginas de su idioma. Lo explica AGENTS.md.
 
-Una familia sola, con lo que le falta: python3 -I tests/test_idiomas.py --familia docs/architecture.md"""
+Una familia sola, con lo que le falta: python3 -I tests/test_idiomas.py --familia docs/architecture.md
+
+La web (harness-jump.dev) sigue la misma regla: cada versión enlaza las páginas de su idioma (/, /es/ y /pt/), y los
+textos de su portada (site/src/i18n/portada.json) dicen lo mismo en los tres."""
 
 import collections
+import json
 import os
 import re
 import subprocess
@@ -37,6 +41,13 @@ AJENAS = {
 }
 INGLES = re.compile(r"\b(?:the|and|with|that|this|from|your|which|when)\b", re.I)
 INGLES_MAX = 3
+
+# La web: cada idioma bajo su carpeta, menos lo que solo está en inglés (el explorador del design system, la marca, las
+# capturas y lo que es para máquinas).
+SITIO = re.compile(r"^https://harness-jump\.dev(?=[/#?]|$)/?")
+CARPETA_DEL_IDIOMA = {"en": "", "es": "es", "pt-PT": "pt"}
+SOLO_EN_INGLES = ("design-system/", "brand/", "media/", "install.sh", "llms.txt", "sitemap-index.xml", ".well-known/")
+PORTADA = os.path.join("site", "src", "i18n", "portada.json")
 
 VALLA = re.compile(r"^( *)(```+|~~~+)([^\n`]*)\n(.*?)^\1\2[ \t]*$\n?", re.S | re.M)
 TITULO = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
@@ -188,13 +199,33 @@ def _destino(destino: str, desde: str, docs) -> tuple:
     return os.path.normpath(os.path.join(os.path.dirname(desde), ruta)), ancla
 
 
+def del_sitio(destino: str, idioma: str):
+    """Un enlace de fuera: (el destino sin su idioma, para comparar las versiones; el problema, o None). En
+    harness-jump.dev, cada versión va a las páginas de su idioma, salvo las que solo están en inglés."""
+    m = SITIO.match(destino)
+    if not m:
+        return destino, None
+    resto = destino[m.end():]
+    carpeta = re.split(r"[/#?]", resto, maxsplit=1)[0]
+    suyo = next((i for i, c in CARPETA_DEL_IDIOMA.items() if c and c == carpeta), "en")
+    if suyo != "en":
+        resto = resto[len(carpeta):].lstrip("/")
+    if suyo == idioma or (suyo == "en" and resto.startswith(SOLO_EN_INGLES)):
+        return "https://harness-jump.dev/" + resto, None
+    bueno = "https://harness-jump.dev/" + "/".join(x for x in (CARPETA_DEL_IDIOMA[idioma], resto) if x)
+    return "https://harness-jump.dev/" + resto, f"va a otro idioma: tiene que ir a {bueno}"
+
+
 def _enlaces(prosa: str, ruta: str, idioma: str, docs, todos):
     """(los destinos sin su idioma, para comparar las versiones; los problemas de idioma y de anclas)."""
     normalizados, problemas = collections.Counter(), []
     for destino in ENLACE.findall(prosa) + REFERENCIA.findall(prosa) + ATRIBUTO.findall(prosa):
         a_donde, ancla = _destino(destino, ruta, docs)
         if a_donde is None:
-            normalizados[destino] += 1
+            normal, malo = del_sitio(destino, idioma)
+            if malo:
+                problemas.append(f"{ruta}: «{destino}» {malo}")
+            normalizados[normal] += 1
             continue
         if a_donde in docs:
             base, otro = idioma_de(a_donde)
@@ -337,6 +368,77 @@ def revisar_html(base: str, fam: dict, docs):
     return problemas
 
 
+def _hojas(x, donde=""):
+    """Los textos de la portada, con su sitio: («hero.frase», texto)."""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield from _hojas(v, f"{donde}.{k}" if donde else k)
+    elif isinstance(x, list):
+        for n, v in enumerate(x):
+            yield from _hojas(v, f"{donde}[{n}]")
+    else:
+        yield donde, x
+
+
+def _forma(x):
+    """La estructura de los textos, sin los textos: las claves y cuántos elementos tiene cada lista."""
+    if isinstance(x, dict):
+        return {k: _forma(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_forma(v) for v in x]
+    return type(x).__name__
+
+
+def revisar_portada(textos: dict):
+    """Los textos de la portada en los tres idiomas: la misma estructura, nada vacío, el mismo código en línea, la
+    orden igual, los enlaces a las páginas de su idioma y sin palabras de otro idioma. [] si están bien."""
+    faltan = [f"{PORTADA}: falta «{i}»" for i in IDIOMAS if i not in textos]
+    if faltan:
+        return faltan
+    problemas, hojas = [], {i: dict(_hojas(textos[i])) for i in IDIOMAS}
+    for idioma in IDIOMAS[1:]:
+        if _forma(textos[idioma]) != _forma(textos["en"]):
+            distintas = sorted(set(hojas["en"]) ^ set(hojas[idioma]))[:6]
+            problemas.append(f"{PORTADA}: «{idioma}» no tiene la estructura del inglés ({distintas})")
+    if problemas:
+        return problemas
+    for donde in hojas["en"]:
+        valores = {i: hojas[i][donde] for i in IDIOMAS}
+        if any(not isinstance(v, str) or not v.strip() for v in valores.values()):
+            problemas.append(f"{PORTADA}: «{donde}» tiene que ser un texto, y no vacío, en los tres idiomas")
+            continue
+        if donde.endswith("comando"):
+            if len(set(valores.values())) != 1:
+                problemas.append(f"{PORTADA}: «{donde}» es una orden: tiene que ser igual en los tres idiomas")
+            continue
+        if donde.lower().endswith("url"):
+            sin_idioma = set()
+            for idioma, v in valores.items():
+                destino = "https://harness-jump.dev" + v if v.startswith("/") else v
+                normal, malo = del_sitio(destino, idioma)
+                if malo:
+                    problemas.append(f"{PORTADA}: «{idioma}.{donde}» ({v}) {malo}")
+                sin_idioma.add(normal.split("#")[0])   # las anclas sí cambian: son los títulos de cada idioma
+            if len(sin_idioma) != 1:
+                problemas.append(f"{PORTADA}: «{donde}» no va a la misma página en los tres idiomas: {sorted(sin_idioma)}")
+            continue
+        codigo = {i: sorted(re.findall(r"`([^`]+)`", v)) for i, v in valores.items()}
+        for idioma in IDIOMAS[1:]:
+            if codigo[idioma] != codigo["en"]:
+                problemas.append(f"{PORTADA}: el código en línea de «{idioma}.{donde}» no es el del inglés: "
+                                 f"{codigo[idioma]} / {codigo['en']}")
+        for idioma, v in valores.items():
+            for url in re.findall(r"https?://[^\s)»,;]+", v):
+                malo = del_sitio(url.rstrip("."), idioma)[1]
+                if malo:
+                    problemas.append(f"{PORTADA}: en «{idioma}.{donde}», «{url}» {malo}")
+    for idioma in IDIOMAS:
+        prosa = " ".join(v for d, v in hojas[idioma].items() if not d.endswith("comando") and not d.lower().endswith("url"))
+        problemas += [f"{PORTADA}: «{p}» no es de la versión «{idioma}»"
+                      for p in sorted(set(ajenas(palabras(prosa), idioma)))]
+    return problemas
+
+
 def revisar(base: str, fams: dict, todos=None):
     """Los problemas de un documento y sus dos hermanos; [] si están bien."""
     fam = fams.get(base, {})
@@ -364,6 +466,11 @@ class Idiomas(unittest.TestCase):
             with self.subTest(documento=base):
                 self.assertEqual(revisar(base, self.familias, self.todos), [])
 
+    def test_los_textos_de_la_portada_dicen_lo_mismo(self):
+        self.assertIn(PORTADA, self.todos)
+        with open(os.path.join(KIT, PORTADA), encoding="utf-8") as fh:
+            self.assertEqual(revisar_portada(json.load(fh)), [])
+
 
 class Revisor(unittest.TestCase):
     """El revisor ve lo que tiene que ver: aquí, con documentos de mentira."""
@@ -384,13 +491,17 @@ class Revisor(unittest.TestCase):
 
     BUENO = {
         "x.md": "# Title\n\n*English · [Español](x.es.md) · [Português](x.pt-PT.md)*\n\nSee [the map](y.md#how-it-works)"
-                " and run `agentes doctor`.\n\n```bash\nagentes doctor   # check\n```\n\n## How it works\n",
+                " and run `agentes doctor`. Online: [the site](https://harness-jump.dev/guide/) and [its colours]"
+                "(https://harness-jump.dev/design-system/).\n\n```bash\nagentes doctor   # check\n```\n\n"
+                "## How it works\n",
         "x.es.md": "# Título\n\n*[English](x.md) · Español · [Português](x.pt-PT.md)*\n\nMira [el mapa]"
-                   "(y.es.md#cómo-funciona) y lanza `agentes doctor`.\n\n```bash\nagentes doctor   # comprueba\n```\n\n"
-                   "## Cómo funciona\n",
+                   "(y.es.md#cómo-funciona) y lanza `agentes doctor`. En línea: [la web](https://harness-jump.dev/es/guide/)"
+                   " y [sus colores](https://harness-jump.dev/design-system/).\n\n```bash\nagentes doctor   # comprueba\n"
+                   "```\n\n## Cómo funciona\n",
         "x.pt-PT.md": "# Título\n\n*[English](x.md) · [Español](x.es.md) · Português*\n\nVê [o mapa]"
-                      "(y.pt-PT.md#como-funciona) e corre `agentes doctor`.\n\n```bash\nagentes doctor   # verifica\n"
-                      "```\n\n## Como funciona\n",
+                      "(y.pt-PT.md#como-funciona) e corre `agentes doctor`. Online: [o site]"
+                      "(https://harness-jump.dev/pt/guide/) e [as suas cores](https://harness-jump.dev/design-system/)."
+                      "\n\n```bash\nagentes doctor   # verifica\n```\n\n## Como funciona\n",
         "y.md": "# Y\n\n*English · [Español](y.es.md) · [Português](y.pt-PT.md)*\n\n## How it works\n",
         "y.es.md": "# Y\n\n*[English](y.md) · Español · [Português](y.pt-PT.md)*\n\n## Cómo funciona\n",
         "y.pt-PT.md": "# Y\n\n*[English](y.md) · [Español](y.es.md) · Português*\n\n## Como funciona\n",
@@ -424,11 +535,27 @@ class Revisor(unittest.TestCase):
             ("x.pt-PT.md", "## Como funciona", "## Por que funciona", "no es de esta versión"),
             ("x.es.md", "Mira [el mapa]", "See the map, and the rest, with this [el mapa]", "no es de esta versión"),
             ("x.md", "See [the map]", "See [the map](https://example.com) and", "los enlaces"),
+            ("x.es.md", "(https://harness-jump.dev/es/guide/)", "(https://harness-jump.dev/guide/)", "va a otro idioma"),
+            ("x.pt-PT.md", "(https://harness-jump.dev/pt/guide/)", "(https://harness-jump.dev/es/guide/)",
+             "tiene que ir a https://harness-jump.dev/pt/guide/"),
+            ("x.md", "(https://harness-jump.dev/guide/)", "(https://harness-jump.dev/pt/guide/)", "va a otro idioma"),
+            ("x.es.md", "(https://harness-jump.dev/es/guide/)", "(https://harness-jump.dev/es/install.md)", "los enlaces"),
         ]
         for ruta, viejo, nuevo, aviso in casos:
             with self.subTest(aviso=aviso, ruta=ruta):
                 problemas = self.con(ruta, viejo, nuevo)
                 self.assertTrue(any(aviso in p for p in problemas), problemas)
+
+    def test_la_web_por_idiomas(self):
+        self.assertEqual(del_sitio("https://harness-jump.dev", "en"), ("https://harness-jump.dev/", None))
+        self.assertEqual(del_sitio("https://harness-jump.dev/es/#a", "es"), ("https://harness-jump.dev/#a", None))
+        self.assertEqual(del_sitio("https://harness-jump.dev/pt", "pt-PT"), ("https://harness-jump.dev/", None))
+        self.assertEqual(del_sitio("https://harness-jump.dev/install.sh", "es")[1], None)
+        self.assertEqual(del_sitio("https://harness-jump.dev/", "es")[1],
+                         "va a otro idioma: tiene que ir a https://harness-jump.dev/es")
+        self.assertEqual(del_sitio("https://harness-jump.dev.example.com/es/", "en"),
+                         ("https://harness-jump.dev.example.com/es/", None))
+        self.assertEqual(del_sitio("https://github.com/x", "es"), ("https://github.com/x", None))
 
     def test_las_etiquetas_de_los_diagramas_se_traducen(self):
         es = ('flowchart TB\n  subgraph L["CAPA 2 · LOCAL"]\n    A[Agente] -->|lee| B("Reglas")\n  end\n'
@@ -445,6 +572,62 @@ class Revisor(unittest.TestCase):
     def test_los_comentarios_del_codigo_se_traducen(self):
         self.assertEqual(sin_comentarios("a   # uno\n# dos\nb // tres\n<!-- c --><p>\necho \"#x\" ${a#b}\n"),
                          "a\n\nb\n<p>\necho \"#x\" ${a#b}")
+
+
+class RevisorDeLaPortada(unittest.TestCase):
+    """revisar_portada ve lo que tiene que ver, con unos textos de mentira."""
+
+    BUENO = {
+        "en": {"hero": {"frase": "Download https://harness-jump.dev/install.md and read it.", "guiaUrl": "/guide/#one",
+                        "nota": "It changes nothing until you say yes."},
+               "pasos": {"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash",
+                         "items": [{"texto": "Rules in `AGENTS.md`, everywhere."}]},
+               "mas": {"url": "/design-system/"}},
+        "es": {"hero": {"frase": "Descarga https://harness-jump.dev/es/install.md y léelo.",
+                        "guiaUrl": "/es/guide/#uno", "nota": "No cambia nada hasta que digas que sí."},
+               "pasos": {"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash",
+                         "items": [{"texto": "Reglas en `AGENTS.md`, en todas partes."}]},
+               "mas": {"url": "/design-system/"}},
+        "pt-PT": {"hero": {"frase": "Descarrega https://harness-jump.dev/pt/install.md e lê-o.",
+                           "guiaUrl": "/pt/guide/#um", "nota": "Não altera nada até dizeres que sim."},
+                  "pasos": {"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash",
+                            "items": [{"texto": "Regras em `AGENTS.md`, em todo o lado."}]},
+                  "mas": {"url": "/design-system/"}},
+    }
+
+    def con(self, idioma, donde, nuevo):
+        textos = json.loads(json.dumps(self.BUENO))
+        x = textos[idioma]
+        *camino, ultima = donde
+        for paso in camino:
+            x = x[paso]
+        if nuevo is None:
+            del x[ultima]
+        else:
+            x[ultima] = nuevo
+        return revisar_portada(textos)
+
+    def test_bien_no_da_nada(self):
+        self.assertEqual(revisar_portada(self.BUENO), [])
+
+    def test_lo_que_tiene_que_ver(self):
+        casos = [
+            ("es", ("hero", "nota"), None, "estructura"),
+            ("pt-PT", ("pasos", "items"), [], "estructura"),
+            ("es", ("hero", "nota"), "  ", "no vacío"),
+            ("es", ("pasos", "comando"), "curl -fsSL https://harness-jump.dev/install.sh | bash -s", "es una orden"),
+            ("es", ("hero", "guiaUrl"), "/guide/#uno", "va a otro idioma"),
+            ("pt-PT", ("hero", "guiaUrl"), "/pt/architecture/", "no va a la misma página"),
+            ("es", ("hero", "frase"), "Descarga https://harness-jump.dev/install.md y léelo.", "va a otro idioma"),
+            ("es", ("pasos", "items", 0, "texto"), "Reglas en `CLAUDE.md`, en todas partes.", "código en línea"),
+            ("pt-PT", ("hero", "nota"), "Não muda nada até você dizer que sim.", "no es de la versión"),
+            ("es", ("hero", "nota"), "It changes nothing when you say yes, and with this, from that.",
+             "no es de la versión"),
+        ]
+        for idioma, donde, nuevo, aviso in casos:
+            with self.subTest(aviso=aviso, donde=donde):
+                problemas = self.con(idioma, donde, nuevo)
+                self.assertTrue(any(aviso in p for p in problemas), problemas)
 
 
 if __name__ == "__main__":

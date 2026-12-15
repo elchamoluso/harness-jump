@@ -1,0 +1,2 @@
+# The one-line installer: the code is served only by GitHub, from main.
+/install.sh https://raw.githubusercontent.com/elchamoluso/harness-jump/main/bootstrap.sh 302
