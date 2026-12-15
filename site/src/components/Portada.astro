@@ -1,0 +1,879 @@
+---
+// The landing page, in one language: the phrase to give your agent, how the install goes, the agents, what the kit
+// does, the extension and where to read more. Its texts are in src/i18n/portada.json.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
+import textos from '../i18n/portada.json';
+import phidi from '../assets/marca/phidi/phidi-hanging.svg';
+import iconoCopiar from '../assets/marca/ui/copy.svg?raw';
+import iconoHecho from '../assets/marca/ui/check.svg?raw';
+import iconoCarpeta from '../assets/marca/ui/folder.svg?raw';
+import iconoCandado from '../assets/marca/ui/lock.svg?raw';
+import iconoTerminal from '../assets/marca/ui/terminal.svg?raw';
+import iconoLupa from '../assets/marca/ui/search.svg?raw';
+import iconoInfo from '../assets/marca/ui/info.svg?raw';
+
+interface Props {
+	idioma: 'en' | 'es' | 'pt-PT';
+}
+const { idioma } = Astro.props;
+const t = textos[idioma];
+Astro.locals.portada = true;
+
+const GITHUB = 'https://github.com/elchamoluso/harness-jump';
+// The landing in each language, for the footer: on a phone, Starlight's header has no language menu.
+const PORTADAS = [
+	{ codigo: 'en', url: '/', nombre: 'English' },
+	{ codigo: 'es', url: '/es/', nombre: 'Español' },
+	{ codigo: 'pt-PT', url: '/pt/', nombre: 'Português' },
+];
+const escapar = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// `code` in the texts becomes <code>; everything else is escaped.
+const conCodigo = (s: string) =>
+	s
+		.split(/`([^`]+)`/)
+		.map((trozo, i) => (i % 2 ? `<code>${escapar(trozo)}</code>` : escapar(trozo)))
+		.join('');
+const iconosRasgos = [iconoCarpeta, iconoCandado, iconoTerminal, iconoLupa];
+// The phrase, with its address kept whole on a narrow screen: it may break after «https://» and before the path, never
+// inside the brand's name. The text that is copied stays the same (<wbr> has none).
+const frase = escapar(t.hero.frase).replace(
+	/https:\/\/harness-jump\.dev(\/\S*)?/,
+	(_, ruta = '') => `https://<wbr><span class="sin-corte">harness-jump.dev</span><wbr>${ruta}`,
+);
+// The extension in this language, on the store's mock of Drive (made with the store's capture script).
+const captura = (tema: string) => `/media/extension/${idioma === 'pt-PT' ? 'pt' : idioma}-${tema}.webp`;
+---
+
+<StarlightPage
+	frontmatter={{
+		title: t.titulo,
+		description: t.descripcion,
+		template: 'splash',
+		hero: { title: t.hero.h1 },
+		prev: false,
+		next: false,
+		editUrl: false,
+	}}
+	hasSidebar={false}
+>
+	<div class="portada not-content">
+		<!-- The hero is a dark band in both themes: data-theme pins the brand's dark tokens inside it. -->
+		<section class="hero" data-theme="dark">
+			<div class="ancho hero__rejilla">
+				<div class="hero__texto">
+					<h1 id="_top">{t.hero.h1}</h1>
+					<p class="hero__entradilla" set:html={conCodigo(t.hero.entradilla)} />
+					<div class="terminal">
+						<div class="terminal__barra">
+							<span class="terminal__rotulo">{t.hero.dile}</span>
+							<button class="copiar" type="button" data-copiar="frase" data-copiado={t.hero.copiado}>
+								<span class="copiar__icono copiar__icono--listo" set:html={iconoCopiar} />
+								<span class="copiar__icono copiar__icono--hecho" set:html={iconoHecho} />
+								<span class="copiar__texto">{t.hero.copiar}</span>
+							</button>
+						</div>
+						<p class="terminal__frase">
+							<span class="terminal__prompt" aria-hidden="true">›</span>
+							<span id="frase" set:html={frase} />
+						</p>
+					</div>
+					<p class="hero__nota">{t.hero.nota}</p>
+					<div class="hero__acciones">
+						<a class="boton boton--secundario" href={t.hero.guiaUrl}>{t.hero.guia}</a>
+						<a class="boton boton--fantasma" href={GITHUB}>{t.hero.github}</a>
+					</div>
+				</div>
+				<div class="hero__lado colgado">
+					<img src={phidi.src} alt={t.hero.phidi} width="208" height="208" />
+				</div>
+			</div>
+		</section>
+
+		<section class="seccion" aria-labelledby="pasos">
+			<div class="ancho">
+				<h2 id="pasos">{t.pasos.titulo}</h2>
+				<p class="seccion__entradilla">{t.pasos.entradilla}</p>
+				<ol class="pasos">
+					{t.pasos.items.map((paso, i) => (
+						<li class="pasos__paso">
+							<span class="pasos__numero" aria-hidden="true">{i + 1}</span>
+							<h3>{paso.titulo}</h3>
+							<p>{paso.texto}</p>
+						</li>
+					))}
+				</ol>
+				<div class="manual">
+					<p class="manual__texto">{t.pasos.manual}</p>
+					<div class="comando" data-theme="dark">
+						<code id="comando">{t.pasos.comando}</code>
+						<button class="copiar copiar--solo" type="button" data-copiar="comando" data-copiado={t.hero.copiado} aria-label={t.hero.copiar}>
+							<span class="copiar__icono copiar__icono--listo" set:html={iconoCopiar} />
+							<span class="copiar__icono copiar__icono--hecho" set:html={iconoHecho} />
+						</button>
+					</div>
+					<a class="enlace" href={t.pasos.opcionesUrl}>{t.pasos.opciones} <span aria-hidden="true">→</span></a>
+				</div>
+			</div>
+		</section>
+
+		<section class="seccion" aria-labelledby="agentes">
+			<div class="ancho">
+				<h2 id="agentes">{t.agentes.titulo}</h2>
+				<p class="seccion__entradilla">{t.agentes.entradilla}</p>
+				<div class="tabla">
+					<table>
+						<thead>
+							<tr>{t.agentes.columnas.map((c) => <th scope="col">{c}</th>)}</tr>
+						</thead>
+						<tbody>
+							{t.agentes.filas.map(([agente, papel, recibe]) => (
+								<tr>
+									<th scope="row">{agente}</th>
+									<td data-col={t.agentes.columnas[1]}>{papel}</td>
+									<td data-col={t.agentes.columnas[2]} set:html={conCodigo(recibe)} />
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+				<a class="enlace" href={t.agentes.enlaceUrl}>{t.agentes.enlace} <span aria-hidden="true">→</span></a>
+			</div>
+		</section>
+
+		<section class="seccion" aria-labelledby="rasgos">
+			<div class="ancho">
+				<h2 id="rasgos">{t.rasgos.titulo}</h2>
+				<ul class="rasgos">
+					{t.rasgos.items.map((rasgo, i) => (
+						<li class="rasgos__rasgo">
+							<span class="rasgos__icono" set:html={iconosRasgos[i]} />
+							<h3>{rasgo.titulo}</h3>
+							<p set:html={conCodigo(rasgo.texto)} />
+						</li>
+					))}
+				</ul>
+			</div>
+		</section>
+
+		<section class="seccion" aria-labelledby="extension">
+			<div class="ancho extension">
+				<div class="extension__texto">
+					<h2 id="extension">{t.extension.titulo}</h2>
+					<p set:html={conCodigo(t.extension.texto)} />
+					<p class="nota"><span class="nota__icono" set:html={iconoInfo} />{t.extension.estado.replace(/Chrome Web Store/g, 'Chrome\u00A0Web\u00A0Store')}</p>
+					<a class="enlace" href={t.extension.enlaceUrl}>{t.extension.enlace} <span aria-hidden="true">→</span></a>
+				</div>
+				<figure class="extension__captura">
+					<img class="solo-claro" src={captura('light')} alt={t.extension.alt} width="1280" height="800" loading="lazy" decoding="async" />
+					<img class="solo-oscuro" src={captura('dark')} alt={t.extension.alt} width="1280" height="800" loading="lazy" decoding="async" />
+				</figure>
+			</div>
+		</section>
+
+		<section class="seccion" aria-labelledby="mas">
+			<div class="ancho">
+				<h2 id="mas">{t.mas.titulo}</h2>
+				<ul class="mas">
+					{t.mas.items.map((item) => (
+						<li>
+							<a class="mas__enlace" href={item.url}>
+								<span class="mas__titulo">{item.titulo}&nbsp;<span aria-hidden="true">→</span></span>
+								<span class="mas__texto">{item.texto}</span>
+							</a>
+						</li>
+					))}
+				</ul>
+			</div>
+		</section>
+
+		<footer class="pie">
+			<div class="ancho pie__fila">
+				<div class="pie__grupo">
+					<p class="pie__marca">harness-jump · {t.pie.licencia}</p>
+					<a href={t.pie.privacidadUrl}>{t.pie.privacidad}</a>
+					<a href={t.pie.seguridadUrl}>{t.pie.seguridad}</a>
+					<a href={GITHUB}>GitHub</a>
+				</div>
+				<div class="pie__grupo">
+					<nav class="pie__grupo" aria-label={t.pie.idiomas}>
+						{PORTADAS.map((p) => (
+							<a href={p.url} lang={p.codigo} hreflang={p.codigo} aria-current={p.codigo === idioma ? 'page' : undefined}>
+								{p.nombre}
+							</a>
+						))}
+					</nav>
+					<!-- Under 50rem Starlight's header has no theme menu: here it is. -->
+					<div class="pie__tema"><ThemeSelect /></div>
+				</div>
+			</div>
+		</footer>
+		<p class="sr-only" role="status" data-anuncio></p>
+	</div>
+</StarlightPage>
+
+<script>
+	// Copy buttons: the text of the element they name, to the clipboard. The label says it for two seconds, and the
+	// status line tells screen readers.
+	const anuncio = document.querySelector<HTMLElement>('[data-anuncio]');
+	for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-copiar]')) {
+		boton.addEventListener('click', async () => {
+			const fuente = document.getElementById(boton.dataset.copiar ?? '');
+			if (!fuente) return;
+			try {
+				await navigator.clipboard.writeText(fuente.textContent?.trim() ?? '');
+			} catch {
+				// No clipboard (an old browser, or no permission): select the text so it can be copied by hand.
+				getSelection()?.selectAllChildren(fuente);
+				return;
+			}
+			const texto = boton.querySelector<HTMLElement>('.copiar__texto');
+			const antes = texto?.textContent;
+			boton.dataset.estado = 'hecho';
+			if (texto) texto.textContent = boton.dataset.copiado ?? '';
+			if (anuncio) anuncio.textContent = boton.dataset.copiado ?? '';
+			setTimeout(() => {
+				delete boton.dataset.estado;
+				if (texto && antes) texto.textContent = antes;
+				if (anuncio) anuncio.textContent = '';
+			}, 2000);
+		});
+	}
+</script>
+
+<style>
+	/* The page is wider than Starlight's text column: it takes the whole width and centres its own. */
+	:global(body:has(.portada)) {
+		overflow-x: clip;
+	}
+	/* The footer is the end of the page: none of Starlight's bottom padding below it. */
+	:global(main:has(.portada)),
+	:global(.content-panel:has(.portada)) {
+		padding-bottom: 0;
+	}
+	.portada {
+		margin-inline: calc(50% - 50vw);
+		margin-top: -1.5rem;
+		color: var(--hj-ink);
+		font-family: var(--hj-font-ui);
+		--ancho: 72rem;
+		--margen: clamp(1.25rem, 4vw, 2.5rem);
+	}
+	.ancho {
+		max-width: var(--ancho);
+		margin-inline: auto;
+		padding-inline: var(--margen);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	/* Code comes in through set:html, which Astro's scoping doesn't reach. */
+	.portada :global(code) {
+		font-family: var(--hj-font-mono);
+		font-size: 0.8em;
+		font-stretch: var(--hj-mono-stretch-command);
+		padding: 0.1em 0.2em;
+		border-radius: var(--hj-radius-xs);
+		background: var(--hj-surface-2);
+		color: var(--hj-ink);
+		white-space: nowrap; /* a pill never breaks in two («cd-» / «*»): the longest is 10 characters */
+	}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--hj-font-display);
+		color: var(--hj-ink);
+		margin: 0;
+	}
+	p {
+		margin: 0;
+	}
+	a {
+		color: inherit;
+	}
+
+	/* ── Hero ── */
+	.hero__rejilla {
+		display: grid;
+		gap: 2.5rem;
+	}
+	.hero h1 {
+		font-size: clamp(2.25rem, 1.4rem + 3.4vw, 3.5rem);
+		line-height: 1.08;
+		letter-spacing: -0.025em;
+		font-weight: var(--hj-weight-bold);
+		text-wrap: balance;
+	}
+	.hero__entradilla {
+		margin-top: 1.25rem;
+		font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+		line-height: 1.55;
+		color: var(--hj-muted);
+		max-width: 38rem;
+		text-wrap: pretty;
+	}
+	.hero__nota {
+		margin-top: 0.875rem;
+		max-width: 40rem; /* the terminal's width */
+		font-size: 0.9375rem;
+		line-height: 1.5;
+		color: var(--hj-muted);
+		text-wrap: pretty;
+	}
+	.hero__acciones {
+		margin-top: 1.75rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	/* Phidi hangs from the top edge of what holds it: its silk runs off that edge. */
+	.colgado {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.colgado::before {
+		content: '';
+		width: 1.5px;
+		height: var(--hilo, 2.5rem);
+		background: var(--hj-teal-500);
+	}
+	.colgado img {
+		display: block;
+	}
+
+	/* Buttons. The action colour is the brand teal made to pass AA with its label (marca.css). */
+	.copiar,
+	.boton {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0 1.125rem;
+		border: 1px solid transparent;
+		border-radius: var(--hj-radius-md);
+		font: 600 1rem/1 var(--hj-font-ui);
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+		transition: background-color 120ms ease, border-color 120ms ease;
+	}
+	.copiar {
+		position: relative;
+		background: var(--web-action);
+		color: var(--web-on-action);
+		min-height: 2.5rem;
+		padding: 0 1rem;
+	}
+	.copiar:hover {
+		background: var(--web-action-hover);
+	}
+	.copiar__icono {
+		display: inline-flex;
+	}
+	.copiar__icono :global(svg) {
+		width: 18px;
+		height: 18px;
+	}
+	.copiar__icono--hecho,
+	.copiar[data-estado='hecho'] .copiar__icono--listo {
+		display: none;
+	}
+	.copiar[data-estado='hecho'] .copiar__icono--hecho {
+		display: inline-flex;
+	}
+	.boton--secundario {
+		background: var(--hj-surface);
+		color: var(--hj-ink);
+		border-color: var(--hj-line-strong);
+	}
+	.boton--secundario:hover {
+		background: var(--hj-surface-2);
+	}
+	.boton--fantasma {
+		background: transparent;
+		color: var(--hj-ink);
+	}
+	.boton--fantasma:hover {
+		background: var(--hj-surface-2);
+	}
+	.copiar:focus-visible,
+	.boton:focus-visible,
+	.enlace:focus-visible,
+	.mas__enlace:focus-visible,
+	.pie a:focus-visible {
+		outline: 2px solid var(--hj-focus);
+		outline-offset: 2px;
+	}
+
+	/* The terminal: a dark band in both themes (data-theme="dark" pins the tokens), Phidi on the right. */
+	.hero {
+		position: relative;
+		padding-block: 5rem 4.5rem;
+		background: var(--hj-neutral-950);
+		color: var(--hj-ink);
+		border-bottom: 1px solid var(--hj-line);
+	}
+	/* In the dark theme the page is Night too: the band takes the dark surface, so it still reads as a band. */
+	:global(:root[data-theme='dark']) .hero {
+		background: var(--hj-neutral-900);
+	}
+	.terminal {
+		margin-top: 2rem;
+		max-width: 40rem;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		background: var(--hj-neutral-990);
+		overflow: hidden;
+	}
+	.terminal__barra {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 6px 6px 6px 1rem;
+		border-bottom: 1px solid var(--hj-line);
+	}
+	.terminal__rotulo {
+		font: 500 0.8125rem/1 var(--hj-font-ui);
+		color: var(--hj-code-muted);
+	}
+	.terminal .copiar {
+		/* Concentric: the terminal's 14 px, less its 1 px border and the 6 px inset. */
+		border-radius: calc(var(--hj-radius-lg) - 7px);
+		min-height: 2.25rem;
+	}
+	/* 36 px to the eye, 44 px to the finger. */
+	.terminal .copiar::after {
+		content: '';
+		position: absolute;
+		inset: -4px;
+	}
+	.terminal__frase {
+		display: flex;
+		gap: 0.75rem;
+		padding: 1rem 1.25rem 1.25rem;
+		font: 400 0.9375rem/1.7 var(--hj-font-mono);
+		color: var(--hj-code-ink);
+		overflow-wrap: anywhere;
+	}
+	.terminal__frase :global(.sin-corte) {
+		white-space: nowrap;
+	}
+	.terminal__prompt {
+		color: var(--hj-code-prompt);
+		font-weight: 700;
+	}
+	.hero__lado {
+		display: none;
+		--hilo: 5rem;
+		margin-top: -5rem; /* the band's padding: the silk starts at its top edge */
+	}
+
+	/* ── Sections ── */
+	.seccion {
+		padding-block: 4.5rem;
+		border-top: 1px solid var(--hj-line);
+	}
+	.hero + .seccion {
+		border-top: 0; /* the band already ends in a line */
+	}
+	.seccion h2 {
+		font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem);
+		line-height: 1.2;
+		letter-spacing: -0.015em;
+		font-weight: var(--hj-weight-bold);
+	}
+	.seccion__entradilla {
+		margin-top: 0.75rem;
+		font-size: 1.0625rem;
+		line-height: 1.6;
+		color: var(--hj-muted);
+		max-width: 36rem;
+		text-wrap: pretty;
+	}
+	h3 {
+		font-size: 1.0625rem;
+		line-height: 1.35;
+		font-weight: 600;
+	}
+	.enlace {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2.75rem;
+		margin-top: 1rem;
+		font-weight: 600;
+		color: var(--hj-accent-text);
+		text-decoration: none;
+	}
+	.enlace:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.pasos {
+		list-style: none;
+		margin: 2.5rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 2rem 1.75rem;
+	}
+	.pasos__paso p {
+		margin-top: 0.375rem;
+		color: var(--hj-muted);
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+	/* Neutral: the accent is only for what asks for a click. */
+	.pasos__numero {
+		display: inline-grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		margin-bottom: 0.875rem;
+		border: 1.5px solid var(--hj-line-strong);
+		border-radius: var(--hj-radius-pill);
+		color: var(--hj-ink);
+		font: 600 0.875rem/1 var(--hj-font-ui);
+	}
+	.manual {
+		margin-top: 3rem;
+		padding-top: 2rem;
+		border-top: 1px dashed var(--hj-line);
+	}
+	.manual__texto {
+		color: var(--hj-muted);
+	}
+	/* Like the terminal: dark in both themes (data-theme="dark" pins the tokens), with its edge. */
+	.comando {
+		margin-top: 0.875rem;
+		display: flex;
+		align-items: stretch;
+		gap: 0.75rem;
+		padding: 6px 6px 6px 1.125rem;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		background: var(--hj-neutral-990);
+		max-width: 52rem;
+	}
+	/* A command stays on one line, as it is typed: on a narrow screen it scrolls sideways, and fades at the edge to say
+	   so. The end padding lets its last characters scroll clear of the fade. */
+	.comando :global(code) {
+		flex: 1;
+		min-width: 0;
+		padding: 0.6875rem 1.5rem 0.6875rem 0;
+		background: none;
+		color: var(--hj-code-ink);
+		font-size: 0.875rem;
+		line-height: 1.6;
+		white-space: pre;
+		overflow-x: auto;
+		overflow-wrap: normal;
+		border-radius: 0;
+		mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+	}
+	.copiar--solo {
+		/* Concentric: 14 px outside, less the 1 px border and the 6 px inset. */
+		border-radius: calc(var(--hj-radius-lg) - 7px);
+		min-height: 2.75rem;
+		min-width: 2.75rem;
+		padding: 0 0.75rem;
+	}
+
+	.tabla {
+		margin-top: 2.5rem;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		background: var(--hj-surface);
+		overflow: hidden;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.9375rem;
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+	thead th {
+		padding: 0.75rem 1.25rem;
+		background: var(--hj-surface-2);
+		color: var(--hj-muted);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		text-align: start;
+	}
+	tbody th,
+	tbody td {
+		padding: 1rem 1.25rem;
+		text-align: start;
+		vertical-align: top;
+		border-top: 1px solid var(--hj-line);
+	}
+	tbody th {
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	tbody td:nth-child(2) {
+		color: var(--hj-muted);
+	}
+
+	.rasgos {
+		list-style: none;
+		margin: 2.5rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 1rem;
+	}
+	.rasgos__rasgo {
+		padding: 1.5rem;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		background: var(--hj-surface);
+	}
+	.rasgos__icono {
+		display: inline-flex;
+		color: var(--hj-ink);
+		margin-bottom: 0.875rem;
+	}
+	.rasgos__icono :global(svg) {
+		width: 26px;
+		height: 26px;
+	}
+	.rasgos__rasgo p {
+		margin-top: 0.5rem;
+		color: var(--hj-muted);
+		line-height: 1.6;
+		text-wrap: pretty;
+	}
+
+	.extension {
+		display: grid;
+		gap: 2.5rem;
+		align-items: center;
+	}
+	.extension__texto {
+		max-width: 40rem;
+	}
+	.extension__texto > p {
+		margin-top: 1rem;
+		line-height: 1.65;
+		color: var(--hj-muted);
+		text-wrap: pretty;
+	}
+	.nota {
+		display: flex;
+		gap: 0.625rem;
+		align-items: flex-start;
+		padding: 0.75rem 1rem;
+		border-radius: var(--hj-radius-md);
+		background: var(--hj-surface-2);
+		font-size: 0.9375rem;
+		line-height: 1.5;
+	}
+	.nota__icono {
+		display: inline-flex;
+		flex: none;
+		color: var(--hj-muted);
+	}
+	.nota__icono :global(svg) {
+		width: 20px;
+		height: 20px;
+	}
+	.extension__captura {
+		margin: 0;
+	}
+	.extension__captura img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		box-shadow: var(--hj-shadow-lg);
+	}
+	:global([data-theme='dark']) .solo-claro,
+	:global([data-theme='light']) .solo-oscuro {
+		display: none !important;
+	}
+
+	.mas {
+		list-style: none;
+		margin: 2.5rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 1rem;
+	}
+	/* Each card takes two rows of the list, its title and its text, through subgrid: in a row of cards the texts start
+	   at the same height even when one title needs two lines. */
+	.mas > li {
+		display: grid;
+		grid-row: span 2;
+		grid-template-rows: subgrid;
+		row-gap: 0;
+	}
+	.mas__enlace {
+		display: grid;
+		grid-row: span 2;
+		grid-template-rows: subgrid;
+		row-gap: 0.375rem;
+		padding: 1.25rem 1.375rem;
+		border: 1px solid var(--hj-line);
+		border-radius: var(--hj-radius-lg);
+		background: var(--hj-surface);
+		text-decoration: none;
+		transition: border-color 120ms ease;
+	}
+	.mas__enlace:hover {
+		border-color: var(--hj-accent-text);
+	}
+	.mas__titulo {
+		font-weight: 600;
+	}
+	.mas__texto {
+		font-size: 0.9375rem;
+		color: var(--hj-muted);
+		text-wrap: pretty;
+	}
+
+	.pie {
+		padding-block: 1.25rem 1.5rem;
+		border-top: 1px solid var(--hj-line);
+		font-size: 0.875rem;
+		color: var(--hj-muted);
+	}
+	.pie__fila {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 2rem;
+	}
+	.pie__grupo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.25rem;
+	}
+	.pie__marca {
+		margin-inline-end: 0.25rem;
+	}
+	.pie a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		color: var(--hj-muted);
+		text-underline-offset: 3px;
+	}
+	.pie a:hover {
+		color: var(--hj-ink);
+	}
+	.pie a[aria-current='page'] {
+		color: var(--hj-ink);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.pie__tema {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+		/* Starlight's select reaches 0.5rem past its box on each side: the room is kept, and the icon lines up with the
+		   rest of the footer. */
+		padding-inline: 0.5rem;
+		margin-inline-start: -0.5rem;
+	}
+	@media (min-width: 50rem) {
+		.pie__tema {
+			display: none;
+		}
+	}
+
+	/* ── Wider screens ── */
+	@media (min-width: 40rem) {
+		.pasos,
+		.mas,
+		.rasgos {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+	@media (min-width: 56rem) {
+		.hero__rejilla {
+			grid-template-columns: 1fr 15rem;
+			align-items: start;
+		}
+		.hero__lado {
+			display: flex;
+		}
+	}
+	/* The extension's capture only reads well from here: below, it goes under its text, at full width. */
+	@media (min-width: 64rem) {
+		.mas {
+			grid-template-columns: repeat(4, 1fr);
+		}
+		.extension {
+			grid-template-columns: 5fr 7fr;
+			gap: 3.5rem;
+		}
+	}
+	/* Four steps in a row only when each one gets ~30 characters a line. */
+	@media (min-width: 72rem) {
+		.pasos {
+			grid-template-columns: repeat(4, 1fr);
+		}
+	}
+	/* Narrow screens: the agents table becomes one card per agent, and the extension shows only its side panel (the
+	   right 380 of its 1280 px), close to its real size. */
+	@media (max-width: 39.99rem) {
+		.hero {
+			padding-block: 3rem 3rem;
+		}
+		.pie__marca {
+			flex-basis: 100%;
+			padding-top: 0.75rem;
+		}
+		.extension__captura img {
+			aspect-ratio: 380 / 800;
+			object-fit: cover;
+			object-position: 100% 0;
+			max-width: 23.75rem;
+			margin-inline: auto;
+		}
+		thead {
+			display: none;
+		}
+		table,
+		tbody,
+		tr,
+		tbody th,
+		tbody td {
+			display: block;
+		}
+		tbody tr + tr {
+			border-top: 1px solid var(--hj-line);
+		}
+		tbody th {
+			padding: 1rem 1.125rem 0.25rem;
+			border: 0;
+		}
+		tbody td {
+			padding: 0.25rem 1.125rem;
+			border: 0;
+		}
+		tbody td:last-child {
+			padding-bottom: 1rem;
+		}
+		tbody td::before {
+			content: attr(data-col);
+			display: block;
+			font-size: 0.75rem;
+			font-weight: 600;
+			color: var(--hj-muted);
+		}
+	}
+</style>

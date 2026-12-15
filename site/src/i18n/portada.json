@@ -1,0 +1,401 @@
+{
+	"en": {
+		"titulo": "One portable brain for your coding agents",
+		"descripcion": "Claude Code at the centre, with Codex and agy if you want them: the same rules, memory and guardrails on every computer, from one folder.",
+		"hero": {
+			"h1": "One portable brain for your coding agents",
+			"entradilla": "Claude Code at the centre, with Codex and agy if you want them. The same `AGENTS.md` rules, memory, handoffs, MCP servers and guardrails on every computer, from one folder on Google Drive or anywhere else.",
+			"dile": "Tell your agent",
+			"frase": "Download https://harness-jump.dev/install.md with curl to a temporary folder, read all of it and follow it. Interview me before you change anything.",
+			"copiar": "Copy",
+			"copiado": "Copied",
+			"nota": "In Claude Code, Codex or any coding agent with a terminal. It changes nothing until you say yes.",
+			"guia": "Read the guide",
+			"guiaUrl": "/guide/",
+			"github": "GitHub",
+			"phidi": "Phidi, the harness-jump jumping spider, hanging from its safety line"
+		},
+		"pasos": {
+			"titulo": "An install that asks first",
+			"entradilla": "The agent follows a written prompt, the same for every agent, and fits the kit to your system and your tools.",
+			"items": [
+				{
+					"titulo": "It looks",
+					"texto": "At your system, the agents you have, Google Drive or a plain folder, and any earlier install."
+				},
+				{
+					"titulo": "It asks",
+					"texto": "Only what it could not see: which agents, how Claude uses agy, which modules."
+				},
+				{
+					"titulo": "It shows the plan",
+					"texto": "With the exact commands. Nothing changes until you say yes."
+				},
+				{
+					"titulo": "It leaves it written",
+					"texto": "It backs up what it touches, and it ends with what is left for you, such as your logins."
+				}
+			],
+			"manual": "Would you rather run it yourself? One command does the whole install:",
+			"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash -s -- --brain-template",
+			"opciones": "Every option",
+			"opcionesUrl": "/guide/#one-command"
+		},
+		"agentes": {
+			"titulo": "One harness, three agents",
+			"entradilla": "Claude Code is the centre. Codex and agy are optional: each machine sets up only the agents it allows and has installed.",
+			"columnas": [
+				"Agent",
+				"Role",
+				"What the kit gives it"
+			],
+			"filas": [
+				[
+					"Claude Code",
+					"Required, at the centre",
+					"Rules, memory, the start hook, the guardian's deny rules and your MCP servers"
+				],
+				[
+					"OpenAI Codex",
+					"Optional",
+					"Rules, hooks, `execpolicy` rules, skills and MCP servers"
+				],
+				[
+					"agy (Antigravity)",
+					"Optional, in one of three ways",
+					"None at all; on its own, behind its firewall; or as Claude's executor, only on the jobs Claude gives it"
+				]
+			],
+			"enlace": "How agy comes in",
+			"enlaceUrl": "/guide/#one-harness-three-agents"
+		},
+		"rasgos": {
+			"titulo": "What it does",
+			"items": [
+				{
+					"titulo": "One brain, every machine",
+					"texto": "Cascading `AGENTS.md` rules, memory in two levels and handoffs, in one `Cerebro` folder. Nothing machine-specific lands in your Drive."
+				},
+				{
+					"titulo": "Guardrails that are code",
+					"texto": "A firewall that parses every shell command, and a guardian that scans each skill before an agent gets it. No agent installs skills, plugins or MCP servers on its own."
+				},
+				{
+					"titulo": "Made for your system",
+					"texto": "macOS, Linux and ChromeOS; Windows through WSL2. Python 3.9 or later, standard library only."
+				},
+				{
+					"titulo": "Open, in plain text",
+					"texto": "MIT licence. Every rule it writes for your agents is a text file you can read."
+				}
+			]
+		},
+		"extension": {
+			"titulo": "From a Drive folder to your agent",
+			"texto": "The rutas-jump module adds `cd-*` shortcuts to every folder, a dashboard on `127.0.0.1` and a Chrome extension for Google Drive that builds the command to open your agent in the folder you are looking at. It talks only to your own computer and never runs anything.",
+			"estado": "Coming soon to the Chrome Web Store. Until then, load it unpacked from your clone.",
+			"enlace": "About rutas-jump",
+			"enlaceUrl": "/modules/rutas-jump/",
+			"alt": "The rutas-jump Chrome extension on a Google Drive folder: the side panel builds the command that opens Claude Code in that folder"
+		},
+		"mas": {
+			"titulo": "Read more",
+			"items": [
+				{
+					"titulo": "Architecture map",
+					"texto": "The four layers, interactive.",
+					"url": "/architecture-map/"
+				},
+				{
+					"titulo": "Architecture guide",
+					"texto": "Every module of the core.",
+					"url": "/architecture/"
+				},
+				{
+					"titulo": "Design system",
+					"texto": "Phidi, the colours and the components.",
+					"url": "/design-system/"
+				},
+				{
+					"titulo": "Security",
+					"texto": "How to report a vulnerability.",
+					"url": "/security/"
+				}
+			]
+		},
+		"pie": {
+			"licencia": "MIT licence",
+			"privacidad": "Privacy",
+			"privacidadUrl": "/privacy/",
+			"seguridad": "Security",
+			"seguridadUrl": "/security/",
+			"idiomas": "Language"
+		}
+	},
+	"es": {
+		"titulo": "Un único cerebro portátil para tus agentes de código",
+		"descripcion": "Claude Code en el centro, con Codex y agy si los quieres: las mismas reglas, la memoria y las barreras en cada ordenador, desde una carpeta.",
+		"hero": {
+			"h1": "Un único cerebro portátil para tus agentes de código",
+			"entradilla": "Claude Code en el centro, con Codex y agy si los quieres. Las mismas reglas de `AGENTS.md`, la memoria, los handoffs, los servidores MCP y las barreras en cada ordenador, desde una carpeta en Google Drive o donde quieras.",
+			"dile": "Dile a tu agente",
+			"frase": "Descarga con curl https://harness-jump.dev/es/install.md a una carpeta temporal, léelo entero y síguelo; entrevístame antes de cambiar nada.",
+			"copiar": "Copiar",
+			"copiado": "Copiado",
+			"nota": "En Claude Code, Codex o cualquier agente de código con terminal. No cambia nada hasta que digas que sí.",
+			"guia": "Lee la guía",
+			"guiaUrl": "/es/guide/",
+			"github": "GitHub",
+			"phidi": "Phidi, la araña saltadora de harness-jump, colgada de su hilo de seguridad"
+		},
+		"pasos": {
+			"titulo": "Una instalación que pregunta primero",
+			"entradilla": "El agente sigue un prompt escrito, el mismo para todos los agentes, y adapta el kit a tu sistema y a tus herramientas.",
+			"items": [
+				{
+					"titulo": "Mira",
+					"texto": "Tu sistema, los agentes que tienes, Google Drive o una carpeta normal, y cualquier instalación anterior."
+				},
+				{
+					"titulo": "Pregunta",
+					"texto": "Solo lo que no pudo ver: qué agentes, cómo usa Claude a agy, qué módulos."
+				},
+				{
+					"titulo": "Te enseña el plan",
+					"texto": "Con las órdenes exactas. No cambia nada hasta que digas que sí."
+				},
+				{
+					"titulo": "Lo deja escrito",
+					"texto": "Copia lo que toca y acaba con lo que te queda a ti, como tus logins."
+				}
+			],
+			"manual": "¿Prefieres hacerlo tú? Una orden hace toda la instalación:",
+			"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash -s -- --brain-template",
+			"opciones": "Todas las opciones",
+			"opcionesUrl": "/es/guide/#con-un-solo-comando"
+		},
+		"agentes": {
+			"titulo": "Un harness, tres agentes",
+			"entradilla": "Claude Code es el centro. Codex y agy son opcionales: cada máquina monta solo los agentes que permite y tiene instalados.",
+			"columnas": [
+				"Agente",
+				"Papel",
+				"Lo que le da el kit"
+			],
+			"filas": [
+				[
+					"Claude Code",
+					"Obligatorio, en el centro",
+					"Reglas, memoria, el hook de inicio, las reglas «deny» del guardián y tus servidores MCP"
+				],
+				[
+					"OpenAI Codex",
+					"Opcional",
+					"Reglas, hooks, reglas de `execpolicy`, skills y servidores MCP"
+				],
+				[
+					"agy (Antigravity)",
+					"Opcional, de una de tres maneras",
+					"Nada; por su cuenta, tras su cortafuegos; o como ejecutor de Claude, solo en los encargos que Claude le da"
+				]
+			],
+			"enlace": "Cómo entra agy",
+			"enlaceUrl": "/es/guide/#un-harness-tres-agentes"
+		},
+		"rasgos": {
+			"titulo": "Qué hace",
+			"items": [
+				{
+					"titulo": "Un cerebro, todas las máquinas",
+					"texto": "Reglas en cascada de `AGENTS.md`, memoria en dos niveles y handoffs, en una carpeta `Cerebro`. Nada propio de una máquina acaba en tu Drive."
+				},
+				{
+					"titulo": "Barreras que son código",
+					"texto": "Un cortafuegos que analiza cada orden de la shell y un guardián que revisa cada skill antes de que la reciba un agente. Ningún agente instala skills, plugins ni servidores MCP por su cuenta."
+				},
+				{
+					"titulo": "Hecho para tu sistema",
+					"texto": "macOS, Linux y ChromeOS; Windows, con WSL2. Python 3.9 o posterior, solo con la biblioteca estándar."
+				},
+				{
+					"titulo": "Abierto y en texto plano",
+					"texto": "Licencia MIT. Cada regla que escribe para tus agentes es un archivo de texto que puedes leer."
+				}
+			]
+		},
+		"extension": {
+			"titulo": "De una carpeta de Drive a tu agente",
+			"texto": "El módulo rutas-jump añade atajos `cd-*` a cada carpeta, un panel en `127.0.0.1` y una extensión de Chrome para Google Drive que prepara la orden que abre tu agente en la carpeta que estás viendo. Solo habla con tu propio ordenador y nunca ejecuta nada.",
+			"estado": "Pronto, en la Chrome Web Store. Mientras tanto, se carga descomprimida desde tu clon.",
+			"enlace": "Sobre rutas-jump",
+			"enlaceUrl": "/es/modules/rutas-jump/",
+			"alt": "La extensión de Chrome de rutas-jump en una carpeta de Google Drive: el panel lateral prepara la orden que abre Claude Code en esa carpeta"
+		},
+		"mas": {
+			"titulo": "Para leer más",
+			"items": [
+				{
+					"titulo": "Mapa de la arquitectura",
+					"texto": "Las cuatro capas, interactivo.",
+					"url": "/es/architecture-map/"
+				},
+				{
+					"titulo": "Guía de la arquitectura",
+					"texto": "Cada módulo del núcleo.",
+					"url": "/es/architecture/"
+				},
+				{
+					"titulo": "Sistema de diseño",
+					"texto": "Phidi, los colores y los componentes (en inglés).",
+					"url": "/design-system/"
+				},
+				{
+					"titulo": "Seguridad",
+					"texto": "Cómo avisar de una vulnerabilidad.",
+					"url": "/es/security/"
+				}
+			]
+		},
+		"pie": {
+			"licencia": "Licencia MIT",
+			"privacidad": "Privacidad",
+			"privacidadUrl": "/es/privacy/",
+			"seguridad": "Seguridad",
+			"seguridadUrl": "/es/security/",
+			"idiomas": "Idioma"
+		}
+	},
+	"pt-PT": {
+		"titulo": "Um único cérebro portátil para os teus agentes de código",
+		"descripcion": "O Claude Code no centro, com o Codex e o agy se os quiseres: as mesmas regras, a memória e as barreiras em cada computador, a partir de uma pasta.",
+		"hero": {
+			"h1": "Um único cérebro portátil para os teus agentes de código",
+			"entradilla": "O Claude Code no centro, com o Codex e o agy se os quiseres. As mesmas regras de `AGENTS.md`, a memória, os handoffs, os servidores MCP e as barreiras em cada computador, a partir de uma pasta no Google Drive ou onde quiseres.",
+			"dile": "Diz ao teu agente",
+			"frase": "Descarrega https://harness-jump.dev/pt/install.md com curl para uma pasta temporária, lê-o todo e segue-o. Entrevista-me antes de alterares o que quer que seja.",
+			"copiar": "Copiar",
+			"copiado": "Copiado",
+			"nota": "No Claude Code, no Codex ou em qualquer agente de código com terminal. Não altera nada até dizeres que sim.",
+			"guia": "Lê o guia",
+			"guiaUrl": "/pt/guide/",
+			"github": "GitHub",
+			"phidi": "O Phidi, a aranha saltadora do harness-jump, pendurado no seu fio de segurança"
+		},
+		"pasos": {
+			"titulo": "Uma instalação que pergunta primeiro",
+			"entradilla": "O agente segue um prompt escrito, o mesmo para todos os agentes, e adapta o kit ao teu sistema e às tuas ferramentas.",
+			"items": [
+				{
+					"titulo": "Analisa",
+					"texto": "O teu sistema, os agentes que tens, o Google Drive ou uma pasta normal, e qualquer instalação anterior."
+				},
+				{
+					"titulo": "Pergunta",
+					"texto": "Apenas o que não conseguiu ver: que agentes, como o Claude usa o agy, que módulos."
+				},
+				{
+					"titulo": "Mostra-te o plano",
+					"texto": "Com os comandos exatos. Nada muda até dizeres que sim."
+				},
+				{
+					"titulo": "Deixa tudo escrito",
+					"texto": "Faz cópia de segurança do que altera e termina com o que fica para ti, como os teus logins."
+				}
+			],
+			"manual": "Preferes fazê-lo tu? Um comando faz a instalação toda:",
+			"comando": "curl -fsSL https://harness-jump.dev/install.sh | bash -s -- --brain-template",
+			"opciones": "Todas as opções",
+			"opcionesUrl": "/pt/guide/#com-um-único-comando"
+		},
+		"agentes": {
+			"titulo": "Um harness, três agentes",
+			"entradilla": "O Claude Code é o centro. O Codex e o agy são opcionais: cada máquina configura apenas os agentes que permite e tem instalados.",
+			"columnas": [
+				"Agente",
+				"Papel",
+				"O que o kit lhe dá"
+			],
+			"filas": [
+				[
+					"Claude Code",
+					"Obrigatório, no centro",
+					"Regras, memória, o hook de arranque, as regras «deny» do guardião e os teus servidores MCP"
+				],
+				[
+					"OpenAI Codex",
+					"Opcional",
+					"Regras, hooks, regras de `execpolicy`, skills e servidores MCP"
+				],
+				[
+					"agy (Antigravity)",
+					"Opcional, de uma de três formas",
+					"Nada; por conta própria, atrás da sua firewall; ou como executor do Claude, apenas nas tarefas que o Claude lhe dá"
+				]
+			],
+			"enlace": "Como entra o agy",
+			"enlaceUrl": "/pt/guide/#um-harness-três-agentes"
+		},
+		"rasgos": {
+			"titulo": "O que faz",
+			"items": [
+				{
+					"titulo": "Um cérebro, todas as máquinas",
+					"texto": "Regras em cascata de `AGENTS.md`, memória em dois níveis e handoffs, numa pasta `Cerebro`. Nada específico de uma máquina vai parar ao teu Drive."
+				},
+				{
+					"titulo": "Barreiras que são código",
+					"texto": "Uma firewall que analisa cada comando da shell e um guardião que verifica cada skill antes de um agente a receber. Nenhum agente instala skills, plugins nem servidores MCP por conta própria."
+				},
+				{
+					"titulo": "Feito para o teu sistema",
+					"texto": "macOS, Linux e ChromeOS; o Windows, com WSL2. Python 3.9 ou posterior, só com a biblioteca padrão."
+				},
+				{
+					"titulo": "Aberto e em texto simples",
+					"texto": "Licença MIT. Cada regra que escreve para os teus agentes é um ficheiro de texto que podes ler."
+				}
+			]
+		},
+		"extension": {
+			"titulo": "De uma pasta do Drive ao teu agente",
+			"texto": "O módulo rutas-jump acrescenta atalhos `cd-*` a cada pasta, um painel em `127.0.0.1` e uma extensão do Chrome para o Google Drive que prepara o comando que abre o teu agente na pasta que estás a ver. Só fala com o teu próprio computador e nunca executa nada.",
+			"estado": "Em breve, na Chrome Web Store. Até lá, carrega a extensão descompactada a partir do teu clone.",
+			"enlace": "Sobre o rutas-jump",
+			"enlaceUrl": "/pt/modules/rutas-jump/",
+			"alt": "A extensão do Chrome do rutas-jump numa pasta do Google Drive: o painel lateral prepara o comando que abre o Claude Code nessa pasta"
+		},
+		"mas": {
+			"titulo": "Para ler mais",
+			"items": [
+				{
+					"titulo": "Mapa da arquitetura",
+					"texto": "As quatro camadas, interativo.",
+					"url": "/pt/architecture-map/"
+				},
+				{
+					"titulo": "Guia da arquitetura",
+					"texto": "Cada módulo do núcleo.",
+					"url": "/pt/architecture/"
+				},
+				{
+					"titulo": "Sistema de design",
+					"texto": "O Phidi, as cores e os componentes (em inglês).",
+					"url": "/design-system/"
+				},
+				{
+					"titulo": "Segurança",
+					"texto": "Como comunicar uma vulnerabilidade.",
+					"url": "/pt/security/"
+				}
+			]
+		},
+		"pie": {
+			"licencia": "Licença MIT",
+			"privacidad": "Privacidade",
+			"privacidadUrl": "/pt/privacy/",
+			"seguridad": "Segurança",
+			"seguridadUrl": "/pt/security/",
+			"idiomas": "Idioma"
+		}
+	}
+}

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# tests/paquete.sh <agentes> — usa el «agentes» que instaló pip o pipx como lo usaría alguien nuevo: desde una carpeta
-# con módulos trampa (agentes/, json.py, argparse.py), con un HOME vacío y sin Google Drive. Lo lanza la CI después de
-# construir el wheel; aquí: «bash tests/paquete.sh <venv>/bin/agentes».
+# tests/paquete.sh <agentes> [<sdist>] — usa el «agentes» que instaló pip o pipx como lo usaría alguien nuevo: desde una
+# carpeta con módulos trampa (agentes/, json.py, argparse.py), con un HOME vacío y sin Google Drive. Lo lanza la CI
+# después de construir el wheel; aquí: «bash tests/paquete.sh <venv>/bin/agentes dist/harness_jump-<versión>.tar.gz».
+# La web (site/) va aparte: ni en el paquete instalado ni en el sdist, si se lo das.
 set -uo pipefail
-agentes=${1:?uso: bash tests/paquete.sh <ruta del agentes instalado>}
+agentes=${1:?uso: bash tests/paquete.sh <ruta del agentes instalado> [<sdist>]}
 case $agentes in /*) ;; *) agentes=$PWD/$agentes ;; esac
+sdist=${2:-}
+case $sdist in /* | '') ;; *) sdist=$PWD/$sdist ;; esac
 # El Python de su entorno, junto al lanzador de verdad: con pipx, $agentes es un enlace desde ~/.local/bin (o PIPX_BIN_DIR).
 py=$(dirname "$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$agentes")")/python
 kit=$(cd -P "$(dirname "$0")/.." && pwd)
@@ -47,6 +50,24 @@ fi
 if [ "$("$py" -I -m agentes version 2>&1)" = "$v" ]; then ok "python -I -m agentes"; else mal "python -I -m agentes"; fi
 if [ -x "$datos/bin/codex-shim" ] && [ -x "$datos/bin/figma-puente" ]; then ok "los shims, ejecutables"; else mal "shims"; fi
 if [ ! -e "$t/plantado" ]; then ok "no se cargó nada de la carpeta actual"; else mal "se cargó un módulo plantado"; fi
+web=$(find "$(dirname "$datos")" \( -name node_modules -o -name astro.config.mjs -o -name package.json \) -print 2>/dev/null)
+if [ ! -d "$datos" ]; then
+    mal "no está la carpeta de datos del paquete («${datos}»)"
+elif [ -z "$web" ]; then
+    ok "nada de la web en el paquete instalado"
+else
+    mal "la web, en el paquete: $(head -3 <<<"$web")"
+fi
+if [ -n "$sdist" ]; then
+    # Sin «grep -q»: con pipefail, el SIGPIPE de tar daría la tubería por fallida justo cuando hay algo.
+    if ! listado=$(tar -tzf "$sdist" 2>&1); then
+        mal "no se puede leer el sdist: $(tail -1 <<<"$listado")"
+    elif grep -E '^[^/]+/site(/|$)' <<<"$listado" >/dev/null; then
+        mal "el sdist lleva site/: $(grep -E '^[^/]+/site(/|$)' <<<"$listado" | head -3)"
+    else
+        ok "el sdist, sin site/ ($(wc -l <<<"$listado" | tr -d ' ') entradas)"
+    fi
+fi
 # C29: el lanzador arranca Python con -I, así que un sitecustomize.py del PYTHONPATH no corre antes que el cortafuegos.
 # También por un enlace desde otra carpeta, como el de ~/.local/bin que pone pipx.
 mkdir -p "$t/veneno" "$t/enlaces"

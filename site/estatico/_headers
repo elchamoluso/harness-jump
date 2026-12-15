@@ -1,0 +1,34 @@
+# Cloudflare static assets headers. The build puts the SHA-256 of every inline script in the pages where the CSP
+# says so (integraciones/cabeceras.mjs), and it fails if a line passes 2,000 characters.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com {{scripts}}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+
+/_astro/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/install.md
+  ! Content-Type
+  Content-Type: text/markdown; charset=utf-8
+
+/es/install.md
+  ! Content-Type
+  Content-Type: text/markdown; charset=utf-8
+
+/pt/install.md
+  ! Content-Type
+  Content-Type: text/markdown; charset=utf-8
+
+/llms.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
+
+/.well-known/security.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8

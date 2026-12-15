@@ -118,6 +118,30 @@ jobs:
       - name: security-audit through the guardian
         run: bash modules/security-audit/tests/real.sh
 
+  web:
+    # The website (site/): it is built from the repo's docs, and the build fails on a broken internal link or anchor.
+    # Then the deploy is validated without uploading. No secrets: the deploy itself is in web.yml.
+    runs-on: ubuntu-24.04
+    env:
+      CF_SEND_TELEMETRY: "false"
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - name: Build (the docs in three languages; links, anchors and the CSP hashes checked)
+        run: npm run build
+      - name: Validate the deploy without uploading (no credentials)
+        run: npx cf deploy ./dist --dry-run
+
   package:
     runs-on: ubuntu-24.04
     strategy:
@@ -137,7 +161,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/paquete"
           "$RUNNER_TEMP/paquete/bin/pip" install --disable-pip-version-check dist/*.whl
-          bash tests/paquete.sh "$RUNNER_TEMP/paquete/bin/agentes"
+          bash tests/paquete.sh "$RUNNER_TEMP/paquete/bin/agentes" dist/*.tar.gz
       - name: Install it with pipx too, and use it through the link pipx makes
         # The runner's pipx (1.16, pip backend) wants pip 26.1 or later in its shared environment, and that pip needs
         # Python 3.10 or later: there, pipx cannot install anything for 3.9. The step above still installs it on 3.9.

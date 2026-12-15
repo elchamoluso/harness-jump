@@ -77,7 +77,12 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
   ```
 
 - **Categoría:** Developer Tools.
-- **Sitio web:** https://github.com/elchamoluso/harness-jump. **Soporte:** https://github.com/elchamoluso/harness-jump/issues.
+- **Sitio web:** https://harness-jump.dev/. **Soporte:** https://github.com/elchamoluso/harness-jump/issues.
+  - Hasta que la web esté publicada y la tienda apruebe la extensión, el sitio web es
+    https://github.com/elchamoluso/harness-jump. Cambiar la ficha la manda otra vez a revisión, así que se cambia una
+    vez aprobada, con la «Official URL» y la política de privacidad.
+- **«Official URL»:** `harness-jump.dev`, en cuanto el dominio esté verificado en Search Console con la cuenta de la
+  tienda.
 - **Icono de la tienda:** `extension/iconos/icon-128.png`, que sale de `design/` con 96 px de dibujo y 16 de margen
   transparente, como pide la tienda.
 - **Capturas:** cuatro por idioma, de 1280 × 800, en PNG de 24 bits (sin canal alfa). La tienda admite cinco como mucho.
@@ -123,7 +128,9 @@ Los textos de este apartado van en inglés, para la revisión.
   rutas-jump, en 127.0.0.1: ni al desarrollador ni a terceros.
 - **Certificaciones:** las tres. No se venden ni se ceden datos, no se usan para nada distinto del propósito único, y no
   se usan para valorar la solvencia ni para préstamos.
-- **Política de privacidad:** https://github.com/elchamoluso/harness-jump/blob/main/modules/rutas-jump/tienda/privacy.md
+- **Política de privacidad:** https://harness-jump.dev/privacy/, que lleva la de la extensión (de
+  [`privacy.md`](privacy.md)) y la de la web. Hasta el cambio de arriba,
+  https://github.com/elchamoluso/harness-jump/blob/main/modules/rutas-jump/tienda/privacy.md.
 
 ## Para la revisión
 
