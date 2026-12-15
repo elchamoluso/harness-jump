@@ -16,7 +16,7 @@ harness-jump.dev is a static site served by Cloudflare. It has no accounts, form
 - **Requests:** as with any website, Cloudflare receives your IP address and your browser's details with each request,
   to serve the page and protect the site. Its [privacy policy](https://www.cloudflare.com/privacypolicy/) explains how.
 
-Questions: on [GitHub](https://github.com/elchamoluso/harness-jump/issues) or at hola@harness-jump.dev. To report a
+Questions: on [GitHub](https://github.com/elchamoluso/harness-jump/issues) or at contact@harness-jump.dev. To report a
 vulnerability, read the [security policy](../../SECURITY.md).
 
 ## The Chrome extension

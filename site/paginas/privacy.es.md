@@ -17,7 +17,7 @@ harness-jump.dev es una web estática que sirve Cloudflare. No tiene cuentas, fo
   petición, para servir la página y proteger la web. Su [política de privacidad](https://www.cloudflare.com/privacypolicy/)
   explica cómo.
 
-Preguntas: en [GitHub](https://github.com/elchamoluso/harness-jump/issues) o en hola@harness-jump.dev. Para avisar de
+Preguntas: en [GitHub](https://github.com/elchamoluso/harness-jump/issues) o en contact@harness-jump.dev. Para avisar de
 una vulnerabilidad, lee la [política de seguridad](../../SECURITY.es.md).
 
 ## La extensión de Chrome
