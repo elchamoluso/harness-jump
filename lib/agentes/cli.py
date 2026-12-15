@@ -19,7 +19,8 @@ AYUDA = """\
 agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude Code, agy y Codex
 
   agentes [contexto] [ruta] [--json]   qué ve cada agente en esa carpeta (o en la actual) y qué falta
-  agentes init [--drive R] [--maquina ID] [--brain-template] [--force]
+  agentes init [--drive R] [--maquina ID] [--agentes A,B] [--solo-encargos agy] [--sin-agy P,Q]
+               [--brain-template] [--force]
                                        crea ~/.config/agentes/maquina.conf y opcionalmente templates/brain
   agentes demo [--output DIR] [--keep] ejecuta una demo offline completa en sandbox sin credenciales
   agentes surfaces [--json]            tabla declarativa (SurfaceSpec) de los CLIs soportados
@@ -144,7 +145,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--drive", help="la raíz de Google Drive o una carpeta local (sus subcarpetas son los proyectos)")
         ap.add_argument("--maquina", help="identificador de esta máquina")
         ap.add_argument("--dev", default="~/dev", help="carpeta raíz de repos locales")
-        ap.add_argument("--agentes", help="lista separada por comas de CLIs permitidos (claude,agy,codex)")
+        ap.add_argument("--agentes", help="lista separada por comas de CLIs permitidos (claude,agy,codex; por "
+                                          "defecto, los tres). Claude Code es el centro: agy y Codex son opcionales")
+        ap.add_argument("--solo-encargos", help="agy solo trabaja en encargos de Claude, con el plugin agy "
+                                                "(solo_encargos|agy; necesita claude y agy en --agentes)")
+        ap.add_argument("--sin-agy", help="proyectos (nombres del mapa, separados por comas) con los que agy no "
+                                          "trabaja aquí, por el RGPD (sin_agy|…)")
         ap.add_argument("--mantenedora", action="store_true", help="marca esta máquina como mantenedora de Drive")
         ap.add_argument("--brain-template", action="store_true",
                         help="copia templates/brain/ al Cerebro: <drive>/SharedDrives/Cerebro o, con una carpeta local, "
@@ -358,15 +364,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Como puerta de CI: falla si hubo algo que probar y nada mejoró una medida.
         return 1 if inf_ref.propuestas and not inf_ref.promovidas else 0
     if orden == "init":
-        res = onboarding.init_maquina(
-            drive=a.drive,
-            maquina_id=a.maquina,
-            dev=a.dev,
-            agentes=a.agentes,
-            mantenedora=a.mantenedora,
-            brain_template=a.brain_template,
-            force=a.force,
-        )
+        try:
+            res = onboarding.init_maquina(
+                drive=a.drive,
+                maquina_id=a.maquina,
+                dev=a.dev,
+                agentes=a.agentes,
+                solo_encargos=a.solo_encargos,
+                sin_agy=a.sin_agy,
+                mantenedora=a.mantenedora,
+                brain_template=a.brain_template,
+                force=a.force,
+            )
+        except ValueError as e:
+            print(f"✗ no escribo la configuración: {e}", file=sys.stderr)
+            return 2
         if res["wrote_conf"]:
             accion = "escrita"
         elif res["drive_added"]:
@@ -375,6 +387,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             accion = "ya existía (usa --force para sobrescribir)"
         print(f"✓ configuración {accion}: {bonita(res['conf_path'])}")
         print(f"  máquina: {res['maquina']} · drive: {res['drive'] or 'no detectada'}")
+        if res["sin_aplicar"]:
+            print(f"  ⚠ no apliqué {', '.join(res['sin_aplicar'])}: la configuración ya existía. Cámbialo en "
+                  f"{bonita(res['conf_path'])} (y después, «agentes sincronizar»)")
         if res["brain_files"]:
             print(f"  ✓ Cerebro inicializado ({len(res['brain_files'])} archivos): {', '.join(res['brain_files'])}")
         return 0

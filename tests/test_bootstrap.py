@@ -61,6 +61,10 @@ class Bootstrap(unittest.TestCase):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst, follow_symlinks=False)
         git("init", "-q", cwd=self.origen)
+        # Tras cada commit, git lanza su mantenimiento en segundo plano (maintenance run --auto --detach), que puede
+        # reempaquetar los objetos justo cuando bootstrap.sh clona: el clon sale roto. En el origen, apagado.
+        git("config", "maintenance.auto", "false", cwd=self.origen)
+        git("config", "gc.auto", "0", cwd=self.origen)
         git("add", "-A", cwd=self.origen)
         git("commit", "-q", "-m", "origen", cwd=self.origen)
 
@@ -192,6 +196,24 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(self.leer(self.conf), conf)
         self.assertIn("--maquina no se aplica", r.stdout)
         self.assertEqual(os.readlink(self.enlace), os.path.join(self.dir, "bin", "agentes"))
+
+    def test_elige_los_agentes_al_instalar_y_no_los_cambia_al_repetir(self):
+        r = self.instalar("--agentes", "claude,agy", "--solo-encargos", "agy", "--sin-agy", "Cliente A,Cliente B")
+        conf = self.leer(self.conf)
+        for linea in ("agentes|claude,agy\n", "solo_encargos|agy\n", "sin_agy|Cliente A,Cliente B\n"):
+            self.assertIn(linea, conf)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+        r = self.bootstrap("--si", "--agentes", "claude")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.leer(self.conf), conf)
+        self.assertIn("--agentes, --solo-encargos y --sin-agy no se aplican", r.stdout)
+
+    def test_una_combinacion_de_agentes_que_no_casa_para_sin_escribir_la_conf(self):
+        r = self.bootstrap("--drive", self.trabajo, "--agentes", "agy", "--solo-encargos", "agy", "--si")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("necesita «claude»", r.stderr)
+        self.assertIn("agentes init falló", r.stderr)
+        self.assertFalse(os.path.exists(self.conf))
 
     def test_la_ficha_se_escribe_solo_si_falta(self):
         self.instalar()
@@ -394,6 +416,8 @@ class Bootstrap(unittest.TestCase):
     def test_opciones_mal_dadas(self):
         for args, error in ((["--no-existe"], "no conozco «--no-existe»"),
                             (["--modulos"], "--modulos necesita un valor"),
+                            (["--agentes"], "--agentes necesita un valor"),
+                            (["--sin-agy", ""], "--sin-agy necesita un valor"),
                             (["--dir", ""], "--dir necesita un valor")):
             r = subprocess.run(["bash", BOOTSTRAP, *args], env=self.entorno(), cwd=self.tmp,
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,

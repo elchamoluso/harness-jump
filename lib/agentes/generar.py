@@ -2,13 +2,17 @@
 
     Cerebro/AGENTS.md            reglas comunes (sin nada de una máquina concreta)
   + Cerebro/maquinas/<id>.md     la ficha de ESTA máquina
-  + plantillas/agente-<x>.md     lo propio de cada agente
+  + plantillas/agente-<x>.md     lo propio de cada agente (agy, según su modo: agente-agy.md, con el punto de
+                                 Figma de agente-agy-figma.md si figma-puente tiene a quién pasárselo, o, solo en
+                                 encargos de Claude, el bloque corto de agente-agy-encargos.md)
   = ~/.claude/CLAUDE.md          (bloque entre marcas: lo demás del archivo se respeta; o «reglas_claude»)
     ~/.gemini/AGENTS.md          (entero; agy corta a 24.000 bytes, así que si no cabe no se escribe)
     ~/.codex/AGENTS.md           (entero)
 
-Solo para los agentes que se permiten en la máquina («agentes|…»), y nunca en un archivo de la Drive: esas
-reglas llevan la ficha de esta máquina, y otra que leyera el mismo archivo se quedaría con la ajena.
+Solo para los agentes que se permiten en la máquina («agentes|…») y están instalados (instalar.aqui): Claude
+siempre, y agy y Codex cuando estén; la próxima sincronización escribe las suyas en cuanto aparezcan. Nunca en un
+archivo de la Drive: esas reglas llevan la ficha de esta máquina, y otra que leyera el mismo archivo se quedaría con la
+ajena.
 Nadie edita las copias: se edita el Cerebro y se vuelve a sincronizar (lo hace el temporizador).
 """
 
@@ -22,7 +26,7 @@ import tempfile
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from . import KIT
+from . import KIT, instalar
 from .ficha import FIN as FICHA_FIN
 from .ficha import INICIO as FICHA_INICIO
 from .ficha import ruta_ficha
@@ -39,6 +43,8 @@ FIN = "<!-- harness-jump:fin -->"
 _BLOQUE_ANTES = re.compile(r"<!-- agentes-global:inicio[^\n]*-->.*?<!-- agentes-global:fin -->", re.S)
 _MARCAS_ANTES = ("<!-- agentes-global:inicio", "<!-- agentes-global:fin -->")
 LIMITE = {"agy": get_surface("agy").always_on_max or 24_000}
+# plantillas/agente-<x>.md: una por agente, más las dos partes de agy que dependen de su modo.
+PLANTILLAS = tuple(AGENTES) + ("agy-figma", "agy-encargos")
 _HUELLA = re.compile(r"<!-- harness-jump:huella ([0-9a-f]{12}) -->")
 
 
@@ -84,6 +90,7 @@ class Fuentes:
     ruta_comun: Optional[str]
     ruta_ficha: Optional[str]
     ilegibles: List[str] = field(default_factory=list)   # existen pero no se pudieron leer (¿sin descargar?)
+    figma: bool = False                                    # figma-puente tiene a quién pasarle Figma (instalar)
 
 
 def leer_fuentes(maquina: Maquina) -> Fuentes:
@@ -94,11 +101,23 @@ def leer_fuentes(maquina: Maquina) -> Fuentes:
     return Fuentes(
         comun=comun,
         ficha=ficha,
-        bloques={a: leer_texto(os.path.join(KIT, "plantillas", f"agente-{a}.md")) for a in AGENTES},
+        bloques={p: leer_texto(os.path.join(KIT, "plantillas", f"agente-{p}.md")) for p in PLANTILLAS},
         ruta_comun=rc,
         ruta_ficha=rf,
         ilegibles=[r for r, t in ((rc, comun), (rf, ficha)) if r and t is None and os.path.exists(r)],
+        figma=instalar.figma_por_puente(maquina),
     )
+
+
+def bloque_de(agente: str, maquina: Maquina, f: Fuentes) -> Optional[str]:
+    """Lo propio de cada agente. agy, según su modo: solo en encargos de Claude, el bloque corto (sin MCP, sin skills
+    y sin Figma); si no, el completo, con el punto de Figma solo si figma-puente tiene a quién pasárselo."""
+    if agente == "agy" and maquina.solo_en_encargos("agy"):
+        return f.bloques.get("agy-encargos")
+    bloque = f.bloques.get(agente)
+    if bloque and agente == "agy" and f.figma and f.bloques.get("agy-figma"):
+        bloque = bloque.strip("\n") + "\n" + f.bloques["agy-figma"].strip("\n")
+    return bloque
 
 
 def componer(agente: str, maquina: Maquina, f: Fuentes) -> str:
@@ -106,8 +125,9 @@ def componer(agente: str, maquina: Maquina, f: Fuentes) -> str:
     partes = [(f.comun or "").strip("\n")]
     if f.ficha:
         partes.append(f"## Esta máquina: «{maquina.id}»\n\n{_ficha_para_reglas(f.ficha)}")
-    if f.bloques.get(agente):
-        bloque = f.bloques[agente].strip("\n")
+    propio = bloque_de(agente, maquina, f)
+    if propio:
+        bloque = propio.strip("\n")
         if agente == "claude" and maquina.cerebro:
             # El hook de Claude tiene tope de 10.000 caracteres: el índice común entra por import.
             bloque += (f"\n- Índice de la memoria común (se carga solo): @{os.path.join(maquina.cerebro, 'memoria', 'MEMORY.md')}")
@@ -161,7 +181,7 @@ class Cambio:
 def planear(maquina: Maquina, agentes=None) -> List[Cambio]:
     f = leer_fuentes(maquina)
     cambios: List[Cambio] = []
-    for a in [x for x in AGENTES if maquina.permite(x)] if agentes is None else agentes:
+    for a in [x for x in AGENTES if instalar.aqui(x, maquina)] if agentes is None else agentes:
         ruta = destino(a, maquina)
         actual = leer_texto(ruta)
         if maquina.en_drive(ruta):
@@ -212,10 +232,11 @@ def escribir(c: Cambio) -> None:
 
 
 def al_dia(maquina: Maquina) -> Dict[str, Optional[bool]]:
-    """¿Cada copia generada lleva la huella de las fuentes de ahora? (None: no hay copia generada)"""
+    """¿Cada copia generada lleva la huella de las fuentes de ahora? (None: no hay copia generada.) Solo de los agentes
+    que están aquí: de uno que se permite y no está instalado no hay nada que mirar."""
     f = leer_fuentes(maquina)
     salida: Dict[str, Optional[bool]] = {}
-    for a in [x for x in AGENTES if maquina.permite(x)]:
+    for a in [x for x in AGENTES if instalar.aqui(x, maquina)]:
         actual = leer_texto(destino(a, maquina))
         h = huella_de(actual)
         if h is None or not f.comun:

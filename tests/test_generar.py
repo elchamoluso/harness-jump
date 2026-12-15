@@ -15,6 +15,7 @@ class Generar(Entorno):
     def setUp(self):
         super().setUp()
         os.environ["AGENTES_GEMINI_DIR"] = os.path.join(self.home, ".gemini")
+        os.makedirs(os.path.join(self.home, ".gemini", "antigravity-cli"))    # agy está instalado: sus reglas van
         self.cerebro = self.u("Cerebro")
         escribir(os.path.join(self.cerebro, "AGENTS.md"), "# Cerebro\n\n## Cómo trabajo contigo\n- Regla común.\n")
         escribir(os.path.join(self.cerebro, "maquinas", "pruebas.md"),
@@ -93,7 +94,7 @@ class Generar(Entorno):
 
     def test_al_dia(self):
         m = maquina.cargar()
-        self.assertIsNone(generar.al_dia(m)["codex"])
+        self.assertNotIn("codex", generar.al_dia(m))       # Codex no está instalado: no hay nada que mirar
         for c in generar.planear(m):
             generar.escribir(c)
         self.assertTrue(all(generar.al_dia(m).values()))

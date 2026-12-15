@@ -16,7 +16,8 @@ se permiten), así que todo lo demás parte de aquí. La configuración vive en
     agentes|claude                         los agentes que se permiten aquí (por defecto, claude,agy,codex; en
                                            la Mac, por G-3, solo claude): con los demás no se sincroniza nada
     solo_encargos|agy                      los agentes que aquí solo trabajan en encargos de Claude (de los de
-                                           «agentes|»; hoy solo vale agy, con el plugin agy; p. ej., una Mac con
+                                           «agentes|», que tiene que llevar claude; hoy solo vale agy, con el
+                                           plugin agy; p. ej., una Mac con
                                            G-3 y una excepción para él). De agy se sincronizan solo las reglas y
                                            los hooks (ni skills, ni MCP, ni figma-puente), y su cortafuegos niega
                                            todo fuera de un encargo y las herramientas MCP dentro
@@ -201,6 +202,42 @@ def _desde(t: Optional[float]) -> str:
     return f", desde el {f.tm_mday}-{MESES[f.tm_mon - 1]}"
 
 
+def _agentes_de(datos: Dict[str, str], conf: str, errores: List[str]) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """Los agentes que se permiten («agentes|») y los que solo trabajan en encargos de Claude («solo_encargos|»), con
+    sus errores en «errores». Lo usan cargar() y «agentes init», que no escribe una configuración que no case."""
+    agentes = AGENTES
+    if "agentes" in datos:
+        pedidos = tuple(a.strip().lower() for a in datos["agentes"].split(",") if a.strip())
+        malos = [a for a in pedidos if a not in AGENTES]
+        if malos:
+            errores.append(f"{conf}: «agentes» no conoce {', '.join(malos)} (son {', '.join(AGENTES)})")
+        agentes = tuple(a for a in AGENTES if a in pedidos) or AGENTES
+    solo_encargos: Tuple[str, ...] = ()
+    if "solo_encargos" in datos:
+        pedidos = tuple(a.strip().lower() for a in datos["solo_encargos"].split(",") if a.strip())
+        malos = [a for a in pedidos if a not in CON_ENCARGOS]
+        if malos:
+            errores.append(f"{conf}: «solo_encargos» no vale para {', '.join(malos)} (solo para "
+                           f"{', '.join(CON_ENCARGOS)})")
+        fuera = [a for a in pedidos if a in CON_ENCARGOS and a not in agentes]
+        if fuera:
+            errores.append(f"{conf}: «solo_encargos» pide {', '.join(fuera)}, que no está en «agentes»")
+        solo_encargos = tuple(a for a in CON_ENCARGOS if a in pedidos and a in agentes)
+        if solo_encargos and "claude" not in agentes:
+            # Los encargos los da Claude (el plugin agy): sin Claude, agy se quedaría sin ninguno y sin nada más.
+            errores.append(f"{conf}: «solo_encargos» necesita «claude» en «agentes»: los encargos los da Claude, "
+                           "con el plugin agy")
+    return agentes, solo_encargos
+
+
+def errores_de_agentes(agentes: Optional[str], solo_encargos: Optional[str], donde: str = "maquina.conf") -> List[str]:
+    """Lo que estaría mal en esas líneas «agentes|» y «solo_encargos|» (None: la línea no va)."""
+    errores: List[str] = []
+    datos = {k: v for k, v in (("agentes", agentes), ("solo_encargos", solo_encargos)) if v}
+    _agentes_de(datos, donde, errores)
+    return errores
+
+
 def cargar() -> Maquina:
     conf = ruta_conf()
     datos: Dict[str, str] = {}
@@ -222,24 +259,7 @@ def cargar() -> Maquina:
         else:
             errores.append(f"{conf}: directiva desconocida «{clave}»")
 
-    agentes = AGENTES
-    if "agentes" in datos:
-        pedidos = tuple(a.strip().lower() for a in datos["agentes"].split(",") if a.strip())
-        malos = [a for a in pedidos if a not in AGENTES]
-        if malos:
-            errores.append(f"{conf}: «agentes» no conoce {', '.join(malos)} (son {', '.join(AGENTES)})")
-        agentes = tuple(a for a in AGENTES if a in pedidos) or AGENTES
-    solo_encargos: Tuple[str, ...] = ()
-    if "solo_encargos" in datos:
-        pedidos = tuple(a.strip().lower() for a in datos["solo_encargos"].split(",") if a.strip())
-        malos = [a for a in pedidos if a not in CON_ENCARGOS]
-        if malos:
-            errores.append(f"{conf}: «solo_encargos» no vale para {', '.join(malos)} (solo para "
-                           f"{', '.join(CON_ENCARGOS)})")
-        fuera = [a for a in pedidos if a in CON_ENCARGOS and a not in agentes]
-        if fuera:
-            errores.append(f"{conf}: «solo_encargos» pide {', '.join(fuera)}, que no está en «agentes»")
-        solo_encargos = tuple(a for a in CON_ENCARGOS if a in pedidos and a in agentes)
+    agentes, solo_encargos = _agentes_de(datos, conf, errores)
     sin_agy = tuple(nfc(n.strip()) for n in datos.get("sin_agy", "").split(",") if n.strip())
     mcp_claude = datos.get("mcp_claude", "auto").lower()
     if mcp_claude not in ("auto", "manual"):

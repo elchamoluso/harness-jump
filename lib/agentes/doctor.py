@@ -168,9 +168,17 @@ def _agentes(maquina: Maquina) -> List[Linea]:
         v = versiones.preguntar(shutil.which("agy") or "agy")    # solo si se permite: si no, ni se ejecuta
         solo = " (solo en encargos de Claude)" if maquina.solo_en_encargos("agy") else ""
         s.append(_version_probada("agy", v, f"agy {v or '?'} en el PATH{solo}"))
-    else:
+    elif instalar.agy_instalado():
         s.append(aviso("agy no está en el PATH",
-                       f"instala agy, o quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
+                       f"ponlo en el PATH, o quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
+    else:
+        # Opcional, como Codex: sin agy, el kit no le escribe nada, y lo monta cuando se instale.
+        s.append(info("agy no está instalado (es opcional)",
+                      f"si no lo vas a usar, quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
+    if maquina.solo_en_encargos("agy") and not instalar.plugin_agy():
+        s.append(aviso("solo_encargos|agy sin el plugin agy en Claude Code: agy no recibe ningún encargo",
+                       "en tu terminal: claude plugin marketplace add elchamoluso/agy-plugin-cc && claude plugin "
+                       "install agy@agy-marketplace --scope user; después, /agy:setup en Claude Code"))
     for herramienta, para, modulo in (("gcuenta", "la cuenta de cada carpeta", "gws-cuentas"),
                                       ("grafo", "los grafos", "graphify-global")):
         if shutil.which(herramienta):
@@ -217,8 +225,13 @@ def _hooks(maquina: Maquina) -> List[Linea]:
              else fallo("Claude: falta el hook SessionStart de agentes", SINCRONIZAR))
     s.append(bien("Claude: lee todos los AGENTS.md (claude-md-and-agents-md)") if e["modo_claude"]
              else fallo("Claude: un CLAUDE.md de arriba le apaga los AGENTS.md", SINCRONIZAR))
-    s.append(bien("temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
-             else aviso("falta el temporizador agentes-mantener", SINCRONIZAR))
+    if not instalar.temporizador_posible():
+        s.append(aviso("sin temporizador: aquí no hay launchd ni systemd de usuario, y nada pone al día las reglas solo",
+                       "un cron que lance «agentes mantener» cada 2 h, o «agentes sincronizar» a mano cuando cambie "
+                       "el Cerebro"))
+    else:
+        s.append(bien("temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
+                 else aviso("falta el temporizador agentes-mantener", SINCRONIZAR))
     if instalar.agy_aqui(maquina) and maquina.solo_en_encargos("agy"):
         s.append(bien("agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")
                  if e["hook_agy"] else fallo("agy: le faltan sus hooks, y con ellos el cortafuegos", SINCRONIZAR))
@@ -229,11 +242,16 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                  if e["hook_agy"] else fallo("agy: le faltan sus hooks", SINCRONIZAR))
         s.append(bien(f"agy: skills globales en su carpeta curada ({instalar.DIR_SKILLS_AGY})") if e["skills_agy"]
                  else fallo("agy: su carpeta curada de skills o skills.json, desfasados", SINCRONIZAR))
-        s.append(bien("agy: «figma-puente» para Figma, a través de Codex o de Claude") if e["puente_figma"]
-                 else fallo("agy: falta ~/.local/bin/figma-puente", SINCRONIZAR))
+        if instalar.figma_por_puente(maquina):       # solo si el catálogo le da Figma a Codex o a Claude
+            s.append(bien("agy: «figma-puente» para Figma, a través de Codex o de Claude") if e["puente_figma"]
+                     else fallo("agy: falta ~/.local/bin/figma-puente", SINCRONIZAR))
     elif maquina.permite("agy"):
-        s.append(info("agy no está instalado aquí: cuando lo esté, «agentes sincronizar» le pone sus hooks, sus skills "
-                      "y figma-puente"))
+        if maquina.solo_en_encargos("agy"):
+            que = "sus reglas y sus hooks, con el cortafuegos"
+        else:
+            que = "sus reglas, sus hooks, sus skills y sus MCP" + (
+                ", y figma-puente" if instalar.figma_por_puente(maquina) else "")
+        s.append(info(f"agy no está instalado aquí: cuando lo esté, «agentes sincronizar» le pone {que}"))
     else:
         s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
     if maquina.permite("agy") and maquina.sin_agy:

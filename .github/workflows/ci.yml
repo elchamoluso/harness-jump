@@ -67,6 +67,35 @@ jobs:
         if: matrix.python-version == '3.11'
         run: bash modules/security-audit/tests/instalar.sh
 
+  macos:
+    # The same core on macOS, where the kit runs with launchd, BSD tools, zsh and the system's bash 3.2 (/bin/bash).
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Core unit & integration tests
+        run: bash tests/ejecutar.sh -v
+      - name: Offline sandbox demo (10 checks)
+        run: python3 -I bin/agentes demo
+      - name: One-command install (bootstrap.sh) with the system's bash 3.2, through a pipe like «curl … | bash»
+        run: |
+          git branch -f ci-bootstrap HEAD
+          export HOME="$RUNNER_TEMP/casa" AGENTES_SIN_TEMPORIZADOR=1
+          mkdir -p "$HOME"
+          /bin/bash --version | head -1
+          /bin/bash -s -- --repo "$GITHUB_WORKSPACE" --rama ci-bootstrap --drive "$RUNNER_TEMP/trabajo" \
+            --brain-template --si < bootstrap.sh
+          "$HOME/.local/bin/agentes" version
+          test -f "$HOME/.claude/CLAUDE.md"
+          test -f "$RUNNER_TEMP/trabajo/Cerebro/AGENTS.md"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Optional module suite (rutas-jump, which runs on the Mac under launchd)
+        run: bash modules/rutas-jump/tests/ejecutar.sh
+
   guardian:
     # The skill guardian end to end, with the real SkillSpector: install.sh pins it, then real.sh scans and installs
     # the two fixture skills in a temporary HOME, and the security-audit module fetches its pinned commit from GitHub
