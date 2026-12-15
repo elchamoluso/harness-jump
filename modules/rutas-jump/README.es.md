@@ -161,9 +161,10 @@ El dashboard comprueba si cada CLI está instalada: su `bin` en el `PATH` o en l
 (`~/.local/bin`, `~/bin`, Homebrew, `~/.npm-global/bin`, nvm, Bun y Volta), porque el servidor corre bajo launchd o
 systemd con un `PATH` corto. Un `bin` con su ruta completa se comprueba ahí mismo. Un `<bin>-shim` no cuenta, y la lista
 opcional `buscar` dice dónde más mirar (codex la usa para el binario de verdad que hay detrás del shim de harness-jump).
-Una CLI que no está instalada sale en gris: puedes elegirla, pero no tiene comando que copiar. Si la tuya está en otro
-sitio, pon su ruta completa en `bin` o añade su carpeta al `PATH` del servidor (`EnvironmentVariables` en el plist,
-`Environment=` en la unidad de systemd).
+Cada entrada tiene que ser un archivo ejecutable y puede empezar por `~` o por una `$VARIABLE`, como
+`$AGENTES_CODEX_PREFIJO`; si la variable no tiene valor, esa entrada no se mira. Una CLI que no está instalada sale en
+gris: puedes elegirla, pero no tiene comando que copiar. Si la tuya está en otro sitio, pon su ruta completa en `bin` o
+añade su carpeta al `PATH` del servidor (`EnvironmentVariables` en el plist, `Environment=` en la unidad de systemd).
 
 ### Secciones de comandos propias de una máquina
 

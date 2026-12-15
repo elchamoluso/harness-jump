@@ -161,10 +161,11 @@ in `src/logos/` and are bundled at build time.
 The dashboard checks whether each CLI is installed: its `bin` on the `PATH` or in the usual install folders
 (`~/.local/bin`, `~/bin`, Homebrew, `~/.npm-global/bin`, nvm, Bun and Volta), because the server runs under launchd or
 systemd with a short `PATH`. A `bin` given with its full path is checked right there. A `<bin>-shim` does not count, and
-the optional `buscar` list says where else to look (codex uses it for the real binary behind harness-jump's shim). A
-CLI that is not installed shows in grey: you can still pick it, but it has no command to copy. If yours lives somewhere
-else, give its full path in `bin`, or add its folder to the server's `PATH` (`EnvironmentVariables` in the plist,
-`Environment=` in the systemd unit).
+the optional `buscar` list says where else to look (codex uses it for the real binary behind harness-jump's shim). Each
+entry must be an executable file and may start with `~` or with a `$VARIABLE`, such as `$AGENTES_CODEX_PREFIJO`; if
+the variable has no value, that entry is skipped. A CLI that is not installed shows in grey: you can still pick it, but
+it has no command to copy. If yours lives somewhere else, give its full path in `bin`, or add its folder to the server's
+`PATH` (`EnvironmentVariables` in the plist, `Environment=` in the systemd unit).
 
 ### Machine-specific command sections
 

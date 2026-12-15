@@ -78,6 +78,29 @@ lo_instalado=$(node -e 'const { clis } = JSON.parse(require("fs").readFileSync(p
     "$R/datos.json" 2>&1)
 esperar "en el PATH, en ~/.local/bin, en nvm, con su ruta o donde dice «buscar», sí; un shim, un archivo sin permiso, un enlace roto o una carpeta relativa del PATH, no; y «buscar» no llega a la UI" \
     "uno=true dos=true tres=false cuatro=true cinco=false seis=true siete=false ocho=false nueve=true · buscar no" "$lo_instalado"
+
+echo "== «buscar»: solo un ejecutable, y una \$VARIABLE solo si está definida"
+# trece: con la variable vacía, la ruta quedaría en una absoluta que sí existe; no se tiene que mirar.
+mkdir -p "$HOME/.local/opt/hj-diez" "$HOME/.local/opt/hj-once/bin" "$T/prefijo/bin" "$T/sin-var/bin"
+printf '#!/bin/sh\n' >"$HOME/.local/opt/hj-once/bin/hj-once"
+ejecutable "$T/prefijo/bin/hj-doce"
+ejecutable "$T/sin-var/bin/hj-trece"
+cat >"$R/launchers.json" <<EOF
+{"clis": [
+  {"id": "diez", "name": "Diez", "bin": "hj-diez", "buscar": ["~/.local/opt/hj-diez"]},
+  {"id": "once", "name": "Once", "bin": "hj-once", "buscar": ["~/.local/opt/hj-once/bin/hj-once"]},
+  {"id": "doce", "name": "Doce", "bin": "hj-doce", "buscar": ["\$HJ_PREFIJO_PRUEBA/bin/hj-doce"]},
+  {"id": "trece", "name": "Trece", "bin": "hj-trece", "buscar": ["\$HJ_SIN_DEFINIR$T/sin-var/bin/hj-trece"]}
+]}
+EOF
+(cd "$T" && unset HJ_SIN_DEFINIR && HJ_PREFIJO_PRUEBA="$T/prefijo" node "$R/generate-dashboard.js" >/dev/null 2>&1)
+esperar "una carpeta o un archivo sin permiso no cuentan; una \$VARIABLE se expande si está definida y, si no, esa ruta no se mira" \
+    "diez=false once=false doce=true trece=false" \
+    "$(node -e 'const { clis } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).launchers;
+        console.log(clis.map((c) => c.id + "=" + c.instalada).join(" "))' "$R/datos.json" 2>&1)"
+esperar "y el Codex de launchers.json mira primero su prefijo propio (\$AGENTES_CODEX_PREFIJO)" '$AGENTES_CODEX_PREFIJO/bin/codex' \
+    "$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).clis.find((x) => x.id === "codex");
+        console.log((c.buscar || [])[0] || "")' "$T/launchers.json" 2>&1)"
 cp "$T/launchers.json" "$R/launchers.json"
 
 echo "== la marca: la de harness-jump, salvo un emoji o un color propios"

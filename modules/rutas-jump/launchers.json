@@ -1,5 +1,5 @@
 {
-  "_comment": "Las CLIs de la barra lateral y sus modificadores de arranque. Flags VERIFICADOS contra el --help de cada binario (2026-08-12): claude 2.1.228, agy 1.1.11, codex-cli 0.147.0. OJO: son por CLI a propósito, NUNCA una plantilla común — en codex '-c' es --config (TOML), no «continuar», y agy usa el paquete flag de Go, que aborta ante un flag desconocido. 'modos' son excluyentes y van INMEDIATAMENTE tras el binario (pueden ser un subcomando, como 'resume --last'); 'toggles' se acumulan detrás. 'warn: true' marca lo que desactiva comprobaciones: eso nunca se lee de disco, arranca siempre en su 'default' (hoy true en los tres, así que el comando copiado los lleva puestos; desmarcarlos vale solo para esa sesión). Un agente cuyo 'bin' no está en este equipo sale en gris y sin comando: se busca en el PATH, en las carpetas de siempre (instalados.js) y en su 'buscar', opcional, que dice dónde más mirar (el Codex de verdad, detrás del shim del kit). Si este entorno cifra sus credenciales con una bóveda, el ámbito NO va aquí: va en RUTAS_LLAVE_AMBITO de rutas.config.sh, porque es propiedad de la máquina y no de cada CLI. Edítalo libremente y ejecuta rutas-jump para reflejarlo (no requiere recompilar el bundle).",
+  "_comment": "Las CLIs de la barra lateral y sus modificadores de arranque. Flags VERIFICADOS contra el --help de cada binario (2026-08-12): claude 2.1.228, agy 1.1.11, codex-cli 0.147.0. OJO: son por CLI a propósito, NUNCA una plantilla común — en codex '-c' es --config (TOML), no «continuar», y agy usa el paquete flag de Go, que aborta ante un flag desconocido. 'modos' son excluyentes y van INMEDIATAMENTE tras el binario (pueden ser un subcomando, como 'resume --last'); 'toggles' se acumulan detrás. 'warn: true' marca lo que desactiva comprobaciones: eso nunca se lee de disco, arranca siempre en su 'default' (hoy true en los tres, así que el comando copiado los lleva puestos; desmarcarlos vale solo para esa sesión). Un agente cuyo 'bin' no está en este equipo sale en gris y sin comando: se busca en el PATH, en las carpetas de siempre (instalados.js) y en su 'buscar', opcional, que dice dónde más mirar (el Codex de verdad, detrás del shim del kit): ejecutables, con ~ o una $VARIABLE al principio; si la variable no tiene valor, esa ruta no se mira. Si este entorno cifra sus credenciales con una bóveda, el ámbito NO va aquí: va en RUTAS_LLAVE_AMBITO de rutas.config.sh, porque es propiedad de la máquina y no de cada CLI. Edítalo libremente y ejecuta rutas-jump para reflejarlo (no requiere recompilar el bundle).",
   "clis": [
     {
       "id": "claude",
@@ -38,7 +38,8 @@
       "icon": "🧠",
       "logo": "codex",
       "bin": "codex",
-      "buscar": ["~/.local/opt/codex/bin/codex", "~/.local/lib/node_modules/@openai/codex/bin/codex.js"],
+      "buscar": ["$AGENTES_CODEX_PREFIJO/bin/codex", "~/.local/opt/codex/bin/codex",
+                 "~/.local/lib/node_modules/@openai/codex/bin/codex.js"],
       "modos": [
         { "id": "nueva", "label": "Nueva", "args": "", "desc": "Sesión nueva en esa carpeta." },
         { "id": "continuar", "label": "Continuar", "args": "resume --last", "desc": "Retoma la sesión más reciente. Es un SUBCOMANDO: en codex, -c es --config." },

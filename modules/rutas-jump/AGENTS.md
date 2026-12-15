@@ -190,7 +190,9 @@ También son de la máquina, y por eso viven en `rutas.config.sh`:
 **Ningún agente es obligatorio, tampoco Claude Code.** `generate-dashboard.js` marca cada CLI con `instalada`
 (`instalados.js`): su `bin` en el `PATH` (solo las entradas absolutas) o en las carpetas de siempre (`~/.local/bin`,
 Homebrew, npm, nvm, Bun, Volta), porque bajo launchd o systemd el servidor tiene un `PATH` corto. Un `<bin>-shim` no
-cuenta; lo de `buscar` sí, y no llega a la UI. El panel y la extensión deciden con `cliInstalada`, `sinComando` y
+cuenta; lo de `buscar` sí, si es un ejecutable, y no llega a la UI. Una entrada de `buscar` puede empezar por `~` o por
+una `$VARIABLE` (Codex mira primero `$AGENTES_CODEX_PREFIJO`, como su shim); sin valor, esa entrada no se mira, porque
+si no `$X/bin/codex` acabaría en `/bin/codex`. El panel y la extensión deciden con `cliInstalada`, `sinComando` y
 `cliPorDefecto` de `extension/lib/rutas.js`: la que no está sale en gris, se puede elegir, pero `buildCommand` no le da
 comando, y al abrir sale la primera instalada. No des por hecho que la primera de `launchers.json` está.
 
