@@ -72,6 +72,30 @@ class OtrasMaquinas(Entorno):
         m = maquina.cargar()                                   # en su sitio de siempre, no hay nada que importar
         self.assertEqual([x for x in dict(doctor.comprobar(m))["Reglas globales"] if "importa" in x.texto], [])
 
+    def test_el_doctor_no_cuenta_lo_que_va_en_codigo(self):
+        # Claude Code no lee importaciones dentro del código de Markdown: ni en los bloques con ``` o con ~~~, ni en el
+        # código en línea, que puede seguir en la línea siguiente de su párrafo (codex review del PR #7, P2).
+        m = self.conf_mas("reglas_claude|~/.claude/harness-jump.md")
+        generar.escribir({c.agente: c for c in generar.planear(m)}["claude"])
+        claude_md = os.path.join(self.home, ".claude", "CLAUDE.md")
+        linea = "@~/.claude/harness-jump.md"
+        casos = [
+            (f"~~~\n{linea}\n~~~\n", "✗"),                                       # bloque con ~~~
+            (f"~~~~ md\n~~~\n{linea}\n~~~~\n", "✗"),                             # se cierra con ~~~~, no con ~~~
+            (f"Pon `ver {linea} para las reglas` en tu CLAUDE.md.\n", "✗"),      # código en línea
+            (f"Pon ``a ` {linea} b`` aquí.\n", "✗"),                             # con dos acentos graves
+            (f"Pon `la línea\n{linea} y más` aquí.\n", "✗"),                     # sigue en la línea siguiente
+            (f"````\n```\n````\n{linea}\n", "✓"),                                # ``` no cierra un bloque de ````
+            (f"~~~\nx\n~~~\n{linea}\n", "✓"),                                     # después del bloque, sí
+            (f"Una ` suelta.\n\n{linea}\n\nOtra ` suelta.\n", "✓"),              # no cruza de un párrafo a otro
+            (f"`código` y después\n{linea}\n", "✓"),
+        ]
+        for texto, simbolo in casos:
+            with self.subTest(texto=texto):
+                escribir(claude_md, texto)
+                self.assertEqual([x.simbolo for x in dict(doctor.comprobar(m))["Reglas globales"]
+                                  if "importa" in x.texto], [simbolo])
+
     def test_nada_de_los_agentes_se_escribe_en_la_drive(self):
         # La Mac enlaza ~/.claude/CLAUDE.md y settings.json al cerebro de su My Drive, que leen otras máquinas.
         cerebro_mac = os.path.join(self.drive, "MyDrive", ".claude")

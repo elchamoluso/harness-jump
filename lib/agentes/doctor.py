@@ -7,6 +7,7 @@ para arreglarlo («→ …»). Solo los ✗ cuentan como fallo. Con --json sale 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import sys
@@ -151,20 +152,39 @@ def _reglas(maquina: Maquina) -> List[Linea]:
     return s
 
 
+_VALLA = re.compile(r"\s*(`{3,}|~{3,})")
+_EN_LINEA = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+
+
+def _sin_codigo(texto: str) -> str:
+    """«texto» sin el código de Markdown, donde Claude Code no lee importaciones: los bloques entre vallas de ``` o de
+    ~~~ (las cierra una valla del mismo carácter y al menos igual de larga) y el código en línea, que puede seguir en la
+    línea siguiente, pero no sale de su párrafo."""
+    lineas, valla = [], ""
+    for linea in texto.splitlines():
+        m = _VALLA.match(linea)
+        if valla:
+            if m and m.group(1)[0] == valla[0] and len(m.group(1)) >= len(valla) and not linea[m.end():].strip():
+                valla = ""
+            lineas.append("")
+        elif m and not (m.group(1)[0] == "`" and "`" in linea[m.end():]):
+            valla = m.group(1)
+            lineas.append("")
+        else:
+            lineas.append(linea)
+    return "\n\n".join(_EN_LINEA.sub(" ", p) for p in re.split(r"\n[ \t]*\n", "\n".join(lineas)))
+
+
 def _importa(ruta: str, objetivo: str, vistos: Optional[set] = None, saltos: int = 0) -> bool:
-    """Si el archivo de memoria «ruta» importa «objetivo», como lo hace Claude Code: «@ruta» fuera de los bloques de
-    código, relativa a su archivo o con «~», directamente o a través de otros importados (hasta cinco saltos)."""
+    """Si el archivo de memoria «ruta» importa «objetivo», como lo hace Claude Code: «@ruta» fuera del código,
+    relativa a su archivo o con «~», directamente o a través de otros importados (hasta cinco saltos)."""
     vistos = set() if vistos is None else vistos
     real = os.path.realpath(ruta)
     if saltos > 5 or real in vistos:
         return False
     vistos.add(real)
-    en_bloque = False
-    for linea in (leer_texto(ruta) or "").splitlines():
-        if linea.lstrip().startswith("```"):
-            en_bloque = not en_bloque
-            continue
-        for palabra in ([] if en_bloque else linea.split()):
+    for linea in _sin_codigo(leer_texto(ruta) or "").splitlines():
+        for palabra in linea.split():
             if len(palabra) < 2 or not palabra.startswith("@"):
                 continue
             destino = os.path.join(os.path.dirname(ruta), os.path.expanduser(palabra[1:]))
