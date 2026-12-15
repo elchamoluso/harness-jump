@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IDIOMAS, DOCS, REPO, GITHUB, RAW, pagina, archivoDe, reescribirEnlaces } from './docs.mjs';
-import { escribirCabeceras } from './cabeceras.mjs';
+import { escribirCabeceras, htmls } from './cabeceras.mjs';
 import { comprobarEnlaces } from './enlaces.mjs';
+import { dibujarDiagramas } from './diagramas.mjs';
 
 const SITE = path.resolve(import.meta.dirname, '..');
 const URL_SITIO = 'https://harness-jump.dev';
@@ -120,9 +121,10 @@ export function traer() {
 	return {
 		name: 'harness-jump-traer',
 		hooks: {
-			'astro:config:setup': ({ logger }) => {
+			'astro:config:setup': async ({ logger }) => {
 				generar();
-				logger.info('documentación del repo, en src/content/docs y public/');
+				const diagramas = await dibujarDiagramas(CONTENIDO, PUBLICO);
+				logger.info(`documentación del repo, en src/content/docs y public/; ${diagramas} diagrama(s) dibujados`);
 			},
 		},
 	};
@@ -137,6 +139,11 @@ export function comprobar() {
 				const salida = fileURLToPath(dir);
 				const rotos = comprobarEnlaces(salida, path.join(ESTATICO, '_redirects'));
 				if (rotos.length) throw new Error(`enlaces rotos (${rotos.length}):\n- ${rotos.join('\n- ')}`);
+				// A Mermaid diagram that diagramas.mjs did not draw would show on its page as code.
+				const sinDibujar = htmls(salida).filter((f) => fs.readFileSync(f, 'utf8').includes('data-language="mermaid"'));
+				if (sinDibujar.length) {
+					throw new Error(`diagramas de Mermaid sin dibujar, como código:\n- ${sinDibujar.join('\n- ')}`);
+				}
 				const hashes = escribirCabeceras(salida, path.join(ESTATICO, '_headers'));
 				logger.info(`enlaces bien; _headers con ${hashes} script(s) en línea`);
 			},

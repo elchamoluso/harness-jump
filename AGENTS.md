@@ -69,6 +69,9 @@ the Python standard library, and `site/` never goes into the Python package (`te
   `site/dist/`. The rest of `site/` is source.
 - The landing page's texts are in `site/src/i18n/portada.json`, in the three languages; `tests/test_idiomas.py` checks
   them like a document.
+- The Mermaid diagrams of the docs are drawn at build time, as inline SVG in light and in dark, with a headless Chrome
+  or Chromium (`site/integraciones/diagramas.mjs`; `CHROME_PATH` if it is not where it usually is). Each one links to
+  itself alone, full size, in `/diagramas/`. Without a browser the build fails.
 - The security headers are in `site/estatico/_headers`. The build adds the hash of each inline script to the CSP, so an
   inline script needs no change there, but an inline event handler (`onclick=…`) fails the build.
 - It deploys only from `main`, through `.github/workflows/web.yml` and its `production` environment. Pull requests
