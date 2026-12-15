@@ -48,6 +48,7 @@ SITIO = re.compile(r"^https://harness-jump\.dev(?=[/#?]|$)/?")
 CARPETA_DEL_IDIOMA = {"en": "", "es": "es", "pt-PT": "pt"}
 SOLO_EN_INGLES = ("design-system/", "brand/", "media/", "install.sh", "llms.txt", "sitemap-index.xml", ".well-known/")
 PORTADA = os.path.join("site", "src", "i18n", "portada.json")
+AVISO = os.path.join("site", "src", "i18n", "aviso.json")   # el aviso de las cookies
 
 VALLA = re.compile(r"^( *)(```+|~~~+)([^\n`]*)\n(.*?)^\1\2[ \t]*$\n?", re.S | re.M)
 TITULO = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
@@ -389,27 +390,27 @@ def _forma(x):
     return type(x).__name__
 
 
-def revisar_portada(textos: dict):
-    """Los textos de la portada en los tres idiomas: la misma estructura, nada vacío, el mismo código en línea, la
+def revisar_portada(textos: dict, ruta: str = PORTADA):
+    """Los textos de la portada (o los del aviso, en `ruta`) en los tres idiomas: la misma estructura, nada vacío, el mismo código en línea, la
     orden igual, los enlaces a las páginas de su idioma y sin palabras de otro idioma. [] si están bien."""
-    faltan = [f"{PORTADA}: falta «{i}»" for i in IDIOMAS if i not in textos]
+    faltan = [f"{ruta}: falta «{i}»" for i in IDIOMAS if i not in textos]
     if faltan:
         return faltan
     problemas, hojas = [], {i: dict(_hojas(textos[i])) for i in IDIOMAS}
     for idioma in IDIOMAS[1:]:
         if _forma(textos[idioma]) != _forma(textos["en"]):
             distintas = sorted(set(hojas["en"]) ^ set(hojas[idioma]))[:6]
-            problemas.append(f"{PORTADA}: «{idioma}» no tiene la estructura del inglés ({distintas})")
+            problemas.append(f"{ruta}: «{idioma}» no tiene la estructura del inglés ({distintas})")
     if problemas:
         return problemas
     for donde in hojas["en"]:
         valores = {i: hojas[i][donde] for i in IDIOMAS}
         if any(not isinstance(v, str) or not v.strip() for v in valores.values()):
-            problemas.append(f"{PORTADA}: «{donde}» tiene que ser un texto, y no vacío, en los tres idiomas")
+            problemas.append(f"{ruta}: «{donde}» tiene que ser un texto, y no vacío, en los tres idiomas")
             continue
         if donde.endswith("comando"):
             if len(set(valores.values())) != 1:
-                problemas.append(f"{PORTADA}: «{donde}» es una orden: tiene que ser igual en los tres idiomas")
+                problemas.append(f"{ruta}: «{donde}» es una orden: tiene que ser igual en los tres idiomas")
             continue
         if donde.lower().endswith("url"):
             sin_idioma = set()
@@ -417,24 +418,24 @@ def revisar_portada(textos: dict):
                 destino = "https://harness-jump.dev" + v if v.startswith("/") else v
                 normal, malo = del_sitio(destino, idioma)
                 if malo:
-                    problemas.append(f"{PORTADA}: «{idioma}.{donde}» ({v}) {malo}")
+                    problemas.append(f"{ruta}: «{idioma}.{donde}» ({v}) {malo}")
                 sin_idioma.add(normal.split("#")[0])   # las anclas sí cambian: son los títulos de cada idioma
             if len(sin_idioma) != 1:
-                problemas.append(f"{PORTADA}: «{donde}» no va a la misma página en los tres idiomas: {sorted(sin_idioma)}")
+                problemas.append(f"{ruta}: «{donde}» no va a la misma página en los tres idiomas: {sorted(sin_idioma)}")
             continue
         codigo = {i: sorted(re.findall(r"`([^`]+)`", v)) for i, v in valores.items()}
         for idioma in IDIOMAS[1:]:
             if codigo[idioma] != codigo["en"]:
-                problemas.append(f"{PORTADA}: el código en línea de «{idioma}.{donde}» no es el del inglés: "
+                problemas.append(f"{ruta}: el código en línea de «{idioma}.{donde}» no es el del inglés: "
                                  f"{codigo[idioma]} / {codigo['en']}")
         for idioma, v in valores.items():
             for url in re.findall(r"https?://[^\s)»,;]+", v):
                 malo = del_sitio(url.rstrip("."), idioma)[1]
                 if malo:
-                    problemas.append(f"{PORTADA}: en «{idioma}.{donde}», «{url}» {malo}")
+                    problemas.append(f"{ruta}: en «{idioma}.{donde}», «{url}» {malo}")
     for idioma in IDIOMAS:
         prosa = " ".join(v for d, v in hojas[idioma].items() if not d.endswith("comando") and not d.lower().endswith("url"))
-        problemas += [f"{PORTADA}: «{p}» no es de la versión «{idioma}»"
+        problemas += [f"{ruta}: «{p}» no es de la versión «{idioma}»"
                       for p in sorted(set(ajenas(palabras(prosa), idioma)))]
     return problemas
 
@@ -470,6 +471,11 @@ class Idiomas(unittest.TestCase):
         self.assertIn(PORTADA, self.todos)
         with open(os.path.join(KIT, PORTADA), encoding="utf-8") as fh:
             self.assertEqual(revisar_portada(json.load(fh)), [])
+
+    def test_los_textos_del_aviso_de_cookies_dicen_lo_mismo(self):
+        self.assertIn(AVISO, self.todos)
+        with open(os.path.join(KIT, AVISO), encoding="utf-8") as fh:
+            self.assertEqual(revisar_portada(json.load(fh), AVISO), [])
 
 
 class Revisor(unittest.TestCase):

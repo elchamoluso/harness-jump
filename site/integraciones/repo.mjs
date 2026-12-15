@@ -10,6 +10,7 @@ import { IDIOMAS, DOCS, REPO, GITHUB, RAW, pagina, archivoDe, reescribirEnlaces 
 import { escribirCabeceras, htmls } from './cabeceras.mjs';
 import { comprobarEnlaces } from './enlaces.mjs';
 import { dibujarDiagramas } from './diagramas.mjs';
+import { fuentesCSP } from './analitica.mjs';
 
 const SITE = path.resolve(import.meta.dirname, '..');
 const URL_SITIO = 'https://harness-jump.dev';
@@ -144,7 +145,7 @@ export function comprobar() {
 				if (sinDibujar.length) {
 					throw new Error(`diagramas de Mermaid sin dibujar, como código:\n- ${sinDibujar.join('\n- ')}`);
 				}
-				const hashes = escribirCabeceras(salida, path.join(ESTATICO, '_headers'));
+				const hashes = escribirCabeceras(salida, path.join(ESTATICO, '_headers'), fuentesCSP());
 				logger.info(`enlaces bien; _headers con ${hashes} script(s) en línea`);
 			},
 		},

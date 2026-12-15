@@ -4,6 +4,8 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
 import textos from '../i18n/portada.json';
+import aviso from '../i18n/aviso.json';
+import { CLARITY, GA4 } from '../../integraciones/analitica.mjs';
 import phidi from '../assets/marca/phidi/phidi-hanging.svg';
 import iconoCopiar from '../assets/marca/ui/copy.svg?raw';
 import iconoHecho from '../assets/marca/ui/check.svg?raw';
@@ -194,6 +196,11 @@ const captura = (tema: string) => `/media/extension/${idioma === 'pt-PT' ? 'pt' 
 					<a href={t.pie.privacidadUrl}>{t.pie.privacidad}</a>
 					<a href={t.pie.seguridadUrl}>{t.pie.seguridad}</a>
 					<a href={GITHUB}>GitHub</a>
+					{(GA4 || CLARITY) && (
+						<button type="button" class="hj-boton-enlace" data-hj-preferencias>
+							{aviso[idioma].preferencias}
+						</button>
+					)}
 				</div>
 				<div class="pie__grupo">
 					<nav class="pie__grupo" aria-label={t.pie.idiomas}>

@@ -1,0 +1,29 @@
+{
+	"en": {
+		"region": "Cookie notice",
+		"texto": "With your consent, Google Analytics and Microsoft Clarity set cookies on this site to see how it is used and make it better. Nothing of theirs loads until you choose.",
+		"privacidad": "Read the privacy policy",
+		"privacidadUrl": "/privacy/",
+		"aceptar": "Accept",
+		"rechazar": "Reject",
+		"preferencias": "Cookie settings"
+	},
+	"es": {
+		"region": "Aviso de cookies",
+		"texto": "Con tu consentimiento, Google Analytics y Microsoft Clarity ponen cookies en esta web para ver cómo se usa y mejorarla. No se carga nada de ellos hasta que elijas.",
+		"privacidad": "Lee la política de privacidad",
+		"privacidadUrl": "/es/privacy/",
+		"aceptar": "Aceptar",
+		"rechazar": "Rechazar",
+		"preferencias": "Preferencias de cookies"
+	},
+	"pt-PT": {
+		"region": "Aviso de cookies",
+		"texto": "Com o teu consentimento, o Google Analytics e o Microsoft Clarity usam cookies neste site para ver como é usado e melhorá-lo. Nada deles é carregado até escolheres.",
+		"privacidad": "Lê a política de privacidade",
+		"privacidadUrl": "/pt/privacy/",
+		"aceptar": "Aceitar",
+		"rechazar": "Rejeitar",
+		"preferencias": "Preferências de cookies"
+	}
+}

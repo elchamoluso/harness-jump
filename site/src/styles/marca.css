@@ -130,3 +130,90 @@
 [data-theme='dark'] .hj-diagrama-oscuro {
 	display: block;
 }
+
+/* The consent notice (src/components/Aviso.astro), only with analytics: at the bottom, over the page and without
+   blocking it. Its two answers weigh the same, so neither is pushed. */
+.hj-aviso {
+	position: fixed;
+	inset-inline: 1rem;
+	inset-block-end: 1rem;
+	z-index: 100;
+	max-width: 40rem;
+	margin-inline: auto;
+	padding: 1rem 1.25rem;
+	border: 1px solid var(--hj-line-strong);
+	border-radius: var(--hj-radius-lg);
+	background: var(--hj-surface);
+	color: var(--hj-ink);
+	box-shadow: 0 0.5rem 2rem color-mix(in oklab, var(--hj-ink) 18%, transparent);
+	font-size: var(--sl-text-sm);
+	line-height: 1.5;
+}
+.hj-aviso[hidden] {
+	display: none;
+}
+.hj-aviso:focus-visible {
+	outline: 2px solid var(--hj-focus);
+	outline-offset: 2px;
+}
+.hj-aviso p {
+	margin: 0;
+	text-wrap: pretty;
+}
+.hj-aviso a {
+	color: var(--sl-color-text-accent);
+	text-underline-offset: 3px;
+}
+.hj-aviso a:hover {
+	color: var(--hj-ink);
+}
+.hj-aviso__botones {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-top: 0.875rem;
+}
+.hj-aviso__botones button {
+	flex: 1 1 8rem;
+	min-height: 2.75rem;
+	padding: 0 1.125rem;
+	border: 1px solid var(--hj-line-strong);
+	border-radius: var(--hj-radius-md);
+	background: var(--hj-bg);
+	color: var(--hj-ink);
+	font: 600 1rem/1 var(--hj-font-ui);
+	cursor: pointer;
+}
+.hj-aviso__botones button:hover {
+	background: var(--hj-surface-2);
+}
+/* «Cookie settings», in the footers: a button that looks like the links next to it (the landing's, in Portada.astro). */
+.hj-boton-enlace {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--hj-muted);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.hj-boton-enlace:hover {
+	color: var(--hj-ink);
+}
+.hj-boton-enlace:focus-visible {
+	outline: 2px solid var(--hj-focus);
+	outline-offset: 2px;
+}
+.hj-preferencias {
+	margin-top: 1.5rem;
+	font-size: var(--sl-text-sm);
+}
+@media print {
+	.hj-aviso {
+		display: none;
+	}
+}

@@ -137,6 +137,13 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci
+      # As production builds it once its analytics ids are set (web.yml): with the consent notice, and the CSP open to
+      # Google Analytics and Clarity. The ids are made up.
+      - name: Build with the analytics and its consent notice
+        run: npm run build
+        env:
+          GA4_ID: G-TEST000000
+          CLARITY_ID: test000000
       - name: Build (the docs in three languages; links, anchors and the CSP hashes checked)
         run: npm run build
       - name: Validate the deploy without uploading (no credentials)

@@ -1,0 +1,139 @@
+---
+// The consent notice for Google Analytics 4 and Microsoft Clarity (integraciones/analitica.mjs), on every page when
+// their ids are set. Nothing of Google's or Microsoft's loads before the visitor accepts: consent mode's «basic» mode,
+// as on IdealRoutine, with a notice of the site's own. The answer is kept in localStorage for 180 days, and «Cookie
+// settings», at the bottom of every page, opens the notice again. Taking the consent back stops them, deletes their
+// cookies and reloads the page, so that nothing of theirs stays in memory; in the site's other open tabs too. Its
+// texts are in src/i18n/aviso.json.
+import { CLARITY, GA4 } from '../../integraciones/analitica.mjs';
+import textos from '../i18n/aviso.json';
+
+interface Props {
+	idioma: keyof typeof textos;
+}
+const t = textos[Astro.props.idioma];
+---
+
+<section class="hj-aviso" aria-label={t.region} tabindex="-1" data-hj-aviso data-ga4={GA4} data-clarity={CLARITY} hidden>
+	<p>{t.texto} <a href={t.privacidadUrl}>{t.privacidad}</a></p>
+	<div class="hj-aviso__botones">
+		<button type="button" data-hj-respuesta="si">{t.aceptar}</button>
+		<button type="button" data-hj-respuesta="no">{t.rechazar}</button>
+	</div>
+</section>
+
+<script>
+	const w = window as any;
+	const CLAVE = 'hj-analitica';
+	const VIGENCIA = 180 * 24 * 60 * 60 * 1000;
+	// Analytics, yes; advertising, no: the site has none.
+	const SIN_PUBLICIDAD = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+	const COOKIES = /^(_ga|_gid|_gat|_clck|_clsk)/;
+
+	const aviso = document.querySelector<HTMLElement>('[data-hj-aviso]');
+	if (aviso) {
+		const ga4 = aviso.dataset.ga4 ?? '';
+		const clarity = aviso.dataset.clarity ?? '';
+		let cargada = false;
+
+		const leer = () => {
+			try {
+				const v = JSON.parse(localStorage.getItem(CLAVE) ?? 'null');
+				if ((v?.respuesta === 'si' || v?.respuesta === 'no') && Date.now() - v.fecha < VIGENCIA) return v.respuesta;
+			} catch {}
+			return null;
+		};
+		const guardar = (respuesta: string) => {
+			try {
+				localStorage.setItem(CLAVE, JSON.stringify({ respuesta, fecha: Date.now() }));
+			} catch {}
+		};
+		const anadir = (src: string) => {
+			const s = document.createElement('script');
+			s.async = true;
+			s.src = src;
+			document.head.appendChild(s);
+		};
+
+		const cargar = () => {
+			cargada = true;
+			if (ga4) {
+				w['ga-disable-' + ga4] = false;
+				w.dataLayer = w.dataLayer || [];
+				w.gtag =
+					w.gtag ||
+					function () {
+						w.dataLayer.push(arguments);
+					};
+				w.gtag('consent', 'default', { analytics_storage: 'granted', ...SIN_PUBLICIDAD });
+				w.gtag('js', new Date());
+				w.gtag('config', ga4);
+				anadir('https://www.googletagmanager.com/gtag/js?id=' + ga4);
+			}
+			if (clarity) {
+				w.clarity =
+					w.clarity ||
+					function () {
+						(w.clarity.q = w.clarity.q || []).push(arguments);
+					};
+				anadir('https://www.clarity.ms/tag/' + clarity);
+				// Clarity's consent API v2: its keys are case-sensitive.
+				w.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+			}
+		};
+
+		const borrarCookies = () => {
+			const dominio = location.hostname.replace(/^www\./, '');
+			for (const par of document.cookie.split(';')) {
+				const nombre = par.split('=')[0].trim();
+				if (!COOKIES.test(nombre)) continue;
+				for (const d of ['', `; domain=${dominio}`, `; domain=.${dominio}`]) {
+					document.cookie = `${nombre}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${d}`;
+				}
+			}
+		};
+
+		const revocar = () => {
+			if (ga4) {
+				w['ga-disable-' + ga4] = true;
+				w.gtag?.('consent', 'update', { analytics_storage: 'denied', ...SIN_PUBLICIDAD });
+			}
+			if (clarity) w.clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' });
+			borrarCookies();
+			// After the reload the answer is «no», and nothing of theirs loads.
+			setTimeout(() => location.reload(), 300);
+		};
+
+		for (const boton of aviso.querySelectorAll<HTMLButtonElement>('[data-hj-respuesta]')) {
+			boton.addEventListener('click', () => {
+				const si = boton.dataset.hjRespuesta === 'si';
+				guardar(si ? 'si' : 'no');
+				aviso.hidden = true;
+				if (si && !cargada) cargar();
+				else if (!si && cargada) revocar();
+				else if (!si) borrarCookies();
+			});
+		}
+		for (const boton of document.querySelectorAll('[data-hj-preferencias]')) {
+			boton.addEventListener('click', () => {
+				aviso.hidden = false;
+				aviso.focus();
+			});
+		}
+
+		// An answer given in another tab of the site reaches this one too (the storage event only fires in the others):
+		// accepting there loads them here, and withdrawing there stops them here.
+		addEventListener('storage', (e) => {
+			if (e.key !== CLAVE) return;
+			const otra = leer();
+			if (otra) aviso.hidden = true;
+			if (otra === 'si' && !cargada) cargar();
+			else if (otra !== 'si' && cargada) revocar();
+		});
+
+		const respuesta = leer();
+		if (respuesta === 'si') cargar();
+		else if (respuesta === 'no') borrarCookies();
+		else aviso.hidden = false;
+	}
+</script>

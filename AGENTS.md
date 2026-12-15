@@ -74,6 +74,11 @@ the Python standard library, and `site/` never goes into the Python package (`te
   itself alone, full size, in `/diagramas/`. Without a browser the build fails.
 - The security headers are in `site/estatico/_headers`. The build adds the hash of each inline script to the CSP, so an
   inline script needs no change there, but an inline event handler (`onclick=…`) fails the build.
+- Google Analytics 4 and Microsoft Clarity load only with the visitor's consent, from the site's own notice
+  (`site/src/components/Aviso.astro`, texts in `site/src/i18n/aviso.json`). Their ids, `GA4_ID` and `CLARITY_ID`, are
+  variables of the `production` environment; without them the build leaves out the notice, the scripts and their CSP
+  sources (`site/integraciones/analitica.mjs`). Anything new that sets cookies or sends data out waits for the notice
+  and goes into the privacy page (`site/paginas/privacy*.md`) in the same change.
 - It deploys only from `main`, through `.github/workflows/web.yml` and its `production` environment. Pull requests
   build it in the `web` job of `ci.yml`, with no secrets.
 - After each deploy, `site/indexnow.mjs` tells IndexNow (Bing and others) about every page in the sitemap. Its key is
