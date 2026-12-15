@@ -1,9 +1,9 @@
 # Phidi · harness-jump (Chrome extension): privacy policy
 
-Last updated: 14 December 2026 · [Español](#política-de-privacidad) · [Português](#política-de-privacidade)
+Last updated: 15 December 2026 · [Español](#política-de-privacidad) · [Português](#política-de-privacidade)
 
 Phidi · harness-jump is the Chrome extension of rutas-jump, a module of
-[harness-jump](https://github.com/elchamoluso/harness-jump), an open-source project under the MIT license. On the
+[harness-jump](https://harness-jump.dev/), an open-source project under the MIT license. On the
 folder pages of a cloud storage service, its side panel and a small button on the page find the copy of that folder on
 your computer. When you click, they copy the terminal command that opens your coding agent there. The extension works
 only with rutas-jump running on your own computer.
@@ -57,17 +57,18 @@ Limited Use requirements.
 
 ## Changes and contact
 
-Any change to this policy is published in this file with a new date, and its history is in the repository. Questions:
-<https://github.com/elchamoluso/harness-jump/issues>.
+Any change to this policy is published here with a new date, and its history is in the
+[repository](https://github.com/elchamoluso/harness-jump/commits/main/modules/rutas-jump/tienda/privacy.md). Questions:
+on [GitHub](https://github.com/elchamoluso/harness-jump/issues) or at contact@harness-jump.dev.
 
 ---
 
 ## Política de privacidad
 
-Última actualización: 14 de diciembre de 2026.
+Última actualización: 15 de diciembre de 2026.
 
 Phidi · harness-jump es la extensión de Chrome de rutas-jump, un módulo de
-[harness-jump](https://github.com/elchamoluso/harness-jump), un proyecto de código abierto con licencia MIT. En las
+[harness-jump](https://harness-jump.dev/es/), un proyecto de código abierto con licencia MIT. En las
 páginas de carpetas de un servicio de almacenamiento en la nube, su panel lateral y un botón pequeño en la página
 encuentran la copia de esa carpeta en tu equipo. Cuando haces clic, copian el comando de terminal que abre allí tu
 agente de programación. La extensión solo funciona con rutas-jump en marcha en tu propio equipo.
@@ -122,17 +123,18 @@ incluidos los requisitos de uso limitado.
 
 ### Cambios y contacto
 
-Cualquier cambio en esta política se publica en este archivo con una fecha nueva, y su historial está en el
-repositorio. Preguntas: <https://github.com/elchamoluso/harness-jump/issues>.
+Cualquier cambio en esta política se publica aquí con una fecha nueva, y su historial está en el
+[repositorio](https://github.com/elchamoluso/harness-jump/commits/main/modules/rutas-jump/tienda/privacy.md). Preguntas:
+en [GitHub](https://github.com/elchamoluso/harness-jump/issues) o en contact@harness-jump.dev.
 
 ---
 
 ## Política de privacidade
 
-Última atualização: 14 de dezembro de 2026.
+Última atualização: 15 de dezembro de 2026.
 
 O Phidi · harness-jump é a extensão do Chrome do rutas-jump, um módulo do
-[harness-jump](https://github.com/elchamoluso/harness-jump), um projeto de código aberto com licença MIT. Nas páginas
+[harness-jump](https://harness-jump.dev/pt/), um projeto de código aberto com licença MIT. Nas páginas
 de pastas de um serviço de armazenamento na nuvem, o painel lateral e um pequeno botão na página encontram a cópia
 dessa pasta no seu computador. Quando clica, copiam o comando de terminal que abre aí o seu agente de programação. A
 extensão só funciona com o rutas-jump em execução no seu próprio computador.
@@ -186,5 +188,6 @@ incluindo os requisitos de utilização limitada.
 
 ### Alterações e contacto
 
-Qualquer alteração a esta política é publicada neste ficheiro com uma nova data, e o seu histórico está no
-repositório. Perguntas: <https://github.com/elchamoluso/harness-jump/issues>.
+Qualquer alteração a esta política é publicada aqui com uma nova data, e o seu histórico está no
+[repositório](https://github.com/elchamoluso/harness-jump/commits/main/modules/rutas-jump/tienda/privacy.md). Perguntas:
+no [GitHub](https://github.com/elchamoluso/harness-jump/issues) ou em contact@harness-jump.dev.

@@ -301,16 +301,18 @@ breadcrumbs or by its name. If several folders match, you pick one and the exten
 the folder is not in the index (deeper than its root's `maxdepth`, or outside your roots), it tells you and offers to
 search for it.
 
-**Installing it** (unpacked, no npm):
+**Installing it:**
 
 1. Start rutas-jump (`rutas-jump`): the extension talks to it.
-2. In Chrome, go to `chrome://extensions` → "Developer mode" → "Load unpacked" → the
-   `modules/rutas-jump/extension/` folder of your clone.
+2. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed).
+   To try changes from your clone, load it unpacked instead (no npm): `chrome://extensions` → "Developer mode" →
+   "Load unpacked" → the `modules/rutas-jump/extension/` folder. Keep only one of the two, or you will have two
+   identical panels.
 3. If your rutas-jump is not on port 7777, set it in the extension's options ("Test" checks the connection).
 4. Dropbox and OneDrive are enabled in the options: Chrome asks you for permission to read that site.
 
-When updating it (↻ in `chrome://extensions`), also reload any open Drive tabs: the button comes back
-with them. Until then, the old version removes itself cleanly.
+After an update (the store's comes by itself; the unpacked one, with ↻ in `chrome://extensions`), also reload any
+open Drive tabs: the button comes back with them. Until then, the old version removes itself cleanly.
 
 It has the same ID on every computer (the `key` in its manifest), so it keeps your settings even if you load it from
 another folder. **Privacy:** it talks only to rutas-jump on 127.0.0.1 and sends nothing outside the computer. It never

@@ -323,8 +323,9 @@ Um só relatório, na língua da pessoa: o que fizeste, o que falhou, o que não
   claude plugin install agy@agy-marketplace --scope user
   ```
 
-- o rutas-jump: `rutas-help` e `rutas-jump` num terminal novo, e a sua extensão do Chrome: na página de extensões do
-  Chrome, ativa o «Modo de programador», escolhe «Carregar expandida» e a pasta
-  `~/dev/harness-jump/modules/rutas-jump/extension/`;
+- o rutas-jump: `rutas-help` e `rutas-jump` num terminal novo, e a sua extensão do Chrome, a partir da
+  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed)
+  (para experimentar alterações, carrega expandida a pasta `~/dev/harness-jump/modules/rutas-jump/extension/` em vez
+  disso);
 - a partir de agora, o temporizador leva sozinho as alterações do cérebro aos seus agentes;
 - `UNDO.md`, a cópia e a pasta `harness-jump-old-<date>`: é a pessoa que os apaga quando tudo funcionar.
