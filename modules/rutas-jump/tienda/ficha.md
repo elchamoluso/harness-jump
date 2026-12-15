@@ -32,7 +32,7 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
 
   Open a folder in Google Drive, and the side panel, or a small button on the page, finds the same folder on your computer. It gives you a terminal command ready to paste: it goes into that folder and starts a new session of your agent, or continues or resumes the last one. Choose the agent, the session and its options, then copy the command, the cd or the path with one click. The Search, Favorites and Commands views work on any page.
 
-  It needs rutas-jump, the local dashboard of harness-jump (open source, MIT), running on your computer: https://github.com/elchamoluso/harness-jump
+  It needs rutas-jump, the local dashboard of harness-jump (open source, MIT), running on your computer: https://harness-jump.dev/modules/rutas-jump/
 
   How it handles your data:
   • On cloud folder pages it reads the page address, its title and the folder names in the breadcrumb, and sends them only to rutas-jump on your own computer (127.0.0.1) to find the matching local folder.
@@ -49,7 +49,7 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
 
   Abre una carpeta en Google Drive y el panel lateral, o un botón pequeño en la página, encuentra la misma carpeta en tu equipo. Te da un comando de terminal listo para pegar: entra en esa carpeta y abre una sesión nueva de tu agente, o continúa o reanuda la última. Elige el agente, la sesión y sus opciones, y copia el comando, el cd o la ruta con un clic. Las vistas Buscar, Favoritos y Comandos funcionan en cualquier página.
 
-  Necesita rutas-jump, el panel local de harness-jump (código abierto, MIT), en marcha en tu equipo: https://github.com/elchamoluso/harness-jump
+  Necesita rutas-jump, el panel local de harness-jump (código abierto, MIT), en marcha en tu equipo: https://harness-jump.dev/es/modules/rutas-jump/
 
   Cómo trata tus datos:
   • En las páginas de carpetas de la nube lee la dirección, el título y los nombres de las carpetas de las migas de pan, y solo los envía a rutas-jump en tu propio equipo (127.0.0.1) para encontrar la carpeta local que coincide.
@@ -66,7 +66,7 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
 
   Abra uma pasta no Google Drive e o painel lateral, ou um pequeno botão na página, encontra a mesma pasta no seu computador. Dá-lhe um comando de terminal pronto a colar: entra nessa pasta e abre uma nova sessão do seu agente, ou continua ou retoma a última. Escolha o agente, a sessão e as respetivas opções e copie o comando, o cd ou o caminho com um clique. As vistas Pesquisar, Favoritos e Comandos funcionam em qualquer página.
 
-  Precisa do rutas-jump, o painel local do harness-jump (código aberto, MIT), em execução no seu computador: https://github.com/elchamoluso/harness-jump
+  Precisa do rutas-jump, o painel local do harness-jump (código aberto, MIT), em execução no seu computador: https://harness-jump.dev/pt/modules/rutas-jump/
 
   Como trata os seus dados:
   • Nas páginas de pastas da nuvem lê o endereço, o título e os nomes das pastas do trilho de navegação, e só os envia para o rutas-jump no seu próprio computador (127.0.0.1) para encontrar a pasta local correspondente.
@@ -77,12 +77,11 @@ descripción es texto plano y la tienda enseña los saltos de línea tal cual.
   ```
 
 - **Categoría:** Developer Tools.
-- **Sitio web:** https://harness-jump.dev/. **Soporte:** https://github.com/elchamoluso/harness-jump/issues.
-  - Hasta que la web esté publicada y la tienda apruebe la extensión, el sitio web es
-    https://github.com/elchamoluso/harness-jump. Cambiar la ficha la manda otra vez a revisión, así que se cambia una
-    vez aprobada, con la «Official URL» y la política de privacidad.
-- **«Official URL»:** `harness-jump.dev`, en cuanto el dominio esté verificado en Search Console con la cuenta de la
-  tienda.
+- **Sitio web** («Homepage URL»): https://harness-jump.dev/. **Soporte** («Support URL»):
+  https://github.com/elchamoluso/harness-jump/issues.
+- **«Official URL»:** `harness-jump.dev`. El desplegable solo ofrece las propiedades de prefijo de URL que la cuenta de
+  la tienda tiene en Search Console: además de la de dominio, está la de `https://harness-jump.dev/`, que la de dominio
+  verifica sola (por el DNS).
 - **Icono de la tienda:** `extension/iconos/icon-128.png`, que sale de `design/` con 96 px de dibujo y 16 de margen
   transparente, como pide la tienda.
 - **Capturas:** cuatro por idioma, de 1280 × 800, en PNG de 24 bits (sin canal alfa). La tienda admite cinco como mucho.
@@ -129,8 +128,7 @@ Los textos de este apartado van en inglés, para la revisión.
 - **Certificaciones:** las tres. No se venden ni se ceden datos, no se usan para nada distinto del propósito único, y no
   se usan para valorar la solvencia ni para préstamos.
 - **Política de privacidad:** https://harness-jump.dev/privacy/, que lleva la de la extensión (de
-  [`privacy.md`](privacy.md)) y la de la web. Hasta el cambio de arriba,
-  https://github.com/elchamoluso/harness-jump/blob/main/modules/rutas-jump/tienda/privacy.md.
+  [`privacy.md`](privacy.md)) y la de la web.
 
 ## Para la revisión
 
@@ -150,10 +148,11 @@ It runs nothing: it only copies text on click.
 
 - La extensión es del editor «elchamoluso». Si la cuenta tiene más de uno, elígelo arriba, en «Publisher», antes de
   buscarla.
-- Para enviar nada a revisión, el editor necesita un correo de contacto verificado (Settings). «Why can't I submit?» dice
-  lo que falta.
+- Para enviar nada a revisión, el editor necesita un correo de contacto verificado (Settings), que sale en la ficha: el
+  de este editor es contact@harness-jump.dev. «Why can't I submit?» dice lo que falta.
 - Cambia el idioma de la ficha con el selector «Language» y comprueba cuál quedó antes de pegar: a veces no cambia, y el
   texto de un idioma pisa el de otro.
 - Para quitar una captura, confirma «Remove» en el diálogo. Si no, se queda, y al subir más avisa del máximo de cinco.
 - «Submit for review» viene con «Publish automatically after it has passed review» marcado.
-- Las revisiones no avisan por correo: el estado se mira en el panel.
+- Las revisiones no avisan por correo: el estado se mira en la tabla «Items» del panel («Pending review»). Cada cambio
+  de la ficha vuelve a revisión, y la versión publicada sigue mientras tanto.

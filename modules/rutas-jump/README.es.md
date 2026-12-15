@@ -300,16 +300,18 @@ La carpeta se encuentra por el ID de Google Drive en macOS (exacta) y, donde no 
 página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Si la carpeta
 no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus raíces), te lo dice y te ofrece buscarla.
 
-**Instalarla** (descomprimida, sin npm):
+**Instalarla:**
 
 1. Arranca rutas-jump (`rutas-jump`): la extensión habla con él.
-2. En Chrome, `chrome://extensions` → «Modo de desarrollador» → «Cargar descomprimida» → la carpeta
-   `modules/rutas-jump/extension/` de tu clon.
+2. Instálala desde la [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed).
+   Para probar cambios de tu clon, cárgala descomprimida en su lugar (sin npm): `chrome://extensions` → «Modo de
+   desarrollador» → «Cargar descomprimida» → la carpeta `modules/rutas-jump/extension/`. Quédate con una de las dos,
+   o tendrás dos paneles iguales.
 3. Si tu rutas-jump no está en el puerto 7777, ponlo en las opciones de la extensión («Probar» comprueba la conexión).
 4. Dropbox y OneDrive se activan en las opciones: Chrome te pide permiso para leer ese sitio.
 
-Al actualizarla (↻ en `chrome://extensions`), recarga también las pestañas de Drive que tengas abiertas: el botón vuelve
-con ellas. Hasta entonces, la versión anterior se quita sola.
+Tras una actualización (la de la tienda llega sola; la descomprimida, con ↻ en `chrome://extensions`), recarga también
+las pestañas de Drive que tengas abiertas: el botón vuelve con ellas. Hasta entonces, la versión anterior se quita sola.
 
 Tiene el mismo ID en todos los equipos (la `key` de su manifest), así que conserva tus ajustes aunque la cargues desde
 otra carpeta. **Privacidad:** solo habla con rutas-jump en 127.0.0.1 y no manda nada fuera del equipo. Nunca ejecuta

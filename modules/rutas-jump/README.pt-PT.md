@@ -301,16 +301,18 @@ da página ou pelo nome. Se várias pastas encaixarem, escolhes tu e a extensão
 pasta não estiver no índice (mais funda do que o `maxdepth` da respetiva raiz, ou fora das tuas raízes), avisa-te e
 propõe-te pesquisá-la.
 
-**Instalá-la** (expandida, sem npm):
+**Instalá-la:**
 
 1. Arranca o rutas-jump (`rutas-jump`): a extensão fala com ele.
-2. No Chrome, `chrome://extensions` → «Modo de programador» → «Carregar expandida» → a pasta
-   `modules/rutas-jump/extension/` do teu clone.
+2. Instala-a a partir da [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed).
+   Para experimentar alterações do teu clone, carrega-a expandida em vez disso (sem npm): `chrome://extensions` →
+   «Modo de programador» → «Carregar expandida» → a pasta `modules/rutas-jump/extension/`. Fica só com uma das duas,
+   ou terás dois painéis iguais.
 3. Se o teu rutas-jump não estiver na porta 7777, define-a nas opções da extensão («Testar» verifica a ligação).
 4. O Dropbox e o OneDrive ativam-se nas opções: o Chrome pede-te permissão para ler esse site.
 
-Ao atualizá-la (↻ em `chrome://extensions`), recarrega também os separadores do Drive que tenhas abertos: o botão volta
-com eles. Até lá, a versão anterior sai sozinha.
+Depois de uma atualização (a da loja chega sozinha; a expandida, com ↻ em `chrome://extensions`), recarrega também os
+separadores do Drive que tenhas abertos: o botão volta com eles. Até lá, a versão anterior sai sozinha.
 
 Tem o mesmo ID em todos os computadores (a `key` do seu manifest), pelo que mantém as tuas definições mesmo que a
 carregues a partir de outra pasta. **Privacidade:** só fala com o rutas-jump em 127.0.0.1 e não envia nada para fora do

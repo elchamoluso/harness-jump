@@ -308,7 +308,8 @@ One report, in their language: what you did, what failed, what you did not check
   claude plugin install agy@agy-marketplace --scope user
   ```
 
-- rutas-jump: `rutas-help` and `rutas-jump` in a new terminal, and its Chrome extension: in Chrome's extensions page,
-  turn on developer mode, choose "Load unpacked" and pick `~/dev/harness-jump/modules/rutas-jump/extension/`;
+- rutas-jump: `rutas-help` and `rutas-jump` in a new terminal, and its Chrome extension, from the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed) (to try changes, load
+  `~/dev/harness-jump/modules/rutas-jump/extension/` unpacked instead);
 - from now on, the timer brings the brain's changes to their agents by itself;
 - `UNDO.md`, the backup and the `harness-jump-old-<date>` folder: theirs to delete once everything works.

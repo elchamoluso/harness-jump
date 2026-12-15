@@ -320,8 +320,8 @@ Un solo informe, en su idioma: qué hiciste, qué falló, qué no comprobaste y 
   claude plugin install agy@agy-marketplace --scope user
   ```
 
-- rutas-jump: `rutas-help` y `rutas-jump` en una terminal nueva, y su extensión de Chrome: en la página de extensiones
-  de Chrome, activa el «Modo de desarrollador», elige «Cargar descomprimida» y la carpeta
-  `~/dev/harness-jump/modules/rutas-jump/extension/`;
+- rutas-jump: `rutas-help` y `rutas-jump` en una terminal nueva, y su extensión de Chrome, desde la
+  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed)
+  (para probar cambios, carga descomprimida la carpeta `~/dev/harness-jump/modules/rutas-jump/extension/` en su lugar);
 - desde ahora, el temporizador lleva solo los cambios del cerebro a sus agentes;
 - `UNDO.md`, la copia y la carpeta `harness-jump-old-<date>`: los borra la persona cuando todo funcione.

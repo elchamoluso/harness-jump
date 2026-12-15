@@ -93,7 +93,9 @@
 		"extension": {
 			"titulo": "From a Drive folder to your agent",
 			"texto": "The rutas-jump module adds `cd-*` shortcuts to every folder, a dashboard on `127.0.0.1` and a Chrome extension for Google Drive that builds the command to open your agent in the folder you are looking at. It talks only to your own computer and never runs anything.",
-			"estado": "Coming soon to the Chrome Web Store. Until then, load it unpacked from your clone.",
+			"estado": "Free on the Chrome Web Store. It works with rutas-jump running on your computer.",
+			"tienda": "Install it from the Chrome Web Store",
+			"tiendaUrl": "https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed",
 			"enlace": "About rutas-jump",
 			"enlaceUrl": "/modules/rutas-jump/",
 			"alt": "The rutas-jump Chrome extension on a Google Drive folder: the side panel builds the command that opens Claude Code in that folder"
@@ -226,7 +228,9 @@
 		"extension": {
 			"titulo": "De una carpeta de Drive a tu agente",
 			"texto": "El módulo rutas-jump añade atajos `cd-*` a cada carpeta, un panel en `127.0.0.1` y una extensión de Chrome para Google Drive que prepara la orden que abre tu agente en la carpeta que estás viendo. Solo habla con tu propio ordenador y nunca ejecuta nada.",
-			"estado": "Pronto, en la Chrome Web Store. Mientras tanto, se carga descomprimida desde tu clon.",
+			"estado": "Gratis en la Chrome Web Store. Funciona con rutas-jump en marcha en tu ordenador.",
+			"tienda": "Instálala desde la Chrome Web Store",
+			"tiendaUrl": "https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed",
 			"enlace": "Sobre rutas-jump",
 			"enlaceUrl": "/es/modules/rutas-jump/",
 			"alt": "La extensión de Chrome de rutas-jump en una carpeta de Google Drive: el panel lateral prepara la orden que abre Claude Code en esa carpeta"
@@ -359,7 +363,9 @@
 		"extension": {
 			"titulo": "De uma pasta do Drive ao teu agente",
 			"texto": "O módulo rutas-jump acrescenta atalhos `cd-*` a cada pasta, um painel em `127.0.0.1` e uma extensão do Chrome para o Google Drive que prepara o comando que abre o teu agente na pasta que estás a ver. Só fala com o teu próprio computador e nunca executa nada.",
-			"estado": "Em breve, na Chrome Web Store. Até lá, carrega a extensão descompactada a partir do teu clone.",
+			"estado": "Gratuita na Chrome Web Store. Funciona com o rutas-jump em execução no teu computador.",
+			"tienda": "Instala-a a partir da Chrome Web Store",
+			"tiendaUrl": "https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed",
 			"enlace": "Sobre o rutas-jump",
 			"enlaceUrl": "/pt/modules/rutas-jump/",
 			"alt": "A extensão do Chrome do rutas-jump numa pasta do Google Drive: o painel lateral prepara o comando que abre o Claude Code nessa pasta"

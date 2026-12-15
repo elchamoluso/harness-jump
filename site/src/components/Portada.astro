@@ -164,7 +164,10 @@ const captura = (tema: string) => `/media/extension/${idioma === 'pt-PT' ? 'pt' 
 					<h2 id="extension">{t.extension.titulo}</h2>
 					<p set:html={conCodigo(t.extension.texto)} />
 					<p class="nota"><span class="nota__icono" set:html={iconoInfo} />{t.extension.estado.replace(/Chrome Web Store/g, 'Chrome\u00A0Web\u00A0Store')}</p>
-					<a class="enlace" href={t.extension.enlaceUrl}>{t.extension.enlace} <span aria-hidden="true">→</span></a>
+					<div class="extension__enlaces">
+						<a class="enlace" href={t.extension.tiendaUrl}>{t.extension.tienda.replace(/Chrome Web Store/g, 'Chrome\u00A0Web\u00A0Store')} <span aria-hidden="true">→</span></a>
+						<a class="enlace" href={t.extension.enlaceUrl}>{t.extension.enlace} <span aria-hidden="true">→</span></a>
+					</div>
 				</div>
 				<figure class="extension__captura">
 					<img class="solo-claro" src={captura('light')} alt={t.extension.alt} width="1280" height="800" loading="lazy" decoding="async" />
@@ -693,6 +696,11 @@ const captura = (tema: string) => `/media/extension/${idioma === 'pt-PT' ? 'pt' 
 	.nota__icono :global(svg) {
 		width: 20px;
 		height: 20px;
+	}
+	.extension__enlaces {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.5rem;
 	}
 	.extension__captura {
 		margin: 0;
