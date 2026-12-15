@@ -61,6 +61,10 @@ class Bootstrap(unittest.TestCase):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst, follow_symlinks=False)
         git("init", "-q", cwd=self.origen)
+        # Tras cada commit, git lanza su mantenimiento en segundo plano (maintenance run --auto --detach), que puede
+        # reempaquetar los objetos justo cuando bootstrap.sh clona: el clon sale roto. En el origen, apagado.
+        git("config", "maintenance.auto", "false", cwd=self.origen)
+        git("config", "gc.auto", "0", cwd=self.origen)
         git("add", "-A", cwd=self.origen)
         git("commit", "-q", "-m", "origen", cwd=self.origen)
 
