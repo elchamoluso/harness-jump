@@ -3,7 +3,8 @@
 // their ids are set. Nothing of Google's or Microsoft's loads before the visitor accepts: consent mode's «basic» mode,
 // as on IdealRoutine, with a notice of the site's own. The answer is kept in localStorage for 180 days, and «Cookie
 // settings», at the bottom of every page, opens the notice again. Taking the consent back stops them, deletes their
-// cookies and reloads the page, so that nothing of theirs stays in memory. Its texts are in src/i18n/aviso.json.
+// cookies and reloads the page, so that nothing of theirs stays in memory; in the site's other open tabs too. Its
+// texts are in src/i18n/aviso.json.
 import { CLARITY, GA4 } from '../../integraciones/analitica.mjs';
 import textos from '../i18n/aviso.json';
 
@@ -119,6 +120,16 @@ const t = textos[Astro.props.idioma];
 				aviso.focus();
 			});
 		}
+
+		// An answer given in another tab of the site reaches this one too (the storage event only fires in the others):
+		// accepting there loads them here, and withdrawing there stops them here.
+		addEventListener('storage', (e) => {
+			if (e.key !== CLAVE) return;
+			const otra = leer();
+			if (otra) aviso.hidden = true;
+			if (otra === 'si' && !cargada) cargar();
+			else if (otra !== 'si' && cargada) revocar();
+		});
 
 		const respuesta = leer();
 		if (respuesta === 'si') cargar();

@@ -13,7 +13,8 @@ export const CLARITY = id('CLARITY_ID', /^[a-z0-9]{6,16}$/);
 
 // What the CSP opens for each one, from Google's and Microsoft's own pages:
 // https://developers.google.com/tag-platform/security/guides/csp («Google Analytics without any Ads features»)
-// https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp
+// https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp (it puts Clarity's hosts in default-src;
+// here they go only to the three directives its tag uses, so the rest of the policy stays closed)
 export function fuentesCSP() {
 	const fuentes = { 'script-src': [], 'img-src': [], 'connect-src': [] };
 	if (GA4) {
