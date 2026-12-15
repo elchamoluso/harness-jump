@@ -36,6 +36,9 @@ jobs:
           git branch -f ci-bootstrap HEAD
           export HOME="$RUNNER_TEMP/casa" AGENTES_SIN_TEMPORIZADOR=1
           mkdir -p "$HOME"
+          # A fake Claude Code where its native installer puts it: the kit writes rules only for the agents it finds.
+          mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"
+          chmod +x "$HOME/.local/bin/claude"
           bash -s -- --repo "$GITHUB_WORKSPACE" --rama ci-bootstrap --drive "$RUNNER_TEMP/trabajo" \
             --brain-template --si < bootstrap.sh
           "$HOME/.local/bin/agentes" version
@@ -84,6 +87,9 @@ jobs:
           git branch -f ci-bootstrap HEAD
           export HOME="$RUNNER_TEMP/casa" AGENTES_SIN_TEMPORIZADOR=1
           mkdir -p "$HOME"
+          # A fake Claude Code where its native installer puts it: the kit writes rules only for the agents it finds.
+          mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"
+          chmod +x "$HOME/.local/bin/claude"
           /bin/bash --version | head -1
           /bin/bash -s -- --repo "$GITHUB_WORKSPACE" --rama ci-bootstrap --drive "$RUNNER_TEMP/trabajo" \
             --brain-template --si < bootstrap.sh
