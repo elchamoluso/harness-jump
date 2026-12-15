@@ -135,6 +135,14 @@ class MemoriaPrestada(Entorno):
             cli._memoria_revisar(maquina.cargar(), None, False)
         self.assertIn("Study", salida.getvalue())
         self.assertNotIn("TeamProject", salida.getvalue())
+        self.assertNotIn("de máquina", salida.getvalue())
+
+    def test_memoria_revisar_cuenta_los_indices_de_maquina(self):
+        escribir(self.u("Study", "memoria", "MEMORY-pruebas.md"), "# Solo aquí\n")
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            cli._memoria_revisar(maquina.cargar(), None, False)
+        self.assertIn("1 índice(s) de máquina", salida.getvalue())
 
     def test_el_hook_enlaza_la_memoria_de_su_proyecto(self):
         texto = hook.principal("claude", json.dumps({"cwd": self.u("TeamProject"), "source": "startup"}))

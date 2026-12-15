@@ -486,6 +486,38 @@ class Composicion(unittest.TestCase):
                 self.assertEqual(pr.archivos_tocados, ["memoria/MEMORY.md", "memoria/leccion-a.md"])
                 self.assertEqual((pr.veredicto, pr.score_antes, pr.score_despues), (reflexionar.SIN_EFECTO, 0.5, 0.5))
 
+    def test_el_indice_de_una_maquina_tambien_es_indice(self):
+        """Adoptar una nota pone al día todos los índices, también el MEMORY-<id>.md de cada máquina (le quita sus
+        líneas rotas): eso no es tocar más de lo que se propone."""
+        suite = self.suite(("a", self.existe("memoria/leccion-a.md")))
+        for modo in ("isolated", "sequential"):
+            with self.subTest(modo=modo):
+                shutil.rmtree(self.harness)
+                shutil.copytree(os.path.join(apoyo.KIT, "templates", "brain"), self.harness)
+                with open(os.path.join(self.harness, "memoria", "MEMORY-pruebas.md"), "w", encoding="utf-8") as fh:
+                    fh.write("# Solo en «pruebas»\n- [Se fue](se-fue.md) — ya no está\n")
+                inf = self.vuelta([self.nota("a")], suite, modo)
+                [pr] = inf.probes
+                self.assertEqual(pr.archivos_tocados,
+                                 ["memoria/MEMORY-pruebas.md", "memoria/MEMORY.md", "memoria/leccion-a.md"])
+                self.assertEqual(inf.aplicadas, ["memoria/leccion-a.md"])        # sin tocar de más: se adopta
+                with open(os.path.join(self.harness, "memoria", "MEMORY-pruebas.md"), encoding="utf-8") as fh:
+                    self.assertNotIn("se-fue.md", fh.read())
+
+    def test_sequential_permite_y_deshace_el_indice_de_maquina_que_crea(self):
+        """Una nota sin índice que dice «maquina: otra» hace que adoptar cualquier nota cree MEMORY-otra.md. En
+        «sequential» eso no es tocar de más, y si la propuesta empeora se deshace también: la siguiente se mide sin él."""
+        with open(os.path.join(self.harness, "memoria", "de-otra.md"), "w", encoding="utf-8") as fh:
+            fh.write("---\nname: de-otra\ndescription: \"solo en otra\"\nmaquina: otra\n---\n")
+        suite = self.suite(("b", self.existe("memoria/leccion-b.md")),
+                           ("sin-a", '! test -f "$HARNESS_DIR/memoria/leccion-a.md"'))
+        inf = self.vuelta([self.nota("a"), self.nota("b")], suite, "sequential")
+        self.assertEqual({pr.propuesta_id: pr.veredicto for pr in inf.probes},
+                         {"a": reflexionar.EMPEORA, "b": reflexionar.MEJORA})
+        [tocados_b] = [pr.archivos_tocados for pr in inf.probes if pr.propuesta_id == "b"]
+        self.assertIn("memoria/MEMORY-otra.md", tocados_b)     # deshecha la a, el índice de otra se vuelve a crear
+        self.assertEqual(inf.aplicadas, ["memoria/leccion-b.md"])
+
     def test_sequential_deshace_tambien_el_indice(self):
         """Una nota que empeora se deshace con su línea del índice: la siguiente se mide sobre la base limpia."""
         suite = self.suite(("b", self.existe("b.txt")), ("indice-limpio", self.INDICE_LIMPIO))

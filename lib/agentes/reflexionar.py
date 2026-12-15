@@ -363,11 +363,13 @@ def _en_memoria(rel: str, mem_rel: str) -> bool:
     return surface.normalize_rel(rel).startswith(mem_rel + "/")
 
 
-def _permitidos(propuestas: List[Propuesta], mem_rel: str) -> Set[str]:
-    """Lo que puede cambiar al adoptar estas propuestas: sus archivos y, si alguna es una nota, el índice."""
+def _permitidos(propuestas: List[Propuesta], mem_rel: str, base_dir: str) -> Set[str]:
+    """Lo que puede cambiar al adoptar estas propuestas: sus archivos y, si alguna es una nota, los índices (el
+    MEMORY.md y el MEMORY-<id>.md de cada máquina, a los que arreglar también quita las líneas rotas)."""
     rels = {surface.normalize_rel(p.ruta_rel) for p in propuestas}
     if any(_en_memoria(r, mem_rel) for r in rels):
         rels.add(f"{mem_rel}/MEMORY.md")
+        rels |= {f"{mem_rel}/{n}" for n in memoria.indices_de_maquina(os.path.join(base_dir, mem_rel))}
     return rels
 
 
@@ -567,7 +569,7 @@ def _probar_composicion(
         except (ValueError, OSError) as e:
             return no(f"no se pudieron escribir ({e})")
         tocados = _tocados(antes, _snapshot_tree(sb))
-        extras = [a for a in tocados if a not in _permitidos(ganadoras, mem_rel)]
+        extras = [a for a in tocados if a not in _permitidos(ganadoras, mem_rel, sb)]
         if extras:
             return no(f"tocaron más de lo que proponían ({', '.join(extras)})", archivos_tocados=tocados)
         nuevos_errores = _errores_validacion(sb) - base_errores
@@ -630,7 +632,7 @@ def probar(
                         continue
                     tocados = _tocados(antes, _snapshot_tree(sb))
                     resultados.append(_evaluar_sandbox(sb, eval_suite, rollouts, score_base, prop, tocados,
-                                                       base_errores, _permitidos([prop], mem_rel)))
+                                                       base_errores, _permitidos([prop], mem_rel, sb)))
                 finally:
                     shutil.rmtree(os.path.dirname(sb), ignore_errors=True)
             composicion = None
@@ -654,7 +656,7 @@ def probar(
         cur_score = score_base
         cur_errores = set(base_errores)
         for prop in propuestas:
-            permitidos = _permitidos([prop], mem_rel)
+            permitidos = _permitidos([prop], mem_rel, base_sandbox)
             guardado = _guardar(base_sandbox, permitidos)
             antes = _snapshot_tree(base_sandbox)
             try:
@@ -664,6 +666,11 @@ def probar(
                 resultados.append(_descartada(prop, cur_score, str(e)))
                 continue
             tocados = _tocados(antes, _snapshot_tree(base_sandbox))
+            # Un índice que la adopción acaba de crear (el MEMORY-<id>.md de una nota sin índice de otra máquina) también
+            # está permitido, y deshacer lo borra: antes no existía.
+            for rel in _permitidos([prop], mem_rel, base_sandbox) - permitidos:
+                guardado[rel] = None
+            permitidos = set(guardado)
 
             probe_res = _evaluar_sandbox(base_sandbox, eval_suite, rollouts, cur_score, prop, tocados, cur_errores,
                                          permitidos)

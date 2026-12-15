@@ -186,7 +186,7 @@ flowchart LR
 | `mcp.json` | Catálogo declarativo de servidores MCP com `alcance` por globs (`X/**`, `X`, `*`), `excepto`, `registrar`, `despues` e `nombre_agy`. |
 | `maquinas/<id>.md` | Ficha da máquina autogerada + notas manuais de cada computador (caminhos do Drive, contas Google por pasta, agentes permitidos, kits). |
 | `handoffs.md` | Índice agregado e autogerado de handoffs abertos nos projetos. |
-| `memoria/` | Índice `MEMORY.md` (<17 KB) e notas atómicas sobre o funcionamento do próprio sistema. |
+| `memoria/` | Índice `MEMORY.md` (<17 KB) e notas atómicas sobre o funcionamento do próprio sistema. As notas que só valem numa máquina vão no índice `MEMORY-<id>.md`, que só essa máquina carrega. |
 
 ### 6.2 Motor Core (`lib/agentes/` e `bin/`, sem dependências)
 

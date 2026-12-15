@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import unicodedata
@@ -17,6 +18,24 @@ from typing import Any, List, Optional, Tuple
 # el protocolo pone en cada carpeta. Aquí y no en memoria.py porque claude.py también cuenta notas, y memoria.py ya
 # importa claude.py (importarlo al revés sería circular).
 NO_SON_NOTAS = frozenset({"MEMORY.md", "README.md", "AGENTS.md", "CLAUDE.md", "EXPERIENCE.md"})
+
+# El índice de las notas que solo valen en una máquina, junto al MEMORY.md: así el índice que cargan todas no crece
+# con lo de cada una, y cada máquina carga solo el suyo.
+_INDICE_DE_MAQUINA = re.compile(r"MEMORY-[A-Za-z0-9][A-Za-z0-9._-]*\.md")
+
+
+def indice_de_maquina(carpeta: str, maquina_id: str) -> str:
+    """El MEMORY-<id>.md de una carpeta memoria/: el índice de sus notas que solo valen en esa máquina."""
+    return os.path.join(carpeta, f"MEMORY-{maquina_id}.md")
+
+
+def es_indice_de_maquina(nombre: str) -> bool:
+    return bool(_INDICE_DE_MAQUINA.fullmatch(nombre))
+
+
+def no_es_nota(nombre: str) -> bool:
+    """Un .md de una carpeta memoria/ que no es una nota: los de NO_SON_NOTAS y los índices de cada máquina."""
+    return nombre in NO_SON_NOTAS or es_indice_de_maquina(nombre)
 
 
 def home() -> str:
