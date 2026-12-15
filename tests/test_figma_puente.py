@@ -96,6 +96,30 @@ class Puente(Entorno):
         self.puente("-", entrada="desde stdin\n")
         self.assertIn("Tarea:\ndesde stdin", "\n".join(self.argv()))
 
+    def sin_timeout(self):
+        """El PATH de un macOS anterior a la 26, sin timeout(1) ni gtimeout: /usr/bin y /bin sin esos dos."""
+        sistema = os.path.join(self.tmp, "sistema")
+        os.makedirs(sistema)
+        for base in ("/usr/bin", "/bin"):
+            for nombre in os.listdir(base):
+                if nombre not in ("timeout", "gtimeout") and not os.path.lexists(os.path.join(sistema, nombre)):
+                    os.symlink(os.path.join(base, nombre), os.path.join(sistema, nombre))
+        return self.bin + ":" + sistema
+
+    def test_sin_timeout_tambien_funciona(self):
+        """timeout(1) llega a macOS con la 26: en la CI (macos-latest) no estaba, y figma-puente daba 127."""
+        r = self.puente("cambia el título", PATH=self.sin_timeout())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("hecho: nodo 1:2", r.stdout)
+
+    def test_el_tope_corta_con_timeout_y_sin_el(self):
+        escribir(os.path.join(self.bin, "codex"), "#!/bin/sh\nsleep 20\n")
+        for path in (self.entorno["PATH"], self.sin_timeout()):
+            with self.subTest(path=path):
+                r = self.puente("x", PATH=path, FIGMA_PUENTE_TOPE="1")
+                self.assertEqual(r.returncode, 124, r.stderr)
+                self.assertIn("codex se cortó a los 1 s", r.stderr)
+
     def test_errores(self):
         self.assertEqual(self.puente().returncode, 2)                             # sin tarea
         self.assertEqual(self.puente("--con", "otro", "x").returncode, 2)
