@@ -1,132 +1,137 @@
 # skillspector
 
-El escáner del **guardián de las skills** de harness-jump: [SkillSpector](https://github.com/NVIDIA/SkillSpector), de
-NVIDIA (Apache-2.0). Con él, ninguna skill llega a Claude, Codex ni agy sin que alguien la haya mirado antes.
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
 
-> Módulo opcional de [harness-jump](../../README.md). El guardián está en el núcleo (`lib/agentes/guardian.py`); este
-> módulo solo instala el escáner. Sin él no hay guardián: las skills se reparten como antes y `agentes doctor` lo avisa.
+The scanner for harness-jump's **skill guardian**: [SkillSpector](https://github.com/NVIDIA/SkillSpector), by
+NVIDIA (Apache-2.0). With it, no skill reaches Claude, Codex, or agy without someone having looked at it first.
 
-## Instalar
+> Optional module of [harness-jump](../../README.md). The guardian itself lives in the core (`lib/agentes/guardian.py`);
+> this module only installs the scanner. Without it there is no guardian: skills are distributed as before and
+> `agentes doctor` warns about it.
 
-Necesita [uv](https://docs.astral.sh/uv/getting-started/installation/).
+## Install
+
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-bash modules/skillspector/install.sh                # la versión de VERSION, o la pone al día
-bash modules/skillspector/install.sh --desinstalar  # el registro y los informes se quedan
-agentes skill revisar                               # escanea las skills que ya tienes
+bash modules/skillspector/install.sh                # installs the version in VERSION, or updates it
+bash modules/skillspector/install.sh --desinstalar  # keeps the registry and reports
+agentes skill revisar                               # scans the skills you already have
 ```
 
-`install.sh` instala `skillspector==<VERSION>` con `uv tool install`, en su propio entorno y con Python 3.13 (si no
-está, uv lo baja). Solo acepta lo que había publicado en PyPI el día en que se fijó la versión (`--exclude-newer`): si
-mañana sale una versión maliciosa de alguna de sus ~76 dependencias, aquí no entra. Ocupa unos 230 MB.
+`install.sh` installs `skillspector==<VERSION>` with `uv tool install`, in its own environment and with Python 3.13 (if
+missing, uv downloads it). It only accepts packages published on PyPI by the day the version was pinned
+(`--exclude-newer`): if a malicious release of one of its ~76 dependencies comes out tomorrow, it will not get in here.
+It takes about 230 MB.
 
-## Dónde está cada cosa
+## Where things are
 
-| Qué | Dónde |
+| What | Where |
 |---|---|
-| El escáner | `~/.local/share/agentes/bin/skillspector`, fuera del `PATH`. El guardián lo llama por esa ruta, y ninguna variable puede cambiárselo por otro |
-| Su entorno | `~/.local/share/agentes/uv-tools/` |
-| El registro (escaneos, instaladas, aceptadas) | `~/.local/share/agentes/guardian/registro.json` (solo lo lee el usuario: 0600). Con su cerrojo, `registro.lock`, varias órdenes lo escriben a la vez sin pisarse: cada una pone solo lo suyo |
-| Los informes de SkillSpector | `~/.local/share/agentes/guardian/informes/` |
-| La cuarentena | `~/.cache/agentes/cuarentena/`: lo que se baja se escanea aquí, y se borra al terminar |
+| The scanner | `~/.local/share/agentes/bin/skillspector`, outside `PATH`. The guardian calls it by that path, and no environment variable can swap it for another |
+| Its environment | `~/.local/share/agentes/uv-tools/` |
+| The registry (scans, installed, accepted) | `~/.local/share/agentes/guardian/registro.json` (readable only by the user: 0600). With its lockfile, `registro.lock`, concurrent commands can write to it without overwriting each other: each writes only its own entry |
+| SkillSpector reports | `~/.local/share/agentes/guardian/informes/` |
+| Quarantine | `~/.cache/agentes/cuarentena/`: downloaded skills are scanned here, and deleted when done |
 
-Nada de esto va a la Drive.
+None of this goes into Drive.
 
-## Las órdenes
+## Commands
 
 ```bash
-agentes skill escanear <origen>   # lo escanea y dice lo que ha visto; no instala nada
-agentes skill instalar <origen>   # lo escanea y, si pasa, lo instala para Claude, Codex y agy (tú, no un agente)
-agentes skill revisar [nombre…] [--informe F.md]   # escanea las que ya hay
-agentes skill aceptar <nombre>    # te quedas una instalada que no pasó (tú, en tu terminal)
-agentes skill quitar <nombre>     # quita una que instaló el guardián, de Claude, Codex y agy (tú, no un agente)
-agentes skill reglas              # las permissions.deny de Claude, para ponerlas a mano
+agentes skill escanear <origen>   # scans it and reports what it found; installs nothing
+agentes skill instalar <origen>   # scans it and, if it passes, installs it for Claude, Codex, and agy (you, not an agent)
+agentes skill revisar [nombre…] [--informe F.md]   # scans skills already present
+agentes skill aceptar <nombre>    # keeps an installed skill that did not pass (you, in your terminal)
+agentes skill quitar <nombre>     # removes one installed by the guardian, from Claude, Codex, and agy (you, not an agent)
+agentes skill reglas              # Claude's permissions.deny rules, to add by hand
 ```
 
-El origen es una carpeta con `SKILL.md` o un repositorio git por `https://`. En las URL de GitHub, `/tree/<rama>/<ruta>`
-se lee solo. Si el origen trae varias skills, elige una con `--skill <nombre>`. Para fijar la versión, usa `--ref`.
+The source is a folder containing `SKILL.md` or a git repository over `https://`. On GitHub URLs, `/tree/<rama>/<ruta>`
+is parsed automatically. If the source contains several skills, pick one with `--skill <nombre>`. To pin a version, use
+`--ref`.
 
-| Veredicto | `instalar` | Salida |
+| Verdict | `instalar` | Exit code |
 |---|---|---|
-| segura | la copia en `~/.claude/skills/<nombre>`, con los enlaces resueltos, apunta de dónde vino y la reparte a Codex y agy | 0 |
-| con precaución | igual, y enseña lo que ha visto | 1 |
-| no instalar | no la instala: enseña el informe y decides tú | 3 |
-| escaneo incompleto | igual que «no instalar» | 3 |
-| no pasa, pero tú la fuerzas (`--forzar`) o ya aceptaste esa misma versión | la instala y apunta que fue decisión tuya | 0 |
+| «segura» (safe) | copies it to `~/.claude/skills/<nombre>`, with symlinks resolved, records where it came from, and distributes it to Codex and agy | 0 |
+| «con precaución» (caution) | same, and shows what it found | 1 |
+| «no instalar» (do not install) | does not install it: shows the report and leaves the decision to you | 3 |
+| «escaneo incompleto» (incomplete scan) | same as «no instalar» | 3 |
+| does not pass, but you force it (`--forzar`) or already accepted that same version | installs it and records that it was your decision | 0 |
 
-Un error (no existe el origen, un enlace sale del repositorio, un nombre raro) sale con 2.
+An error (missing source, a symlink escaping the repository, an unusual name) exits with 2.
 
-- **Incompleto** quiere decir que el escaneo falló, que dejó algún archivo sin mirar o que se cayó uno de sus análisis.
-  Si solo hay partes que no pudo resolver del todo, SkillSpector ya pasa «segura» a «con precaución», y así se queda.
-- **`--forzar`** instala una skill que no pasa. Solo vale para ti: el guardián lo rechaza si lo pide un agente (Claude
-  Code, Codex o agy, en la cadena de procesos) o si no hay una terminal delante, y te pide que escribas el nombre de la
-  skill. Lo mismo vale para `aceptar`. Esa versión (la huella de su contenido) queda aceptada: un instalador que la
-  vuelve a pedir ya no pregunta. Una versión nueva vuelve a pasar por ti.
-- **Lo que se escanea es lo que se instala:** la skill sola, copiada con los enlaces resueltos, también desde git.
-  La copia mira cada cosa que sigue, también lo que cuelga de una carpeta enlazada: nada puede salir de su
-  repositorio (o de la carpeta, si no está en uno), y un enlace roto, un ciclo o un archivo que no sea normal (una
-  FIFO, un dispositivo) la paran. Lo mismo vale para la copia que recibe Codex, que no sale de la skill de Claude.
-- **`--llm`** añade el análisis con LLM, por el CLI de Claude (`claude_cli`). Gasta de tu plan de Claude y tarda más.
-  Nunca usa el proveedor de NVIDIA que trae por defecto. Sin `--llm`, no llama a ningún LLM.
+- **Incomplete** means the scan failed, left some file unexamined, or one of its analyzers crashed. If there are only
+  parts it could not fully resolve, SkillSpector already turns «segura» into «con precaución», and it stays that way.
+- **`--forzar`** installs a skill that fails. It only works for you: the guardian refuses it if an agent asks for it
+  (Claude Code, Codex, or agy, in the process chain) or if there is no terminal attached, and asks you to type the
+  skill's name. The same applies to `aceptar`. That version (its content fingerprint) stays accepted: an installer that
+  requests it again will no longer prompt. A new version goes through you again.
+- **What gets scanned is what gets installed:** the skill alone, copied with symlinks resolved, including from git. The
+  copy inspects everything it follows, including anything under a symlinked folder: nothing can escape its repository
+  (or its folder, if it is not in one), and a broken symlink, a cycle, or a non-regular file (a FIFO, a device) stops
+  it. The same holds for the copy Codex receives, which cannot escape Claude's skill.
+- **`--llm`** adds LLM analysis through Claude's CLI (`claude_cli`). It uses your Claude plan and takes longer. It never
+  uses the NVIDIA provider enabled by default. Without `--llm`, it calls no LLM.
 
-## Con `agentes sincronizar`
+## With `agentes sincronizar`
 
-Antes de repartir las skills a Codex y agy, `sincronizar` escanea las nuevas o cambiadas (por la huella de su
-contenido), como mucho 8 cada vez: unos 8 s por skill.
+Before distributing skills to Codex and agy, `sincronizar` scans new or changed ones (by their content fingerprint), at
+most 8 per run: around 8 s per skill.
 
-- Las que no pasan no llegan a Codex ni a agy. Si ya estaban, se quitan.
-- Las nuevas que aún no se han escaneado esperan.
-- Las que ya se repartían siguen hasta que se escaneen.
+- Those that fail do not reach Codex or agy. If they were already there, they are removed.
+- New ones that have not been scanned yet wait.
+- Ones already being distributed stay until they are scanned.
 
-`agentes mantener` (el temporizador) no escanea: solo aplica lo que ya dice el registro.
+`agentes mantener` (the timer) does not scan: it only applies what the registry already says.
 
-## Lo que los agentes no pueden hacer
+## What agents cannot do
 
-Ningún agente instala skills, plugins ni MCP por los caminos que no pasan por el guardián. Las mismas reglas llegan a
-los tres, desde `lib/agentes/reglas.py` (`REGLAS_INSTALACION`), y valen aunque el Cerebro cambie las de fábrica con su
-`rules.json`.
+No agent installs skills, plugins, or MCP servers through paths that bypass the guardian. The same rules reach all three
+agents from `lib/agentes/reglas.py` (`REGLAS_INSTALACION`), and hold even if the brain overrides the built-in ones with
+its `rules.json`.
 
-| Agente | Cómo |
+| Agent | How |
 |---|---|
-| agy | su cortafuegos (`PreToolUse`) niega las órdenes que instalan (`npx skills`, `claude plugin install`, `claude mcp add`, `codex mcp add`, `agy plugin install`, `agy mcp add`…) y cualquier escritura donde viven las skills, los plugins y los MCP de los tres, o lo del guardián |
-| Codex | las mismas órdenes, como reglas de `execpolicy` (`~/.codex/rules/agentes.rules`) |
-| Claude Code | `permissions.deny` en `~/.claude/settings.json`: las órdenes (`Bash(…)`) y las escrituras con sus herramientas de archivos (`Edit(…)`, que vale también para `Write`) |
+| agy | its firewall (`PreToolUse`) denies install commands (`npx skills`, `claude plugin install`, `claude mcp add`, `codex mcp add`, `agy plugin install`, `agy mcp add`…) and any write where the skills, plugins, and MCP configs of all three live, or the guardian's files |
+| Codex | the same commands, as `execpolicy` rules (`~/.codex/rules/agentes.rules`) |
+| Claude Code | `permissions.deny` in `~/.claude/settings.json`: the commands (`Bash(…)`) and writes through its file tools (`Edit(…)`, which also covers `Write`) |
 
-Las escrituras protegidas incluyen `~/.claude/settings.json`, donde están estas reglas y los hooks de Claude: ni Claude
-ni agy las quitan por su cuenta. Si quieres que Claude cambie algo de ese archivo, hazlo tú (a mano o con `/config`).
-Las reglas de `Edit` solo frenan sus herramientas de archivos: una orden de shell que escriba ahí no la para
-`permissions.deny`, y por eso las reglas de las órdenes que instalan son aparte.
+Protected writes include `~/.claude/settings.json`, where these rules and Claude's hooks live: neither Claude nor agy
+can remove them on their own. If you want Claude to change something in that file, do it yourself (by hand or with
+`/config`). The `Edit` rules only stop its file tools: a shell command writing there is not blocked by
+`permissions.deny`, which is why the rules for install commands are separate.
 
-Una skill nueva entra con `agentes skill instalar`, que solo lanzas tú: si lo intenta un agente (Claude Code, Codex o
-agy, por sus variables o por la cadena de procesos), el guardián se niega y le dice qué orden pasarte. La escanea y solo
-la instala si pasa; si no pasa, solo la fuerzas tú, en tu terminal (`--forzar` o `aceptar`). `quitar` también es solo
-tuyo. Un agente sí puede escanear (`agentes skill escanear`) para proponerte una. Un plugin o un MCP se te propone a ti,
-y lo instalas tú.
+A new skill enters through `agentes skill instalar`, which only you run: if an agent tries (Claude Code, Codex, or agy,
+detected via its variables or the process chain), the guardian refuses and tells it which command to hand you. It scans
+the skill and only installs it if it passes; if it fails, only you can force it, from your terminal (`--forzar` or
+`aceptar`). `quitar` is also yours alone. An agent can scan (`agentes skill escanear`) to propose one to you. A plugin
+or MCP server is proposed to you, and you install it.
 
-Un `!` dentro de Claude Code también cuenta como el agente (Claude está en la cadena de procesos): esas órdenes, en tu
+A `!` inside Claude Code also counts as the agent (Claude is in the process chain): run those commands in your own
 terminal.
 
-## Límites
+## Limits
 
-Es una barrera contra los despistes y lo más obvio, no un sandbox.
+This is a barrier against slip-ups and the obvious stuff, not a sandbox.
 
-- Lo que una skill haga cuando se ejecuta no lo ve: SkillSpector lee su código y su texto.
-- Consulta `api.osv.dev` con los nombres y las versiones de las dependencias que declara la skill, nunca con su código.
-- En Claude Code, las reglas `Edit(…)` no valen para la shell. Un `cp` hacia `~/.claude/skills` por `Bash` no lo para
-  ninguna regla; `sincronizar` lo verá por su huella antes de repartirlo.
-- Un instalador propio de una skill (`./instalar`, `make install`) no se mira por dentro. Lo que deje en las carpetas de
-  skills, `sincronizar` lo escanea antes de repartirlo.
+- It cannot see what a skill does at runtime: SkillSpector reads its code and text.
+- It queries `api.osv.dev` with the names and versions of the dependencies declared by the skill, never with its code.
+- In Claude Code, `Edit(…)` rules do not apply to the shell. A `cp` into `~/.claude/skills` via `Bash` is not blocked by
+  any rule; `sincronizar` will catch it by its fingerprint before distributing it.
+- A skill's own installer (`./instalar`, `make install`) is not inspected internally. Whatever it places in the skills
+  folders is scanned by `sincronizar` before being distributed.
 
-## Cambiar de versión
+## Changing version
 
-Cambia, a la vez:
+Update all three together:
 
 1. `VERSION`;
-2. `HASTA` en `install.sh`, que es la fecha de lo publicado que se acepta;
-3. `VERSION_SKILLSPECTOR` en `lib/agentes/guardian.py`.
+2. `HASTA` in `install.sh`, which is the cutoff date for accepted releases;
+3. `VERSION_SKILLSPECTOR` in `lib/agentes/guardian.py`.
 
-`tests/test_guardian.py` comprueba que `VERSION` y `guardian.py` digan lo mismo. Con otra versión, los escaneos de
-antes dejan de valer y se repiten.
+`tests/test_guardian.py` checks that `VERSION` and `guardian.py` agree. With a new version, previous scans no longer
+apply and are run again.
 
 ## Tests
 
@@ -134,8 +139,8 @@ antes dejan de valer y se repiten.
 bash modules/skillspector/tests/ejecutar.sh
 ```
 
-- `instalar.sh` prueba `install.sh` con un uv falso.
-- `real.sh` prueba el guardián entero con el SkillSpector de verdad, en un HOME temporal: escanea e instala las dos
-  skills de `tests/fixtures`. La «maliciosa» no se ejecuta nunca, y su dominio (`.invalid`) no existe. Si no hay
-  escáner, se omite. Si lo lanza un agente, comprueba que el guardián no le deja instalar y se salta el resto, que
-  corre en la CI o en tu terminal.
+- `instalar.sh` tests `install.sh` with a fake uv.
+- `real.sh` tests the whole guardian with the real SkillSpector, in a temporary HOME: it scans and installs the two
+  skills in `tests/fixtures`. The "malicious" one is never executed, and its domain (`.invalid`) does not exist. If the
+  scanner is not installed, it is skipped. If launched by an agent, it checks that the guardian refuses to install and
+  skips the rest, which runs in CI or in your terminal.

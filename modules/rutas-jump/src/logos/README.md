@@ -1,12 +1,14 @@
-# Logos de las CLIs
+# CLI logos
 
-Los símbolos de Claude Code, Codex y agy (Antigravity) que salen en el dashboard en lugar de sus emojis.
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
 
-- **De dónde:** [Lobe Icons](https://github.com/lobehub/lobe-icons), paquete `@lobehub/icons-static-svg` 1.107.0, en
-  su versión en color (`claudecode-color.svg`, `codex-color.svg` y `antigravity-color.svg`), sin cambios. Licencia MIT:
-  `LICENSE`, en esta carpeta.
-- **Las marcas** son de Anthropic (Claude Code), OpenAI (Codex) y Google (Antigravity). Aquí solo identifican cada CLI;
-  no indican que ninguna de esas empresas respalde este proyecto.
-- **Cómo se usan:** `build.js` los mete en el bundle como `data:` URL, así que el dashboard sigue sin pedir nada a la
-  red. En `launchers.json` y `commands.json`, el campo `logo` dice cuál va (`claudecode`, `codex` o `antigravity`); sin
-  él, o con uno que no está aquí, sale el emoji de `icon`.
+The symbols for Claude Code, Codex and agy (Antigravity) shown in the dashboard instead of their emojis.
+
+- **Where they come from:** [Lobe Icons](https://github.com/lobehub/lobe-icons), package `@lobehub/icons-static-svg`
+  1.107.0, in their colour version (`claudecode-color.svg`, `codex-color.svg` and `antigravity-color.svg`), unchanged.
+  MIT licence: `LICENSE`, in this folder.
+- **The trademarks** belong to Anthropic (Claude Code), OpenAI (Codex) and Google (Antigravity). Here they only identify
+  each CLI; they do not imply that any of those companies endorses this project.
+- **How they are used:** `build.js` embeds them in the bundle as `data:` URLs, so the dashboard still makes no network
+  requests. In `launchers.json` and `commands.json`, the `logo` field sets which one to show (`claudecode`, `codex` or
+  `antigravity`); without it, or with one not listed here, the `icon` emoji is shown.

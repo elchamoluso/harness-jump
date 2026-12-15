@@ -1,51 +1,53 @@
 # <img src="../../design/assets/logo/symbol.svg" width="32" height="32" alt=""> rutas-jump
 
-**Salta a cualquier carpeta de tu Google Drive (o de donde sea) desde la terminal — sin
-memorizar rutas — y explóralas en un dashboard web local.**
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
 
-> Módulo opcional de [harness-jump](../../README.md): vive en `modules/rutas-jump/`, se instala desde ahí
-> y no depende del resto del harness.
+**Jump to any folder in your Google Drive (or anywhere else) from the terminal — without
+memorising paths — and browse them in a local web dashboard.**
 
-`rutas-jump` escanea una o varias **raíces** (p.ej. My Drive, Unidades Compartidas y carpetas de tu
-home) y genera atajos de terminal (`cd-proyectos`, `cd-sd-cliente`, `cd-home-dev`, …) automáticamente.
-Cuando creas, mueves o renombras carpetas, los atajos se regeneran solos. Incluye un **dashboard web
-local** que agrupa cada raíz en su sección, para ver el árbol completo, copiar rutas y comandos, y
-buscar al instante.
+> Optional module of [harness-jump](../../README.md): it lives in `modules/rutas-jump/`, installs from there
+> and does not depend on the rest of the harness.
 
-Pensado para quien trabaja con un Drive grande y no quiere memorizar comandos que además cambian
-cada vez que reorganiza sus carpetas — y para quien no se siente cómodo navegando carpetas a mano
-en la terminal.
+`rutas-jump` scans one or more **roots** (e.g. My Drive, Shared drives and folders in your
+home directory) and generates terminal shortcuts (`cd-proyectos`, `cd-sd-cliente`, `cd-home-dev`, …) automatically.
+When you create, move or rename folders, the shortcuts regenerate themselves. It includes a **local web
+dashboard** that groups each root into its own section, so you can see the whole tree, copy paths and commands, and
+search instantly.
 
-> Cross-platform: **ChromeOS (Crostini) · macOS · Linux**. **Runtime sin dependencias**: solo `bash`
-> y, para el dashboard, `node` — el bundle de la UI viene **precompilado y versionado** en el repo.
-> (Solo para *desarrollar* la UI hace falta `npm`; ver [Desarrollar la UI](#-desarrollar-la-ui).)
+Built for people who work with a large Drive and do not want to memorise commands that also change
+every time they reorganise their folders — and for anyone who does not feel comfortable navigating folders by hand
+in the terminal.
 
----
-
-## ✨ Qué hace
-
-- **Atajos `cd-*` autogenerados** — un alias por carpeta de nivel 1 y 2 de tu carpeta base.
-  `cd-drive` te lleva a la raíz; `cd-proyectos-cliente` a `proyectos/cliente`.
-- **Se regeneran solos** — al crear/mover/renombrar carpetas, el botón **🔄 Actualizar** del dashboard,
-  `rutas-refresh` (o un cron) actualiza los atajos. Nunca memorizas una ruta que va a cambiar.
-- **Dashboard web local** — UI en **Adobe React Spectrum**. Cada **raíz** (My Drive · Unidades
-  Compartidas · Home) es un **nodo de primer nivel** del árbol, con su alias (`cd-drive`/`cd-sd`/…)
-  y botones *Copiar ruta* / *cd*, que se expande a su árbol de carpetas. ⭐ favoritos, buscador
-  instantáneo, tema claro/oscuro y color de acento configurable. Un único HTML autocontenido y offline.
-- **Lanzadores por CLI** — la barra lateral son tus CLIs (Claude Code, agy, codex…). Eliges cómo
-  arranca en la banda superior y cada carpeta te da **un solo comando copiable**:
-  `cd '<ruta>' && claude -c`. Se definen en `launchers.json`, sin recompilar nada.
-- **Directorio de comandos** — secciones de comandos copiables (Claude Code, git, etc.), totalmente
-  configurables por ti.
-- **Configurable** — tu carpeta base, el puerto y el título en un solo archivo; con la marca de harness-jump o con tu
-  emoji y tu color.
-- **Extensión de Chrome** — lo mismo desde la web de Google Drive: en la página de una carpeta, un panel lateral y un
-  botón copian el comando que abre tu agente en su copia local. Dropbox y OneDrive, como experimentales. Ver
-  [La extensión de Chrome](#-la-extensión-de-chrome).
+> Cross-platform: **ChromeOS (Crostini) · macOS · Linux**. **Zero-dependency runtime**: only `bash`
+> and, for the dashboard, `node` — the UI bundle comes **precompiled and versioned** in the repo.
+> (You only need `npm` to *develop* the UI; see [Developing the UI](#-developing-the-ui).)
 
 ---
 
-## 🚀 Instalación
+## ✨ What it does
+
+- **Auto-generated `cd-*` shortcuts** — one alias per level-1 and level-2 folder under your base folder.
+  `cd-drive` takes you to the root; `cd-proyectos-cliente` to `proyectos/cliente`.
+- **They regenerate on their own** — when you create, move or rename folders, the dashboard's **🔄 Actualizar** button,
+  `rutas-refresh` (or a cron job) updates the shortcuts. You never memorise a path that is going to change.
+- **Local web dashboard** — UI built with **Adobe React Spectrum**. Each **root** (My Drive · Shared
+  drives · Home) is a **top-level node** in the tree, with its alias (`cd-drive`/`cd-sd`/…)
+  and *Copiar ruta* / *cd* buttons, expanding to its folder tree. ⭐ Favourites, instant
+  search, light/dark theme and configurable accent colour. A single self-contained, offline HTML file.
+- **Launchers per CLI** — the sidebar lists your CLIs (Claude Code, agy, codex…). You pick how it
+  starts in the top bar and each folder gives you **a single copyable command**:
+  `cd '<ruta>' && claude -c`. Defined in `launchers.json`, with no rebuild needed.
+- **Command directory** — sections of copyable commands (Claude Code, git, etc.), completely
+  configurable by you.
+- **Configurable** — your base folder, port and title in a single file; with the harness-jump brand or with your own
+  emoji and colour.
+- **Chrome extension** — the same thing from the Google Drive website: on a folder page, a side panel and a
+  button copy the command that opens your agent in its local copy. Dropbox and OneDrive as experimental. See
+  [The Chrome extension](#-the-chrome-extension).
+
+---
+
+## 🚀 Installation
 
 ```bash
 git clone https://github.com/elchamoluso/harness-jump.git
@@ -53,73 +55,73 @@ cd harness-jump/modules/rutas-jump
 bash install.sh
 ```
 
-El instalador:
-1. Detecta tu carpeta base (tu Google Drive, si lo encuentra) o te la pregunta.
-2. Escribe tu `rutas.config.sh`. Si ya lo tienes, solo cambia lo que le pases (`--base`, `--port`,
-   `--title`, `--emoji`, `--accent`): tus raíces, lanzadores, bóveda y comentarios se quedan como están.
-3. Genera los atajos escaneando esa carpeta.
-4. Cablea tu `~/.bashrc` o `~/.zshrc` para cargarlos en cada terminal nueva.
+The installer:
+1. Detects your base folder (your Google Drive, if found) or asks you for it.
+2. Writes your `rutas.config.sh`. If you already have one, it only changes what you pass (`--base`, `--port`,
+   `--title`, `--emoji`, `--accent`): your roots, launchers, vault and comments stay as they are.
+3. Generates the shortcuts by scanning that folder.
+4. Wires up your `~/.bashrc` or `~/.zshrc` to load them in every new terminal.
 
-Abre una terminal nueva y prueba:
+Open a new terminal and try:
 
 ```bash
-rutas-help     # lista todos los atajos cd-*
-cd-drive       # salta a la raíz de tu carpeta base
-rutas-jump      # abre el dashboard en el navegador
+rutas-help     # lists all cd-* shortcuts
+cd-drive       # jumps to the root of your base folder
+rutas-jump      # opens the dashboard in the browser
 ```
 
-### Instalación no interactiva
+### Non-interactive installation
 
 ```bash
-bash install.sh --base "/ruta/a/tu/carpeta" --yes
+bash install.sh --base "$HOME/Projects" --yes
 ```
 
 Flags: `--base DIR · --port N · --title T · --emoji E · --accent "#RRGGBB" · --yes · --no-shell · --reiniciar`.
-Con `--reiniciar`, si el servidor del dashboard está en marcha, lo reinicia con el código nuevo (no lo arranca si
-está parado). Lo pasa `bootstrap.sh` de harness-jump al instalar y al actualizar (`agentes actualizar`).
+With `--reiniciar`, if the dashboard server is running, it restarts it with the new code (it does not start it if
+it is stopped). harness-jump's `bootstrap.sh` passes it when installing and updating (`agentes actualizar`).
 
 ---
 
-## ⚙️ Configuración
+## ⚙️ Configuration
 
-Todo vive en `rutas.config.sh` (lo crea `install.sh`; es tuyo, está en `.gitignore`). Se lee como lo
-lee bash, con sus comillas y `$HOME`, pero sin ejecutar nada más: una asignación por línea.
+Everything lives in `rutas.config.sh` (created by `install.sh`; it is yours and is in `.gitignore`). It is read the way
+bash reads it, with its quotes and `$HOME`, but without executing anything else: one assignment per line.
 
 ```sh
-# Multi-raíz: una línea por raíz  →  RUTAS_ROOT_N="etiqueta|path|prefijo|maxdepth|filtro"
-#   prefijo vacío = My Drive (alias cd-*, var $DRIVE) · "sd"/"home" = cd-sd-*/cd-home-* y $DRIVE_SD/$DRIVE_HOME
-#   filtro: "" (todo el nivel 1) | "whitelist:dev,secrets" (solo esas carpetas)
+# Multi-root: one line per root  →  RUTAS_ROOT_N="label|path|prefix|maxdepth|filter"
+#   empty prefix = My Drive (alias cd-*, var $DRIVE) · "sd"/"home" = cd-sd-*/cd-home-* and $DRIVE_SD/$DRIVE_HOME
+#   filter: "" (all of level 1) | "whitelist:dev,secrets" (only those folders)
 RUTAS_ROOT_1="My Drive|/mnt/chromeos/GoogleDrive/MyDrive||40|"
 RUTAS_ROOT_2="Unidades Compartidas|/mnt/chromeos/GoogleDrive/SharedDrives|sd|6|"
 RUTAS_ROOT_3="Linux (home)|$HOME|home|2|whitelist:dev"
 
-RUTAS_BASE="$HOME"      # retro-compat: raíz única si NO hay ningún RUTAS_ROOT_*
-RUTAS_START_DIR=""      # dir de arranque del terminal (vacío = $HOME)
-RUTAS_PORT="7777"       # puerto del dashboard
-RUTAS_TITLE="Rutas"     # título del panel
-RUTAS_EMOJI=""          # vacío = el símbolo de harness-jump; un emoji lo sustituye (también en el favicon)
-RUTAS_ACCENT=""         # vacío = el turquesa de la marca; o tu color, p. ej. "#7c3aed"
+RUTAS_BASE="$HOME"      # backwards-compat: single root if there is NO RUTAS_ROOT_*
+RUTAS_START_DIR=""      # terminal starting dir (empty = $HOME)
+RUTAS_PORT="7777"       # dashboard port
+RUTAS_TITLE="Rutas"     # panel title
+RUTAS_EMOJI=""          # empty = the harness-jump symbol; an emoji replaces it (also in the favicon)
+RUTAS_ACCENT=""         # empty = the brand teal; or your colour, e.g. "#7c3aed"
 ```
 
-Tras editarlo, recarga con `rutas-refresh` o abre una terminal nueva.
+After editing it, reload with `rutas-refresh` or open a new terminal.
 
-El panel lleva la marca de harness-jump (el design system de `design/`, en la raíz del repo): el símbolo de Phidi en
-la barra lateral y de favicon, su turquesa, sus neutros y las fuentes Lexend y Martian Mono, todo dentro del bundle.
-`🗂️` y `#0070f3`, los valores que el instalador escribía antes por defecto, cuentan como «sin personalizar».
+The panel uses the harness-jump brand (the design system in `design/`, at the root of the repo): Phidi's symbol in
+the sidebar and as the favicon, its teal, its neutrals and the Lexend and Martian Mono fonts, all inside the bundle.
+`🗂️` and `#0070f3`, the defaults the installer used to write, count as "not customised".
 
-### Atajos personales
+### Personal shortcuts
 
-Copia `custom-aliases.example.sh` a `custom-aliases.sh` (gitignored) y pon tus atajos cortos. Se
-cargan **después** de los autogenerados, así que puedes acortar nombres largos. Usa siempre
-`$DRIVE/...` para que funcione en cualquier máquina:
+Copy `custom-aliases.example.sh` to `custom-aliases.sh` (gitignored) and add your short aliases. They are
+loaded **after** the auto-generated ones, so you can shorten long names. Always use
+`$DRIVE/...` so it works on any machine:
 
 ```sh
 alias cd-cli='cd "$DRIVE/proyectos/cliente-importante/entregables"'
 ```
 
-### Añadir secciones de comandos al dashboard
+### Adding command sections to the dashboard
 
-Edita `commands.json`. Cada objeto en `categories` es una **sección** del dashboard. Añade la tuya:
+Edit `commands.json`. Each object in `categories` is a **section** of the dashboard. Add yours:
 
 ```json
 {
@@ -131,12 +133,12 @@ Edita `commands.json`. Cada objeto en `categories` es una **sección** del dashb
 }
 ```
 
-Ejecuta `rutas-jump` (o `rutas-jump-build`) para reflejarlo.
+Run `rutas-jump` (or `rutas-jump-build`) to reflect the change.
 
-### Añadir una CLI a la barra lateral
+### Adding a CLI to the sidebar
 
-Edita `launchers.json`. Cada CLI trae sus `modos` (excluyentes, van justo detrás del binario y
-pueden ser un subcomando) y sus `toggles` (acumulativos):
+Edit `launchers.json`. Each CLI has its `modos` (mutually exclusive, placed right after the binary and
+able to be a subcommand) and its `toggles` (cumulative):
 
 ```json
 {
@@ -146,108 +148,108 @@ pueden ser un subcomando) y sus `toggles` (acumulativos):
 }
 ```
 
-Verifica los flags contra el `--help` del binario: **no son intercambiables entre CLIs** (en codex
-`-c` es `--config`, no «continuar»). Lo marcado con `"warn": true` no se recuerda entre recargas.
+Check the flags against the binary's `--help`: **they are not interchangeable between CLIs** (in codex
+`-c` is `--config`, not "continue"). Anything marked with `"warn": true` is not remembered across reloads.
 
-Claude Code, agy y codex salen con su logo y no con su emoji: lo dice su campo `"logo"`
-(`claudecode`, `antigravity` o `codex`), en `launchers.json` y en las secciones de `commands.json`.
-Una CLI sin `logo`, o con uno que el bundle no trae, sale con el emoji de `"icon"`. Los logos están
-en `src/logos/` y entran en el bundle al compilarlo.
+Claude Code, agy and codex appear with their logo instead of their emoji: this is controlled by their `"logo"` field
+(`claudecode`, `antigravity` or `codex`), in `launchers.json` and in the sections of `commands.json`.
+A CLI without `logo`, or with one not included in the bundle, falls back to the `"icon"` emoji. The logos live
+in `src/logos/` and are bundled at build time.
 
-### Secciones de comandos propias de una máquina
+### Machine-specific command sections
 
-Lo que solo tenga sentido en **este** equipo va en `commands.local.json` (mismo formato,
-está en `.gitignore`). El generador lo fusiona detrás de `commands.json`, así que el repo se
-queda genérico y cada entorno añade lo suyo sin ensuciar el proyecto.
+Anything that only makes sense on **this** computer goes in `commands.local.json` (same format,
+in `.gitignore`). The generator merges it after `commands.json`, so the repo stays
+generic and each environment adds its own without cluttering the project.
 
-### CLIs y lanzadores propios de una máquina
+### Machine-specific CLIs and launchers
 
-- `RUTAS_CLIS="claude"`: la barra lateral solo muestra esas CLIs de `launchers.json` (ids separados
-  por comas; vacío = todas).
-- `RUTAS_LANZADOR_<PREFIJO>`: una raíz que se abre con un envoltorio tuyo, no con `cd && claude`.
-  Con `RUTAS_ROOT_5="Cliente Acme|/ruta/a/Acme|acme|6|"` y `RUTAS_LANZADOR_ACME="mi-lanzador acme"`,
-  el 📋 de sus carpetas copia:
+- `RUTAS_CLIS="claude"`: the sidebar shows only those CLIs from `launchers.json` (comma-separated
+  ids; empty = all).
+- `RUTAS_LANZADOR_<PREFIJO>`: a root opened with your own wrapper instead of `cd && claude`.
+  With `RUTAS_ROOT_5="Cliente Acme|/ruta/a/Acme|acme|6|"` and `RUTAS_LANZADOR_ACME="mi-lanzador acme"`,
+  the 📋 button on its folders copies:
 
   ```
   mi-lanzador acme 'subcarpeta/relativa' -c
   ```
 
-  Sin `cd` y solo con Claude Code. Tampoco lleva los toggles marcados `warn`, porque el lanzador trae
-  sus propias confirmaciones. El envoltorio debe aceptar `[subcarpeta] [argumentos de claude…]`.
+  Without `cd` and only with Claude Code. It also omits toggles marked `warn`, because the launcher brings
+  its own confirmations. The wrapper must accept `[subcarpeta] [argumentos de claude…]`.
 
-### Entornos que cifran sus credenciales
+### Environments that encrypt their credentials
 
-Si la máquina guarda sus tokens en una bóveda —por ejemplo con
-`llave`, que los cifra en un pendrive con PIN y los
-descifra a RAM— pon el ámbito en `RUTAS_LLAVE_AMBITO` (en `rutas.config.sh`). A partir de ahí el
-dashboard **se adapta solo**:
+If the machine keeps its tokens in a vault — for example with
+`llave`, which encrypts them on a USB key with a PIN and
+decrypts them into RAM — set the scope in `RUTAS_LLAVE_AMBITO` (in `rutas.config.sh`). From then on, the
+dashboard **adapts automatically**:
 
-- Una nota arriba con el estado real de la bóveda: abierta, cerrada, sin pendrive, o con
-  credenciales **sin cifrar** en el disco.
-- Mientras el ámbito no esté abierto, el comando que copias llega con el desbloqueo delante —
-  las CLIs leen sus tokens **al arrancar**, no después:
+- A banner at the top showing the real state of the vault: open, locked, USB key missing, or with
+  **unencrypted** credentials on disk.
+- While the scope is not open, the command you copy comes prefixed with the unlock step —
+  CLIs read their tokens **on startup**, not afterwards:
 
   ```
   llave unlock personal && cd '/ruta/al/proyecto' && claude -c
   ```
 
-  Si el desbloqueo falla, el `&&` corta y la CLI no arranca a ciegas sin credenciales.
+  If unlocking fails, `&&` stops the chain and the CLI does not start blind without credentials.
 
-Con `RUTAS_LLAVE_AMBITO` vacío (el valor por defecto) no aparece ninguna nota ni ningún prefijo:
-es un dashboard de rutas normal. El PIN se teclea siempre en tu terminal; la app nunca lo pide,
-no ejecuta nada y no toca tus secretos: para saber el estado solo comprueba **si existen** los
-ficheros del manifiesto, nunca su contenido.
+With `RUTAS_LLAVE_AMBITO` empty (the default), no banner or prefix appears:
+it is a normal paths dashboard. The PIN is always typed in your terminal; the app never asks for it,
+runs nothing and never touches your secrets: to check the status it only tests **whether the manifest
+files exist**, never their contents.
 
 ---
 
-## 🖥️ El dashboard
+## 🖥️ The dashboard
 
-| Comando | Acción |
+| Command | Action |
 |---|---|
-| `rutas-jump` | Regenera, sirve y abre el dashboard en el navegador |
-| `rutas-jump-stop` | Detiene el servidor |
-| `rutas-jump-reiniciar` | Si está en marcha, lo reinicia con el código nuevo, con su dueño (la unidad, el LaunchAgent o el modo nohup); si está parado, no lo arranca |
-| `rutas-jump-build` | Solo regenera el HTML (sin servir) — **solo node** |
-| `rutas-jump-rebuild` | Recompila el bundle React Spectrum desde `src/` — **solo para desarrollar la UI (requiere npm)** |
+| `rutas-jump` | Regenerates, serves and opens the dashboard in the browser |
+| `rutas-jump-stop` | Stops the server |
+| `rutas-jump-reiniciar` | If running, restarts it with the new code through its owner (the systemd unit, the LaunchAgent or nohup mode); if stopped, does not start it |
+| `rutas-jump-build` | Only regenerates the HTML (without serving) — **node only** |
+| `rutas-jump-rebuild` | Rebuilds the React Spectrum bundle from `src/` — **for developing the UI only (requires npm)** |
 
-Se sirve por `http://localhost:7777`, **solo en loopback** (127.0.0.1), y no hay forma de abrirlo a
-la red: no tiene autenticación ni TLS. Por HTTP y no `file://` porque el navegador del host de
-ChromeOS no puede abrir ficheros del contenedor Linux; en macOS/Linux funciona igual. `localhost`
-además es *secure context*, que es lo que necesita el portapapeles. Requiere `node`.
+It is served at `http://localhost:7777`, **loopback only** (127.0.0.1), and there is no way to expose it to
+the network: it has no authentication or TLS. It uses HTTP rather than `file://` because the ChromeOS host
+browser cannot open files from the Linux container; on macOS/Linux it works the same way. `localhost`
+is also a *secure context*, which the clipboard API requires. Requires `node`.
 
-Cada carga de la página regenera el dashboard, así que **recargar = carpetas al día**. El botón
-**🔄 Actualizar** de la barra lateral regenera además los alias `cd-*` (`regenerate-rutas.sh`) y recarga.
-Las terminales ya abiertas cogen los alias nuevos con `rutas-refresh`.
+Every page load regenerates the dashboard, so **reloading = up-to-date folders**. The
+**🔄 Actualizar** button in the sidebar also regenerates the `cd-*` aliases (`regenerate-rutas.sh`) and reloads.
+Already-open terminals pick up the new aliases with `rutas-refresh`.
 
-Si existe una unidad `rutas-jump.service` (systemd de usuario), **ella** es la dueña del servidor y
-`rutas-jump`/`rutas-jump-stop` hacen `systemctl --user start|stop`. En macOS hace lo mismo un LaunchAgent
-`~/Library/LaunchAgents/com.rutas-jump.plist` (`launchctl`). Sin ninguno se cae al modo `nohup`+`pkill`
-de siempre.
+If a `rutas-jump.service` unit exists (user systemd), **it** owns the server and
+`rutas-jump`/`rutas-jump-stop` run `systemctl --user start|stop`. On macOS, a LaunchAgent
+`~/Library/LaunchAgents/com.rutas-jump.plist` (`launchctl`) does the same. Without either, it falls back to the usual
+`nohup`+`pkill` mode.
 
-### La API de la extensión de Chrome
+### The Chrome extension API
 
-El servidor tiene además una API para la extensión de Chrome de rutas-jump (`extension/`), que lleva el panel a
-Google Drive, Dropbox y OneDrive. Solo responde a lo que pide una extensión de Chrome con permiso para 127.0.0.1: Chrome
-les pone `Sec-Fetch-Site: none` y `Sec-Fetch-Mode: cors`, y ninguna web puede poner ni falsear esas cabeceras. Ni el
-panel ni una web llegan a ella, y no manda cabeceras CORS.
+The server also exposes an API for the rutas-jump Chrome extension (`extension/`), which brings the panel to
+Google Drive, Dropbox and OneDrive. It only answers requests from a Chrome extension with permission for 127.0.0.1:
+Chrome sets `Sec-Fetch-Site: none` and `Sec-Fetch-Mode: cors` on them, and no web page can set or spoof those headers.
+Neither the dashboard nor any website can reach it, and it sends no CORS headers.
 
-| Ruta | Qué hace |
+| Route | What it does |
 |---|---|
-| `GET /api/ext/datos` | Regenera (la rápida) y devuelve `datos.json`: los mismos datos que el panel |
-| `GET /api/ext/resolver?url=…&titulo=…&miga=…` | La carpeta del índice que está abierta en esa página (una `miga` por miga de pan) |
-| `GET /api/ext/llave` | El estado de la bóveda, como `/api/llave` |
-| `POST /api/ext/actualizar` | Alias y panel al día, como el botón «Actualizar» (con la cabecera `X-Rutas: 1`) |
+| `GET /api/ext/datos` | Regenerates (fast path) and returns `datos.json`: the same data as the panel |
+| `GET /api/ext/resolver?url=…&titulo=…&miga=…` | The folder from the index that is open on that page (one `miga` per breadcrumb) |
+| `GET /api/ext/llave` | The state of the vault, same as `/api/llave` |
+| `POST /api/ext/actualizar` | Refreshes aliases and panel, like the «Actualizar» button (with header `X-Rutas: 1`) |
 
-`resolver.js` busca la carpeta en este orden: el ID de Google Drive (en macOS, Drive lo guarda en cada carpeta y lo lee
-`xattr`), la ruta de la URL (Dropbox, OneDrive y SharePoint) o la de las migas, y el nombre de la pestaña. Solo
-devuelve carpetas del índice. La nube de cada raíz sale de su ruta o de `RUTAS_NUBE_<PREFIJO>`
+`resolver.js` looks up the folder in this order: the Google Drive ID (on macOS, Drive stores it on each folder and
+`xattr` reads it), the path from the URL (Dropbox, OneDrive and SharePoint) or from the breadcrumbs, and the tab name.
+It only returns folders from the index. Each root's cloud comes from its path or from `RUTAS_NUBE_<PREFIJO>`
 (`rutas.config.example.sh`).
 
-### Servidor permanente en macOS (opcional)
+### Persistent server on macOS (optional)
 
-Para que el servidor arranque solo al iniciar sesión, crea `~/Library/LaunchAgents/com.rutas-jump.plist`
-con este contenido. Cambia `/ruta/a/node` por la de tu `node` (`command -v node`; con Homebrew en Apple
-Silicon suele ser `/opt/homebrew/bin/node`) y `/ruta/a/rutas-jump` por la del repo:
+To make the server start automatically at login, create `~/Library/LaunchAgents/com.rutas-jump.plist`
+with this content. Replace `/ruta/a/node` with the path to your `node` (`command -v node`; with Homebrew on Apple
+Silicon it is usually `/opt/homebrew/bin/node`) and `/ruta/a/rutas-jump` with the repo path:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -262,7 +264,7 @@ Silicon suele ser `/opt/homebrew/bin/node`) y `/ruta/a/rutas-jump` por la del re
   </array>
   <key>WorkingDirectory</key><string>/ruta/a/rutas-jump</string>
   <key>RunAtLoad</key><true/>
-  <!-- Como Restart=on-failure: con el puerto ocupado el servidor sale con 0 y no debe reintentar -->
+  <!-- Like Restart=on-failure: when the port is busy the server exits with 0 and should not retry -->
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardOutPath</key><string>/ruta/a/rutas-jump/.serve.log</string>
   <key>StandardErrorPath</key><string>/ruta/a/rutas-jump/.serve.log</string>
@@ -270,134 +272,135 @@ Silicon suele ser `/opt/homebrew/bin/node`) y `/ruta/a/rutas-jump` por la del re
 </plist>
 ```
 
-Cárgalo con `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rutas-jump.plist`. Desde ahí,
-`rutas-jump` y `rutas-jump-stop` lo usan solos.
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rutas-jump.plist`. From then on,
+`rutas-jump` and `rutas-jump-stop` use it automatically.
 
-- Si tus raíces están en Google Drive, macOS pide permiso para que `node` lea sus archivos. Sin él, la
-  regeneración se queda esperando y, al vencer el tope, se sirve la última versión.
-- Tras actualizar `serve-dashboard.js`, reinícialo: `launchctl kickstart -k gui/$(id -u)/com.rutas-jump`.
-
----
-
-## 🧩 La extensión de Chrome
-
-La extensión «Phidi · harness-jump» (`extension/`, Manifest V3) lleva el dashboard a la web de tu nube. En la página de
-una carpeta de Google Drive, busca su copia local en el índice de rutas-jump y te da el comando que abre tu agente allí,
-con la CLI, el modo y los modificadores de siempre:
-
-- **Un panel lateral** (el icono de la extensión): «Esta carpeta», con su ruta y cómo se encontró; «Buscar»,
-  «Favoritos» y «Comandos», como en el dashboard; el estado del servidor y de la bóveda.
-- **Un botón en la página**, abajo a la derecha (a 88 px del borde, para no tapar la barra lateral de Drive): plegado,
-  solo enseña a Phidi (con un punto ámbar si el comando no pedirá permiso), y se abre al pasar el ratón o al llegar con
-  el teclado; en una pantalla táctil va siempre abierto. Copia el comando con un clic y, si lleva un modificador que no
-  pide permiso, lo dice con palabras. «⋯» abre el panel. Se arrastra por Phidi, y un clic en Phidi (o Intro, o las
-  flechas) lo lleva a otra esquina; al abrirse, crece hacia dentro de la pantalla. Si no hay comando que copiar, el
-  botón dice por qué y abre el panel. Se apaga en las opciones.
-
-La carpeta se encuentra por el ID de Google Drive en macOS (exacta) y, donde no lo hay (ChromeOS), por las migas de la
-página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Si la carpeta
-no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus raíces), te lo dice y te ofrece buscarla.
-
-**Instalarla** (descomprimida, sin npm):
-
-1. Arranca rutas-jump (`rutas-jump`): la extensión habla con él.
-2. En Chrome, `chrome://extensions` → «Modo de desarrollador» → «Cargar descomprimida» → la carpeta
-   `modules/rutas-jump/extension/` de tu clon.
-3. Si tu rutas-jump no está en el puerto 7777, ponlo en las opciones de la extensión («Probar» comprueba la conexión).
-4. Dropbox y OneDrive se activan en las opciones: Chrome te pide permiso para leer ese sitio.
-
-Al actualizarla (↻ en `chrome://extensions`), recarga también las pestañas de Drive que tengas abiertas: el botón vuelve
-con ellas. Hasta entonces, la versión anterior se quita sola.
-
-Tiene el mismo ID en todos los equipos (la `key` de su manifest), así que conserva tus ajustes aunque la cargues desde
-otra carpeta. **Privacidad:** solo habla con rutas-jump en 127.0.0.1 y no manda nada fuera del equipo. Nunca ejecuta
-nada: copia el comando al portapapeles cuando haces clic. Los modificadores con aviso (como
-`--dangerously-skip-permissions`) se quedan en la memoria del navegador y vuelven a su valor por defecto al cerrarlo.
-
-`python3 empaquetar-extension.py` deja el zip para la Chrome Web Store en `dist/` (sin la `key`, que la tienda no
-acepta). Instalada desde la tienda, el ID lo pone ella, y rutas-jump la acepta igual. Lo que se rellena en la tienda
-está en [`tienda/ficha.md`](tienda/ficha.md), y su política de privacidad, en [`tienda/privacy.md`](tienda/privacy.md).
-Las notas para agentes están en `extension/AGENTS.md`.
+- If your roots are in Google Drive, macOS asks for permission so `node` can read its files. Without it,
+  regeneration waits until it times out and serves the last version.
+- After updating `serve-dashboard.js`, restart it: `launchctl kickstart -k gui/$(id -u)/com.rutas-jump`.
 
 ---
 
-## 🎨 Desarrollar la UI
+## 🧩 The Chrome extension
 
-La interfaz del dashboard es una app **React + Adobe React Spectrum** en `src/`. Se compila con
-**esbuild** a un único bundle autocontenido `ui/dashboard.bundle.js` (todo el CSS de Spectrum va
-inline; cero CDN, 100 % offline). **Ese bundle se versiona en el repo**: por eso el uso normal solo
-necesita `node` — `generate-dashboard.js` se limita a inyectar el bundle commiteado + los datos del
-escaneo (`window.DATA`) en `dashboard.template.html`.
+The "Phidi · harness-jump" extension (`extension/`, Manifest V3) brings the dashboard to your cloud's web interface. On
+a Google Drive folder page, it finds its local copy in the rutas-jump index and gives you the command that opens your
+agent there, with your usual CLI, mode and modifiers:
+
+- **A side panel** (the extension icon): "This folder", with its path and how it was found; "Search",
+  "Favorites" and "Commands", just like in the dashboard; the status of the server and the vault.
+- **A button in the page**, at the bottom right (88 px from the edge, so it does not cover Drive's sidebar): collapsed,
+  it shows only Phidi (with an amber dot if the command will not ask permission), and opens on hover or when reached by
+  keyboard; on a touchscreen it stays open. It copies the command with one click and, if a modifier skips permission,
+  says so in words. "⋯" opens the panel. Drag it by Phidi, and a click on Phidi (or Enter, or the
+  arrow keys) moves it to another corner; when it opens, it grows inwards onto the screen. If there is no command to
+  copy, the button explains why and opens the panel. You can turn it off in the options.
+
+The folder is matched by Google Drive ID on macOS (exact) and, where that is unavailable (ChromeOS), by the page's
+breadcrumbs or by its name. If several folders match, you pick one and the extension remembers it in that browser. If
+the folder is not in the index (deeper than its root's `maxdepth`, or outside your roots), it tells you and offers to
+search for it.
+
+**Installing it** (unpacked, no npm):
+
+1. Start rutas-jump (`rutas-jump`): the extension talks to it.
+2. In Chrome, go to `chrome://extensions` → "Developer mode" → "Load unpacked" → the
+   `modules/rutas-jump/extension/` folder of your clone.
+3. If your rutas-jump is not on port 7777, set it in the extension's options ("Test" checks the connection).
+4. Dropbox and OneDrive are enabled in the options: Chrome asks you for permission to read that site.
+
+When updating it (↻ in `chrome://extensions`), also reload any open Drive tabs: the button comes back
+with them. Until then, the old version removes itself cleanly.
+
+It has the same ID on every computer (the `key` in its manifest), so it keeps your settings even if you load it from
+another folder. **Privacy:** it talks only to rutas-jump on 127.0.0.1 and sends nothing outside the computer. It never
+runs anything: it copies the command to the clipboard when you click. Modifiers with a warning (such as
+`--dangerously-skip-permissions`) stay in browser memory and reset to their default when you close it.
+
+`python3 empaquetar-extension.py` outputs the zip for the Chrome Web Store in `dist/` (without the `key`, which the
+store does not accept). Installed from the store, the store assigns the ID, and rutas-jump accepts it just the same.
+The store listing text is in [`tienda/ficha.md`](tienda/ficha.md), and its privacy policy is in
+[`tienda/privacy.md`](tienda/privacy.md). Notes for agents are in `extension/AGENTS.md`.
+
+---
+
+## 🎨 Developing the UI
+
+The dashboard interface is a **React + Adobe React Spectrum** app in `src/`. It is compiled with
+**esbuild** into a single self-contained bundle `ui/dashboard.bundle.js` (all Spectrum CSS is
+inlined; zero CDN, 100% offline). **That bundle is versioned in the repo**: that is why normal use only
+needs `node` — `generate-dashboard.js` simply injects the committed bundle + the scan data
+(`window.DATA`) into `dashboard.template.html`.
 
 ```bash
-npm install        # una sola vez (trae react + @adobe/react-spectrum + esbuild)
-npm run build      # recompila ui/dashboard.bundle.js   (o: rutas-jump-rebuild)
-npm run build:watch  # rebuild incremental mientras editas src/
+npm install        # once (pulls react + @adobe/react-spectrum + esbuild)
+npm run build      # rebuilds ui/dashboard.bundle.js   (or: rutas-jump-rebuild)
+npm run build:watch  # incremental rebuild while you edit src/
 ```
 
-Tras tocar `src/`, **recompila y commitea `ui/dashboard.bundle.js`** — editar `src/` sin recompilar
-no cambia nada (el dashboard usa el bundle commiteado). Nunca edites `dashboard.html` (generado) ni
-`ui/dashboard.bundle.js` (compilado) a mano.
+After editing `src/`, **rebuild and commit `ui/dashboard.bundle.js`** — editing `src/` without rebuilding
+changes nothing (the dashboard uses the committed bundle). Never edit `dashboard.html` (generated) or
+`ui/dashboard.bundle.js` (compiled) by hand.
 
 ---
 
-## 🔄 Mantener actualizado automáticamente (opcional)
+## 🔄 Keeping it updated automatically (optional)
 
-Añade a tu `crontab -e` (Linux/ChromeOS) para regenerar cada 30 minutos:
+Add this to your `crontab -e` (Linux/ChromeOS) to regenerate every 30 minutes:
 
 ```cron
 */30 * * * * /bin/bash "/ruta/a/harness-jump/modules/rutas-jump/regenerate-rutas.sh" >/dev/null 2>&1
 ```
 
-Sin cron (en macOS, por ejemplo), basta con el botón **🔄 Actualizar** del dashboard o con
-`rutas-refresh` cuando reorganices carpetas.
+Without cron (on macOS, for instance), simply use the dashboard's **🔄 Actualizar** button or run
+`rutas-refresh` whenever you reorganise folders.
 
 ---
 
-## 🧭 Notas por plataforma
+## 🧭 Platform notes
 
-- **ChromeOS (Crostini):** base habitual `/mnt/chromeos/GoogleDrive/MyDrive`. El dashboard se abre en
-  el Chromium **del contenedor** vía `localhost`. Para tenerlo como app con ventana propia e icono
-  en el lanzador: una unidad `systemd --user` que mantenga el servidor en pie y un `.desktop` que
-  espere al `/health` y abra `chromium --app=http://localhost:7777`. Una PWA instalada desde el
-  Chrome del host **no** sirve: si el contenedor está apagado, esa ventana no lo levanta.
-- **macOS:** base habitual `~/Library/CloudStorage/GoogleDrive-<cuenta>/<Mi unidad>` (el nombre de la
-  raíz depende del idioma del sistema). `install.sh` lo autodetecta.
-- **Linux:** cualquier carpeta o un Drive montado con rclone/insync.
+- **ChromeOS (Crostini):** usual base `/mnt/chromeos/GoogleDrive/MyDrive`. The dashboard opens in
+  the **container's** Chromium via `localhost`. To have it as an app with its own window and icon
+  in the launcher: a `systemd --user` unit that keeps the server up and a `.desktop` file that
+  waits for `/health` and opens `chromium --app=http://localhost:7777`. A PWA installed from the
+  host's Chrome will **not** work: if the container is off, that window does not start it.
+- **macOS:** usual base `~/Library/CloudStorage/GoogleDrive-<cuenta>/<Mi unidad>` (the root's
+  name depends on the system language). `install.sh` detects it automatically.
+- **Linux:** any folder or a Drive mounted with rclone/insync.
 
 ---
 
-## 📁 Estructura del proyecto
+## 📁 Project structure
 
 ```
-install.sh              Instalador cross-platform
-loader.sh               Punto de entrada (lo sourcea tu shell rc)
-regenerate-rutas.sh     Escanea la base → genera los aliases cd-*
-rutas.lib.sh            Funciones (rutas-jump, rutas-help, rutas-refresh…)
-config.js               Lector compartido de rutas.config.sh con reglas de bash (Node, runtime sin npm)
-generate-dashboard.js   Inyecta datos + bundle en dashboard.html (Node, runtime sin npm)
-serve-dashboard.js      Sirve el dashboard por HTTP, y la API de la extensión (Node, runtime sin npm)
-resolver.js             De la carpeta abierta en Google Drive, Dropbox u OneDrive a la del índice (para la extensión)
-extension/              La extensión de Chrome (MV3): panel lateral, botón en la página, opciones e idiomas
-marca-extension.sh      Copia la marca de design/ a extension/ (--comprobar: que esté al día)
-tienda/                 La ficha de la Chrome Web Store y la política de privacidad de la extensión
-empaquetar-extension.py El zip de la extensión para la Chrome Web Store, en dist/
-dashboard.template.html Shell mínimo: #root + markers /*__DATA__*/ y /*__BUNDLE__*/
-src/                    UI React + React Spectrum (edítala aquí)
-src/logos/              Los logos de las CLIs (Lobe Icons, MIT) que el bundle lleva dentro
-build.js                esbuild: src/ → ui/dashboard.bundle.js (build-time, npm)
-ui/dashboard.bundle.js  Bundle precompilado y VERSIONADO (lo que realmente se sirve)
-package.json            Deps build-time (react, @adobe/react-spectrum, esbuild)
-commands.json           Secciones de comandos copiables (edítalo)
-launchers.json          Las CLIs de la barra lateral y sus modificadores (edítalo)
-rutas.config.example.sh Plantilla de configuración
-custom-aliases.example.sh Plantilla de atajos personales
-AGENTS.md               Notas para agentes AI
-VERSION                 Versión del módulo
-tests/                  Una suite por área (bash, sin red y sin tocar tu $HOME); ejecutar.sh las corre todas, y la CI también
+install.sh              # Cross-platform installer
+loader.sh               # Entry point (sourced by your shell rc)
+regenerate-rutas.sh     # Scans the base → generates the cd-* aliases
+rutas.lib.sh            # Functions (rutas-jump, rutas-help, rutas-refresh…)
+config.js               # Shared reader for rutas.config.sh with bash rules (Node, no-npm runtime)
+generate-dashboard.js   # Injects data + bundle into dashboard.html (Node, no-npm runtime)
+serve-dashboard.js      # Serves the dashboard over HTTP, and the extension API (Node, no-npm runtime)
+resolver.js             # Maps the open folder in Google Drive, Dropbox or OneDrive to the index (for the extension)
+extension/              # The Chrome extension (MV3): side panel, in-page button, options and languages
+marca-extension.sh      # Copies the brand from design/ to extension/ (--comprobar: check it is up to date)
+tienda/                 # The Chrome Web Store listing and the extension's privacy policy
+empaquetar-extension.py # The extension zip for the Chrome Web Store, in dist/
+dashboard.template.html # Minimal shell: #root + /*__DATA__*/ and /*__BUNDLE__*/ markers
+src/                    # React + React Spectrum UI (edit it here)
+src/logos/              # The CLI logos (Lobe Icons, MIT) bundled inside
+build.js                # esbuild: src/ → ui/dashboard.bundle.js (build-time, npm)
+ui/dashboard.bundle.js  # Precompiled, VERSIONED bundle (what is actually served)
+package.json            # Build-time deps (react, @adobe/react-spectrum, esbuild)
+commands.json           # Copyable command sections (edit it)
+launchers.json          # Sidebar CLIs and their modifiers (edit it)
+rutas.config.example.sh # Configuration template
+custom-aliases.example.sh # Personal shortcuts template
+AGENTS.md               # Notes for AI agents
+VERSION                 # Module version
+tests/         # One suite per area (bash, offline, never touches your $HOME); ejecutar.sh runs them all, as does CI
 ```
 
-Los tests, desde la raíz del harness (todas las suites, o una sola):
+Run the tests from the root of the harness (all suites, or a single one):
 
 ```bash
 bash modules/rutas-jump/tests/ejecutar.sh
@@ -406,13 +409,13 @@ bash modules/rutas-jump/tests/alias.sh
 
 ---
 
-## 📝 Licencia
+## 📝 Licence
 
-[MIT](LICENSE) · Hecho por **Jesús Ferreira** ([@elchamoluso](https://github.com/elchamoluso)).
+[MIT](LICENSE) · Made by **Jesús Ferreira** ([@elchamoluso](https://github.com/elchamoluso)).
 
-Los logos de Claude Code, Codex y agy (Antigravity) son de [Lobe Icons](https://github.com/lobehub/lobe-icons)
-(MIT, `src/logos/LICENSE`). Las marcas son de Anthropic, OpenAI y Google: aquí solo identifican
-cada CLI y no indican que ninguna de esas empresas respalde este proyecto.
+The Claude Code, Codex and agy (Antigravity) logos are from [Lobe Icons](https://github.com/lobehub/lobe-icons)
+(MIT, `src/logos/LICENSE`). The trademarks belong to Anthropic, OpenAI and Google: here they only identify
+each CLI and do not imply that any of those companies endorses this project.
 
-El bundle lleva dentro las fuentes Lexend y Martian Mono, con licencia SIL Open Font License 1.1: sus textos están en
+The bundle includes the Lexend and Martian Mono fonts under the SIL Open Font License 1.1: their licence texts are in
 `design/assets/fonts/`.

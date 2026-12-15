@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Docs in three languages:** `README.md` and every page in `docs/` also come in Spanish (`.es.md`) and in
+  Portuguese from Portugal (`.pt-PT.md`); `color.md` and `components.md` are generated in all three from
+  `build/textos.json`. Colour and family names stay in English, like the tokens.
 - **Agent picker:** the checked tile's border is `--hj-accent-text`, not `--hj-accent`: 5.5:1 against the surface
   instead of 2.2:1, so it meets WCAG 1.4.11 (3:1 for the parts of a control).
 

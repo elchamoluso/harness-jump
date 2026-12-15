@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mapa visual de harness-jump · Arquitectura y comparación con harness2</title>
+  <title>harness-jump Visual Map · Architecture and comparison with harness2</title>
   <link rel="icon" href="../design/assets/favicon/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../design/assets/fonts/fonts.css" />
   <link rel="stylesheet" href="../design/tokens/harness-jump.css" />
@@ -66,7 +66,34 @@
       gap: 16px;
       padding: 16px 20px;
     }
-    .brand .hj-brand { margin-bottom: 6px; }
+    .brand-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .brand .hj-brand { margin-bottom: 0; }
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .lang-switch a {
+      color: var(--muted);
+      text-decoration: none;
+      padding: 2px 6px;
+      border-radius: 6px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+    .lang-switch a:hover { color: var(--text); background: var(--bg-hover); }
+    .lang-switch a[aria-current="page"] {
+      color: var(--hj-accent-text);
+      background: var(--hj-accent-soft);
+      font-weight: 600;
+    }
     .brand h1 {
       margin: 0;
       font-family: var(--hj-font-display);
@@ -450,15 +477,24 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div class="brand">
-        <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
-        <h1>Mapa visual de arquitectura</h1>
-        <p>Sistema multi-agente sobre Google Drive o una carpeta local · MIT · comparación de funciones con harness2 (sin afiliación)</p>
+        <div class="brand-top">
+          <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+          <nav class="lang-switch" aria-label="Language">
+            <a href="architecture-map.html" aria-current="page">English</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.es.html">Español</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.pt-PT.html">Português</a>
+          </nav>
+        </div>
+        <h1>Visual architecture map</h1>
+        <p>Multi-agent system over Google Drive or a local folder · MIT · feature comparison with harness2 (no affiliation)</p>
       </div>
-      <nav class="tabs" aria-label="Vistas del mapa">
-        <button class="tab-btn active" data-tab="arch">1. Mapa de 4 Capas</button>
-        <button class="tab-btn" data-tab="flow">2. Flujo y 3 Agentes</button>
-        <button class="tab-btn" data-tab="bench">3. Comparación con harness2</button>
-        <button class="tab-btn" data-tab="roadmap">4. Hoja de Ruta y Limpieza MIT</button>
+      <nav class="tabs" aria-label="Map views">
+        <button class="tab-btn active" data-tab="arch">1. 4-Layer Map</button>
+        <button class="tab-btn" data-tab="flow">2. Flow &amp; 3 Agents</button>
+        <button class="tab-btn" data-tab="bench">3. Comparison with harness2</button>
+        <button class="tab-btn" data-tab="roadmap">4. Roadmap &amp; MIT Cleanup</button>
       </nav>
     </div>
   </header>
@@ -468,34 +504,34 @@
     <section id="tab-arch" class="panel active">
       <div class="hero-strip">
         <div class="kpi">
-          <div class="label">Idea central</div>
-          <div class="value">Oficina en Drive</div>
-          <div class="sub">Entras con tu cuenta Google en otro PC y ya trabajas</div>
+          <div class="label">Core idea</div>
+          <div class="value">Office on Drive</div>
+          <div class="sub">Sign in with your Google account on another PC and start working</div>
         </div>
         <div class="kpi">
-          <div class="label">Motor Core</div>
+          <div class="label">Core Engine</div>
           <div class="value">Python 3.9+</div>
-          <div class="sub">Solo la biblioteca estándar · sin dependencias · se instala con install.sh o pipx</div>
+          <div class="sub">Standard library only · zero dependencies · installs with install.sh or pipx</div>
         </div>
         <div class="kpi">
-          <div class="label">Ecosistema total</div>
-          <div class="value">Core + 5 módulos</div>
-          <div class="sub">gws-cuentas, graphify-global, rutas-jump, skillspector y security-audit son opcionales; los tests de todo, en la CI</div>
+          <div class="label">Full ecosystem</div>
+          <div class="value">Core + 5 modules</div>
+          <div class="sub">gws-cuentas, graphify-global, rutas-jump, skillspector and security-audit are optional; tests for everything run in CI</div>
         </div>
         <div class="kpi">
-          <div class="label">Licencia</div>
+          <div class="label">Licence</div>
           <div class="value">MIT</div>
-          <div class="sub">Con partes de tres archivos bajo Apache-2.0, derivadas de harness2 · demo offline de 10 comprobaciones</div>
+          <div class="sub">With parts of three files under Apache-2.0, derived from harness2 · 10-check offline demo</div>
         </div>
       </div>
 
       <div class="controls-bar">
         <div class="pill-group">
-          <span style="font-size:0.86rem;color:var(--soft);font-weight:600;">Nivel de detalle en las tarjetas:</span>
-          <button class="pill-btn active" id="mode-simple">Vista Simple (para cualquiera)</button>
-          <button class="pill-btn" id="mode-tech">Vista Técnica (archivos)</button>
+          <span style="font-size:0.86rem;color:var(--soft);font-weight:600;">Detail level on cards:</span>
+          <button class="pill-btn active" id="mode-simple">Simple View (for anyone)</button>
+          <button class="pill-btn" id="mode-tech">Technical View (files)</button>
         </div>
-        <span style="font-size:0.83rem;color:var(--muted);">Haz clic en cualquier bloque para inspeccionarlo a la derecha</span>
+        <span style="font-size:0.83rem;color:var(--muted);">Click any block to inspect it on the right</span>
       </div>
 
       <div class="arch-grid">
@@ -503,124 +539,124 @@
           <!-- Layer 1 -->
           <div class="layer-box" data-layer="cloud">
             <div class="layer-head">
-              <div><span class="layer-tag tag-cloud">Capa 1 · La Nube (Google Drive)</span></div>
-              <span class="layer-sub">Todo lo que viaja contigo entre ordenadores</span>
+              <div><span class="layer-tag tag-cloud">Layer 1 · The Cloud (Google Drive)</span></div>
+              <span class="layer-sub">Everything that travels with you between computers</span>
             </div>
             <div class="nodes-grid">
               <button class="node-card selected" data-node="cerebro">
-                <div class="node-title">Unidad Cerebro</div>
-                <div class="node-desc">El plano de control: reglas comunes, mapa de proyectos, catálogo MCP y fichas de máquinas.</div>
+                <div class="node-title">Cerebro Drive</div>
+                <div class="node-desc">The control plane: shared rules, project map, MCP catalogue and machine cards.</div>
                 <div class="node-tech">Cerebro/AGENTS.md · proyectos.json · mcp.json</div>
               </button>
               <button class="node-card" data-node="unidades">
-                <div class="node-title">Unidades de Proyecto</div>
-                <div class="node-desc">Cada SharedDrive es un proyecto (empresa, estudios, clientes) con reglas y memoria propias.</div>
-                <div class="node-tech">&lt;Unidad&gt;/AGENTS.md · memoria/ · handoffs/</div>
+                <div class="node-title">Project Drives</div>
+                <div class="node-desc">Each Shared Drive is a project (company, studies, clients) with its own rules and memory.</div>
+                <div class="node-tech">&lt;Drive&gt;/AGENTS.md · memoria/ · handoffs/</div>
               </button>
               <button class="node-card" data-node="mydrive">
-                <div class="node-title">My Drive y Silos</div>
-                <div class="node-desc">Lo personal va aparte; carpetas sensibles (finanzas) aíslan su memoria en silos propios.</div>
+                <div class="node-title">My Drive and Silos</div>
+                <div class="node-desc">Personal matters stay separate; sensitive folders (finance) isolate their memory in their own silos.</div>
                 <div class="node-tech">MyDrive/memoria/ · silos: [.claude/memory]</div>
               </button>
             </div>
           </div>
 
-          <div class="connector-arrow">▼ &nbsp; sincroniza reglas hacia local · lee contexto y memoria en cascada &nbsp; ▼</div>
+          <div class="connector-arrow">▼ &nbsp; syncs rules to local · reads context and memory in cascade &nbsp; ▼</div>
 
           <!-- Layer 2 -->
           <div class="layer-box" data-layer="local">
             <div class="layer-head">
-              <div><span class="layer-tag tag-local">Capa 2 · El Motor Local (~/dev + ~/.config)</span></div>
-              <span class="layer-sub">Instalación mínima por ordenador, cero dependencias externas</span>
+              <div><span class="layer-tag tag-local">Layer 2 · The Local Engine (~/dev + ~/.config)</span></div>
+              <span class="layer-sub">Minimal setup per computer, zero external dependencies</span>
             </div>
             <div class="nodes-grid">
               <button class="node-card" data-node="maquina">
-                <div class="node-title">Ficha de Máquina</div>
-                <div class="node-desc">Le dice al kit dónde monta Drive este PC, qué cuenta manda y qué agentes están permitidos.</div>
+                <div class="node-title">Machine Card</div>
+                <div class="node-desc">Tells the kit where this PC mounts Drive, which account applies and which agents are allowed.</div>
                 <div class="node-tech">~/.config/agentes/maquina.conf · ficha.py</div>
               </button>
               <button class="node-card" data-node="agentes_core">
                 <div class="node-title">agentes (Core)</div>
-                <div class="node-desc">Sincroniza los 3 CLIs, inyecta contexto, revisa toda la Drive y hace backup diario cada 2h.</div>
-                <div class="node-tech">Python 3.9+ · biblioteca estándar · sin dependencias</div>
+                <div class="node-desc">Syncs the 3 CLIs, injects context, audits the whole Drive and runs a daily backup every 2h.</div>
+                <div class="node-tech">Python 3.9+ · standard library · zero dependencies</div>
               </button>
               <button class="node-card" data-node="gws_cuentas">
-                <div class="node-title">gws-cuentas (Opcional)</div>
-                <div class="node-desc">Elige automáticamente la cuenta Google correcta según la carpeta sin hacer login ni switch.</div>
-                <div class="node-tech">Bash · MIT · navegador CDP :9300</div>
+                <div class="node-title">gws-cuentas (Optional)</div>
+                <div class="node-desc">Automatically picks the right Google account for the folder without logging in or switching.</div>
+                <div class="node-tech">Bash · MIT · CDP browser :9300</div>
               </button>
               <button class="node-card" data-node="graphify">
-                <div class="node-title">graphify-global (Opcional)</div>
-                <div class="node-desc">Crea mapas de código y Markdown sin gastar LLM y sin ensuciar Drive con caches.</div>
-                <div class="node-tech">Bash · tree-sitter · sin LLM</div>
+                <div class="node-title">graphify-global (Optional)</div>
+                <div class="node-desc">Builds code and Markdown maps without spending LLM calls or cluttering Drive with caches.</div>
+                <div class="node-tech">Bash · tree-sitter · no LLM</div>
               </button>
               <button class="node-card" data-node="rutas_jump">
-                <div class="node-title">rutas-jump (Opcional)</div>
-                <div class="node-desc">Atajos cd-* a cada carpeta de la Drive, que se regeneran solos, y un dashboard local para recorrer y copiar rutas.</div>
+                <div class="node-title">rutas-jump (Optional)</div>
+                <div class="node-desc">cd-* shortcuts to every Drive folder that regenerate automatically, plus a local dashboard to browse and copy paths.</div>
                 <div class="node-tech">Bash + Node · MIT · 127.0.0.1:7777</div>
               </button>
               <button class="node-card" data-node="skillspector">
-                <div class="node-title">skillspector (Opcional)</div>
-                <div class="node-desc">El escáner del guardián: mira cada skill antes de que la instale o la reparta el kit.</div>
-                <div class="node-tech">Python 3.13 · uv · versión fijada</div>
+                <div class="node-title">skillspector (Optional)</div>
+                <div class="node-desc">The guardian's scanner: inspects every skill before the kit installs or distributes it.</div>
+                <div class="node-tech">Python 3.13 · uv · pinned version</div>
               </button>
               <button class="node-card" data-node="security_audit">
-                <div class="node-title">security-audit (Opcional)</div>
-                <div class="node-desc">La auditoría de seguridad de Cloudflare como skill de Claude Code y Codex, fijada en un commit y pasada por el guardián.</div>
+                <div class="node-title">security-audit (Optional)</div>
+                <div class="node-desc">Cloudflare's security audit as a skill for Claude Code and Codex, pinned to a commit and checked by the guardian.</div>
                 <div class="node-tech">Skill · Node 18+ · MIT</div>
               </button>
             </div>
           </div>
 
-          <div class="connector-arrow">▼ &nbsp; intercepta comandos · enciende herramientas según la carpeta &nbsp; ▼</div>
+          <div class="connector-arrow">▼ &nbsp; intercepts commands · turns tools on per folder &nbsp; ▼</div>
 
           <!-- Layer 3 -->
           <div class="layer-box" data-layer="shield">
             <div class="layer-head">
-              <div><span class="layer-tag tag-shield">Capa 3 · Escudos y Puentes (~/.local/bin)</span></div>
-              <span class="layer-sub">Seguridad determinista que no depende de que el modelo «obedezca»</span>
+              <div><span class="layer-tag tag-shield">Layer 3 · Shields and Bridges (~/.local/bin)</span></div>
+              <span class="layer-sub">Deterministic security that does not rely on the model "obeying"</span>
             </div>
             <div class="nodes-grid">
               <button class="node-card" data-node="cortafuegos">
-                <div class="node-title">Cortafuegos &amp; Parser Bash</div>
-                <div class="node-desc">Bloquea secretos, logins, envíos de correo sin borrador y pide OK antes de git push.</div>
+                <div class="node-title">Firewall &amp; Bash Parser</div>
+                <div class="node-desc">Blocks secrets, logins and non-draft email sends, and asks for OK before git push.</div>
                 <div class="node-tech">shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py</div>
               </button>
               <button class="node-card" data-node="shims">
-                <div class="node-title">Shims y Cepos 000</div>
-                <div class="node-desc">Interceptan gws, gcloud, codex y graphify para inyectar la cuenta o MCP de la carpeta.</div>
+                <div class="node-title">Shims and 000 Locks</div>
+                <div class="node-desc">Intercept gws, gcloud, codex and graphify to inject the folder's account or MCP servers.</div>
                 <div class="node-tech">cuenta-shim · codex-shim · graphify-shim</div>
               </button>
               <button class="node-card" data-node="puentes">
-                <div class="node-title">Puentes entre Agentes</div>
-                <div class="node-desc">Permite que agy delegue Figma a Codex y que Claude supervise a agy con alcance limitado.</div>
+                <div class="node-title">Agent Bridges</div>
+                <div class="node-desc">Lets agy delegate Figma to Codex and lets Claude supervise agy with a bounded scope.</div>
                 <div class="node-tech">figma-puente · agy-plugin-cc (alcance.json)</div>
               </button>
             </div>
           </div>
 
-          <div class="connector-arrow">▼ &nbsp; los tres operarios reciben exactamente la misma mente &nbsp; ▼</div>
+          <div class="connector-arrow">▼ &nbsp; all three workers receive the exact same mind &nbsp; ▼</div>
 
           <!-- Layer 4 -->
           <div class="layer-box" data-layer="agent">
             <div class="layer-head">
-              <div><span class="layer-tag tag-agent">Capa 4 · Los Operarios (3 CLIs)</span></div>
-              <span class="layer-sub">Misma memoria, mismas reglas y mismas herramientas en todos</span>
+              <div><span class="layer-tag tag-agent">Layer 4 · The Workers (3 CLIs)</span></div>
+              <span class="layer-sub">Same memory, same rules and same tools across all of them</span>
             </div>
             <div class="nodes-grid">
               <button class="node-card" data-node="claude">
                 <div class="node-title">Claude Code</div>
-                <div class="node-desc">Puntero CLAUDE.md, memoria enlazada por symlink y MCP registrados carpeta a carpeta.</div>
+                <div class="node-desc">CLAUDE.md pointer, memory linked by symlink and MCP servers registered folder by folder.</div>
                 <div class="node-tech">claude.py · hook ≤10K · --scope local</div>
               </button>
               <button class="node-card" data-node="codex">
                 <div class="node-title">OpenAI Codex</div>
-                <div class="node-desc">Tope subido de 32 KiB a 256 KiB, marcadores de proyecto en Drive y reglas execpolicy.</div>
+                <div class="node-desc">Cap raised from 32 KiB to 256 KiB, project markers on Drive and execpolicy rules.</div>
                 <div class="node-tech">codex.py · config.toml · agentes.rules</div>
               </button>
               <button class="node-card" data-node="agy">
                 <div class="node-title">Antigravity (agy)</div>
-                <div class="node-desc">Hook multi-mensaje de 45 KB para compensar que sin git no sube de carpeta, más skills curadas.</div>
+                <div class="node-desc">45 KB multi-message hook to make up for not walking parent folders without git, plus curated skills.</div>
                 <div class="node-tech">hook.py · skills-agy · PreToolUse 110ms</div>
               </button>
             </div>
@@ -629,19 +665,19 @@
 
         <!-- Inspector -->
         <aside class="inspector" id="inspector">
-          <span class="layer-tag tag-cloud" id="ins-tag">Capa 1 · La Nube</span>
-          <h2 id="ins-title">Unidad Cerebro</h2>
+          <span class="layer-tag tag-cloud" id="ins-tag">Layer 1 · The Cloud</span>
+          <h2 id="ins-title">Cerebro Drive</h2>
           <p class="lead" id="ins-lead"></p>
           <div class="detail-block">
-            <h4>Qué problema resuelve</h4>
+            <h4>What problem it solves</h4>
             <p id="ins-problem"></p>
           </div>
           <div class="detail-block">
-            <h4>Archivos y cifras reales</h4>
+            <h4>Files and real numbers</h4>
             <p class="mono" id="ins-files"></p>
           </div>
           <div class="detail-block">
-            <h4>En la versión genérica MIT (Fase 2)</h4>
+            <h4>In the generic MIT release (Phase 2)</h4>
             <p id="ins-mit"></p>
           </div>
         </aside>
@@ -653,12 +689,12 @@
       <div class="flow-card">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
           <div>
-            <h2 style="margin:0;font-size:1.15rem;">Qué ocurre en &lt; 1 segundo al abrir un agente en cualquier carpeta</h2>
-            <p style="margin:4px 0 0;color:var(--muted);font-size:0.88rem;">Recorre los 5 pasos del ciclo de vida de una sesión.</p>
+            <h2 style="margin:0;font-size:1.15rem;">What happens in &lt; 1 second when you open an agent in any folder</h2>
+            <p style="margin:4px 0 0;color:var(--muted);font-size:0.88rem;">Walk through the 5 steps of a session lifecycle.</p>
           </div>
           <div class="pill-group">
-            <button class="pill-btn" id="flow-prev">← Anterior</button>
-            <button class="pill-btn" id="flow-next">Siguiente →</button>
+            <button class="pill-btn" id="flow-prev">← Previous</button>
+            <button class="pill-btn" id="flow-next">Next →</button>
           </div>
         </div>
 
@@ -666,41 +702,41 @@
 
         <div class="step-stage">
           <div>
-            <span class="layer-tag tag-local" id="step-badge">Paso 1 de 5</span>
+            <span class="layer-tag tag-local" id="step-badge">Step 1 of 5</span>
             <h3 id="step-title" style="margin:8px 0 6px;"></h3>
             <p id="step-desc" style="margin:0;color:var(--soft);font-size:0.93rem;"></p>
           </div>
           <div class="detail-block" style="margin:0;">
-            <h4>Qué ejecuta el sistema por debajo</h4>
+            <h4>What the system runs under the hood</h4>
             <p class="mono" id="step-tech"></p>
           </div>
         </div>
       </div>
 
-      <h2 style="margin:0 0 12px;font-size:1.12rem;">Cómo logra el harness que Claude Code, Codex y agy trabajen igual</h2>
+      <h2 style="margin:0 0 12px;font-size:1.12rem;">How the harness gets Claude Code, Codex and agy to work the same way</h2>
       <div class="parity-grid">
         <div class="cli-card">
           <h3>Claude Code</h3>
           <div class="kv-list">
-            <div class="kv-item"><strong>Problema nativo</strong>Ignora AGENTS.md si hay un CLAUDE.md encima; guarda memoria por ruta local de máquina.</div>
-            <div class="kv-item"><strong>Solución del harness</strong>CLAUDE.md es solo un puntero <span class="mono">@AGENTS.md</span>; activa <span class="mono">claude-md-and-agents-md</span> y enlaza la memoria del proyecto por symlink.</div>
-            <div class="kv-item"><strong>MCP y Seguridad</strong>Registra MCP por carpeta (<span class="mono">--scope local</span>); reglas <span class="mono">deny/ask</span> y hook <span class="mono">SessionStart</span> (≤10K chars).</div>
+            <div class="kv-item"><strong>Native problem</strong>Ignores AGENTS.md if there is a CLAUDE.md above it; stores memory per local machine path.</div>
+            <div class="kv-item"><strong>Harness solution</strong>CLAUDE.md is only a pointer <span class="mono">@AGENTS.md</span>; enables <span class="mono">claude-md-and-agents-md</span> and symlinks project memory.</div>
+            <div class="kv-item"><strong>MCP and Security</strong>Registers MCP servers per folder (<span class="mono">--scope local</span>); <span class="mono">deny/ask</span> rules and <span class="mono">SessionStart</span> hook (≤10K chars).</div>
           </div>
         </div>
         <div class="cli-card">
           <h3>OpenAI Codex</h3>
           <div class="kv-list">
-            <div class="kv-item"><strong>Problema nativo</strong>Trunca silenciosamente AGENTS.md a 32 KiB; sin <span class="mono">.git</span> no sube por carpetas de Drive.</div>
-            <div class="kv-item"><strong>Solución del harness</strong>Sube <span class="mono">project_doc_max_bytes</span> a 256 KiB; fija <span class="mono">project_root_markers = [".git", "memoria/MEMORY.md"]</span>; apaga su memoria propia.</div>
-            <div class="kv-item"><strong>MCP y Seguridad</strong><span class="mono">codex-shim</span> enciende los MCP de la carpeta al arrancar; <span class="mono">agentes.rules</span> validado con <span class="mono">codex execpolicy check</span>.</div>
+            <div class="kv-item"><strong>Native problem</strong>Silently truncates AGENTS.md at 32 KiB; without <span class="mono">.git</span> it stops walking Drive folders.</div>
+            <div class="kv-item"><strong>Harness solution</strong>Raises <span class="mono">project_doc_max_bytes</span> to 256 KiB; sets <span class="mono">project_root_markers = [".git", "memoria/MEMORY.md"]</span>; disables its own memory.</div>
+            <div class="kv-item"><strong>MCP and Security</strong><span class="mono">codex-shim</span> turns on the folder's MCP servers at startup; <span class="mono">agentes.rules</span> validated with <span class="mono">codex execpolicy check</span>.</div>
           </div>
         </div>
         <div class="cli-card">
           <h3>Antigravity (agy)</h3>
           <div class="kv-list">
-            <div class="kv-item"><strong>Problema nativo</strong>Corta cada AGENTS.md a 24 KB, sin git no sube carpetas, tiene cupo fijo de skills y choca con nombres MCP &gt;64 chars.</div>
-            <div class="kv-item"><strong>Solución del harness</strong>Hook multi-chunk (45K por mensaje) inyecta toda la cascada; carpeta curada <span class="mono">skills-agy</span>; alias <span class="mono">nombre_agy</span>.</div>
-            <div class="kv-item"><strong>MCP y Seguridad</strong>Cortafuegos <span class="mono">PreToolUse</span> (~110 ms) usando el parser bash <span class="mono">shell.py</span>; <span class="mono">figma-puente</span> delega Figma a Codex.</div>
+            <div class="kv-item"><strong>Native problem</strong>Truncates each AGENTS.md at 24 KB, does not walk parent folders without git, has a fixed skill cap and chokes on MCP names &gt;64 chars.</div>
+            <div class="kv-item"><strong>Harness solution</strong>Multi-chunk hook (45K per message) injects the whole cascade; curated <span class="mono">skills-agy</span> folder; <span class="mono">nombre_agy</span> alias.</div>
+            <div class="kv-item"><strong>MCP and Security</strong><span class="mono">PreToolUse</span> firewall (~110 ms) using the <span class="mono">shell.py</span> bash parser; <span class="mono">figma-puente</span> delegates Figma to Codex.</div>
           </div>
         </div>
       </div>
@@ -711,101 +747,101 @@
       <div class="bench-hero">
         <div class="score-card">
           <div class="label" style="color:var(--local);font-weight:700;font-size:0.8rem;text-transform:uppercase;">harness-jump v0.1.0</div>
-          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">Las mismas instrucciones, memoria y reglas para Claude Code, agy y Codex, en varias máquinas y proyectos. Su bucle de mejora es determinista y no ejecuta agentes.</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">The same instructions, memory and rules for Claude Code, agy and Codex, across multiple machines and projects. Its improvement loop is deterministic and does not run agents.</div>
         </div>
         <div class="score-card">
           <div class="label" style="color:var(--google);font-weight:700;font-size:0.8rem;text-transform:uppercase;">google-research/harness2 · commit 6868817</div>
-          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">Mejora el harness de un agente para cada tarea de un benchmark: propone con un modelo y prueba con rollouts de agentes. Apache-2.0, de Google LLC.</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">Improves an agent's harness for each task in a benchmark: proposes changes with a model and tests them with agent rollouts. Apache-2.0, by Google LLC.</div>
         </div>
         <div class="score-card">
-          <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">Sin notas</div>
-          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">No resuelven el mismo problema, así que aquí no hay puntuaciones: solo qué hace cada uno. El detalle, con el archivo de cada función, está en docs/benchmark-vs-google.md.</div>
+          <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">No scores</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">They do not solve the same problem, so there are no scores here: only what each one does. The full breakdown, with the file for each feature, is in docs/benchmark-vs-google.md.</div>
         </div>
       </div>
 
       <div class="controls-bar">
-        <span style="font-size:0.82rem;color:var(--muted);">Haz clic en una fila para ver el detalle</span>
+        <span style="font-size:0.82rem;color:var(--muted);">Click a row to see details</span>
       </div>
 
       <div class="dim-list" id="dim-list"></div>
 
       <div class="note-box">
-        <strong>Sin afiliación:</strong> harness-jump es un proyecto personal, sin relación con Google ni con Google Research. Las partes que derivan de harness2 siguen con su licencia Apache-2.0 y están en <span class="mono">third_party/harness2/</span>. harness2 se leyó como texto en el commit <span class="mono">6868817</span>, el 12-dic-2026.
+        <strong>No affiliation:</strong> harness-jump is a personal project with no relationship to Google or Google Research. Parts derived from harness2 keep their Apache-2.0 licence and live in <span class="mono">third_party/harness2/</span>. harness2 was read as text at commit <span class="mono">6868817</span>, on 12 Dec 2026.
       </div>
     </section>
 
     <!-- TAB 4: ROADMAP & CLEANUP -->
     <section id="tab-roadmap" class="panel">
-      <h2 style="margin:0 0 12px;font-size:1.15rem;">Ruta de evolución: de gran sistema personal a harness Open Source de referencia</h2>
+      <h2 style="margin:0 0 12px;font-size:1.15rem;">Evolution path: from a large personal system to a reference open-source harness</h2>
       <div class="roadmap-grid">
         <div class="stage-card">
-          <div class="stage-score">ANTES</div>
-          <h3 style="margin:6px 0;">Sistema en Producción</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Base operativa en las máquinas del autor (Chromebooks y un Mac) sobre Google Drive.</p>
+          <div class="stage-score">BEFORE</div>
+          <h3 style="margin:6px 0;">Production System</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Working setup on the author's machines (Chromebooks and a Mac) over Google Drive.</p>
           <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
-            <li>4 repos separados</li>
-            <li>64 referencias personales</li>
-            <li>Sin wizard init ni demo offline</li>
+            <li>4 separate repos</li>
+            <li>64 personal references</li>
+            <li>No init wizard or offline demo</li>
           </ul>
         </div>
         <div class="stage-card">
-          <div class="stage-score">FASE A ✅</div>
-          <h3 style="margin:6px 0;">Release Limpia MIT</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Extracción a un repo propio, <span class="mono">elchamoluso/harness-jump</span>, con escaneo de privacidad antes de publicar.</p>
+          <div class="stage-score">PHASE A ✅</div>
+          <h3 style="margin:6px 0;">Clean MIT Release</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Extracted to its own repo, <span class="mono">elchamoluso/harness-jump</span>, with a privacy scan before publishing.</p>
           <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
             <li><span class="mono">SurfaceSpec</span> + <span class="mono">runmark.py</span> + <span class="mono">envguard.py</span></li>
-            <li>Reglas externas en <span class="mono">Cerebro/rules.json</span></li>
+            <li>External rules in <span class="mono">Cerebro/rules.json</span></li>
             <li><span class="mono">templates/brain/</span> + <span class="mono">agentes init</span> + <span class="mono">demo</span></li>
           </ul>
         </div>
         <div class="stage-card">
-          <div class="stage-score">FASE B ✅</div>
-          <h3 style="margin:6px 0;">Validador, Subagentes &amp; Ledger</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Validación estática multi-superficie, subagentes declarativos y trazabilidad JSONL.</p>
+          <div class="stage-score">PHASE B ✅</div>
+          <h3 style="margin:6px 0;">Validator, Subagents &amp; Ledger</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Multi-surface static validation, declarative subagents and JSONL traceability.</p>
           <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
             <li><span class="mono">agentes validar</span> (hooks, skills, <span class="mono">compile()</span>)</li>
             <li><span class="mono">sub_agents/*/AGENT.md</span> + <span class="mono">reviewer</span></li>
-            <li><span class="mono">agentes ledger</span> + scrub en <span class="mono">codex-shim</span></li>
+            <li><span class="mono">agentes ledger</span> + scrub in <span class="mono">codex-shim</span></li>
           </ul>
         </div>
         <div class="stage-card highlight">
-          <div class="stage-score">FASES C–D ✅</div>
-          <h3 style="margin:6px 0;">Harnessing Científico &amp; CI</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Evaluación conductual desacoplada, Experience Reflector y CI en GitHub Actions.</p>
+          <div class="stage-score">PHASES C–D ✅</div>
+          <h3 style="margin:6px 0;">Scientific Harnessing &amp; CI</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Decoupled behavioural evaluation, Experience Reflector and CI on GitHub Actions.</p>
           <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
-            <li><span class="mono">agentes eval</span> (<span class="mono">None</span> en fallo técnico)</li>
+            <li><span class="mono">agentes eval</span> (<span class="mono">None</span> on technical error)</li>
             <li><span class="mono">agentes reflexionar</span> + <span class="mono">EXPERIENCE.md</span></li>
-            <li>Tests, demo y evals en la CI</li>
+            <li>Tests, demo and evals in CI</li>
           </ul>
         </div>
       </div>
 
-      <h2 style="margin:0 0 12px;font-size:1.15rem;">Limpieza de datos personales antes de publicar</h2>
+      <h2 style="margin:0 0 12px;font-size:1.15rem;">Personal data cleanup before publishing</h2>
       <div class="cleanup-grid">
         <div class="cleanup-card">
-          <h3 style="margin:0 0 6px;font-size:1rem;">1. Reglas y puentes externalizados</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Se extrajeron los 4 puntos de configuración personal a archivos declarativos y variables de entorno:</p>
+          <h3 style="margin:0 0 6px;font-size:1rem;">1. Externalised rules and bridges</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">The 4 personal configuration points were extracted to declarative files and environment variables:</p>
           <div>
             <span class="code-tag">Cerebro/rules.json</span>
             <span class="code-tag">AGENTES_FIGMA_SERVERS</span>
             <span class="code-tag">codex-shim (scrub S1)</span>
           </div>
-          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Estado: completado en Fases A–B con pruebas unitarias dedicadas.</p>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Status: completed in Phases A–B with dedicated unit tests.</p>
         </div>
         <div class="cleanup-card">
-          <h3 style="margin:0 0 6px;font-size:1rem;">2. Plantillas neutras listas para Drive</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Todo ejemplo personal pasó a plantillas genéricas reproducibles mediante <span class="mono">agentes init --brain-template</span>:</p>
+          <h3 style="margin:0 0 6px;font-size:1rem;">2. Neutral templates ready for Drive</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Every personal example became generic reproducible templates via <span class="mono">agentes init --brain-template</span>:</p>
           <div>
             <span class="code-tag">templates/brain/AGENTS.md</span>
             <span class="code-tag">sub_agents/reviewer/AGENT.md</span>
             <span class="code-tag">evals/starter.json</span>
           </div>
-          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Estado: validado con <span class="mono">agentes validar --surface all --strict</span> (0 errores, 0 avisos).</p>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Status: validated with <span class="mono">agentes validar --surface all --strict</span> (0 errors, 0 warnings).</p>
         </div>
         <div class="cleanup-card">
-          <h3 style="margin:0 0 6px;font-size:1rem;">3. Escaneo estricto: 0 coincidencias</h3>
-          <p style="font-size:0.86rem;color:var(--soft);">Auditoría completa sobre código, binarios, módulos (<span class="mono">gws-cuentas</span> y <span class="mono">graphify-global</span>), plantillas, docs y tests.</p>
-          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Resultado: <strong>0</strong> emails, <strong>0</strong> nombres propios o clientes, <strong>0</strong> rutas privadas y <strong>0</strong> secretos.</p>
+          <h3 style="margin:0 0 6px;font-size:1rem;">3. Strict scan: 0 matches</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Full audit across code, binaries, modules (<span class="mono">gws-cuentas</span> and <span class="mono">graphify-global</span>), templates, docs and tests.</p>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Result: <strong>0</strong> emails, <strong>0</strong> personal or client names, <strong>0</strong> private paths and <strong>0</strong> secrets.</p>
         </div>
       </div>
     </section>
@@ -815,225 +851,225 @@
     (function () {
       const NODES = {
         cerebro: {
-          tag: "Capa 1 · La Nube",
+          tag: "Layer 1 · The Cloud",
           tagClass: "tag-cloud",
-          title: "Unidad Cerebro (Plano de Control)",
-          lead: "El cerebro central compartido en Google Drive. Contiene las reglas globales, el mapa de proyectos, el catálogo de herramientas MCP y las fichas de cada ordenador.",
-          problem: "Evita que tengas que configurar cada PC desde cero o repetir reglas en cada carpeta.",
+          title: "Cerebro Drive (Control Plane)",
+          lead: "The central shared brain on Google Drive. Holds global rules, the project map, the MCP tool catalogue and the cards for each computer.",
+          problem: "Saves you from configuring every PC from scratch or repeating rules in every folder.",
           files: "Cerebro/AGENTS.md (16 KB) · Cerebro/proyectos.json · Cerebro/mcp.json · Cerebro/maquinas/*.md · Cerebro/handoffs.md",
-          mit: "Se incluirá una carpeta lista para copiar llamada templates/brain/ con ejemplos genéricos (Workspace, Study, Personal) y rules.json configurable."
+          mit: "Ships with a ready-to-copy folder called templates/brain/ containing generic examples (Workspace, Study, Personal) and a configurable rules.json."
         },
         unidades: {
-          tag: "Capa 1 · La Nube",
+          tag: "Layer 1 · The Cloud",
           tagClass: "tag-cloud",
-          title: "Unidades de Proyecto (SharedDrives)",
-          lead: "Cada área grande de tu vida o trabajo es una Unidad compartida con reglas en cascada (raíz -> departamento/curso -> tarea) y su propia carpeta de memoria y handoffs.",
-          problem: "Separa contextos de clientes, agencia y formación sin mezclar memorias, e incluso permite Unidades satélite (@Proyecto) para grupos.",
-          files: "<Unidad>/AGENTS.md (<20 KB) · CLAUDE.md (puntero) · memoria/MEMORY.md (<17 KB) · memoria/handoffs/",
-          mit: "Cualquier usuario podrá declarar sus propias Unidades en projects.json con globs de trabajo y patrones de carpetas de material."
+          title: "Project Drives (Shared Drives)",
+          lead: "Each major area of your life or work is a Shared Drive with cascading rules (root -> department/course -> task) and its own memory and handoffs folder.",
+          problem: "Separates client, agency and study contexts without mixing memories, and even supports satellite drives (@Proyecto) for groups.",
+          files: "<Drive>/AGENTS.md (<20 KB) · CLAUDE.md (pointer) · memoria/MEMORY.md (<17 KB) · memoria/handoffs/",
+          mit: "Any user can declare their own Drives in projects.json with work globs and material-folder patterns."
         },
         mydrive: {
-          tag: "Capa 1 · La Nube",
+          tag: "Layer 1 · The Cloud",
           tagClass: "tag-cloud",
-          title: "My Drive y Silos Aislados",
-          lead: "Tu espacio personal lleva su propia memoria separada del sistema. Las carpetas críticas (ej. finanzas) pueden declararse como «silos» para que su memoria nunca se mezcle.",
-          problem: "Protege privacidad y evita contaminar el contexto general con datos sensibles.",
+          title: "My Drive and Isolated Silos",
+          lead: "Your personal space keeps its own memory separate from the system. Critical folders (e.g. finance) can be declared as “silos” so their memory never mixes.",
+          problem: "Protects privacy and prevents sensitive data from polluting the general context.",
           files: "MyDrive/memoria/ · proyectos.json -> silos: ['finanzas/cuentas']",
-          mit: "Conservado intacto en el esquema projects.example.json como patrón recomendado para datos sensibles."
+          mit: "Kept intact in the projects.example.json schema as the recommended pattern for sensitive data."
         },
         maquina: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "Ficha de Máquina (maquina.conf)",
-          lead: "Archivo único por ordenador en ~/.config/agentes/maquina.conf que indica dónde está montado Google Drive y qué agentes están autorizados.",
-          problem: "ChromeOS, Linux y macOS montan Drive en rutas distintas y tienen capacidades distintas (ej. permisos por RGPD).",
+          title: "Machine Card (maquina.conf)",
+          lead: "A single file per computer at ~/.config/agentes/maquina.conf stating where Google Drive is mounted and which agents are allowed.",
+          problem: "ChromeOS, Linux and macOS mount Drive at different paths and have different capabilities (e.g. GDPR restrictions).",
           files: "~/.config/agentes/maquina.conf · lib/agentes/maquina.py · ficha.py",
-          mit: "Un wizard «agentes init» detectará automáticamente el sistema operativo y montajes de Drive para generar maquina.conf sin editarlo a mano."
+          mit: "An “agentes init” wizard automatically detects the OS and Drive mounts to generate maquina.conf without manual editing."
         },
         agentes_core: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "agentes (Motor Core)",
-          lead: "Motor en Python puro (0 dependencias externas) que sincroniza reglas, ejecuta el hook SessionStart, audita la Drive entera, inicia carpetas nuevas y corre mantenimiento cada 2h.",
-          problem: "Mantiene coherentes a Claude Code, Codex y agy sin escribir configuraciones ejecutables dentro de Google Drive.",
-          files: "lib/agentes/ (Python, sin dependencias) · 3 binarios · tests unitarios y una demo de 10 comprobaciones",
-          mit: "Extraído a un repositorio propio (MIT; tres archivos con partes derivadas de harness2 bajo Apache-2.0) con Python 3.9+, SurfaceSpec, validar, ledger, eval y reflexionar."
+          title: "agentes (Core Engine)",
+          lead: "Pure Python engine (0 external dependencies) that syncs rules, runs the SessionStart hook, audits the whole Drive, initialises new folders and runs maintenance every 2h.",
+          problem: "Keeps Claude Code, Codex and agy in sync without writing executable config files inside Google Drive.",
+          files: "lib/agentes/ (Python, zero dependencies) · 3 binaries · unit tests and a 10-check demo",
+          mit: "Extracted into its own repository (MIT; three files with parts derived from harness2 under Apache-2.0) with Python 3.9+, SurfaceSpec, validar, ledger, eval and reflexionar."
         },
         gws_cuentas: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "gws-cuentas (Multicuenta Google)",
-          lead: "Selecciona automáticamente qué cuenta Google usan gws, gcloud, gsutil, bq y clasp según la carpeta en la que estás trabajando.",
-          problem: "gws, gcloud y clasp usan estado global y se pisan entre cuentas personales, de estudios y de empresa.",
-          files: "bin/cuenta-shim · bin/gcuenta (también estado, con los registros de gcloud, y purgar) · lib/cuentas.sh (Bash) · 0 refs personales",
-          mit: "Incluido como modules/gws-cuentas/ (MIT), módulo opcional; el repo suelto se retiró."
+          title: "gws-cuentas (Multi-Account Google)",
+          lead: "Automatically selects which Google account gws, gcloud, gsutil, bq and clasp use based on the folder you are working in.",
+          problem: "gws, gcloud and clasp use global state and overwrite one another across personal, study and business accounts.",
+          files: "bin/cuenta-shim · bin/gcuenta (also estado, with gcloud logs, and purgar) · lib/cuentas.sh (Bash) · 0 personal refs",
+          mit: "Included as modules/gws-cuentas/ (MIT), an optional module; the standalone repo was retired."
         },
         graphify: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "graphify-global (Grafos sin LLM)",
-          lead: "Construye mapas estructurales de código (~40 lenguajes) y Markdown usando tree-sitter local, guardando la caché fuera de Drive y bloqueando llamadas a LLM.",
-          problem: "El graphify original ensucia Drive con graphify-out/ e intenta invocar Claude/LLM por su cuenta.",
-          files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (Bash) · 0 refs personales",
-          mit: "Incluido como modules/graphify-global/, módulo opcional de indexado, con 0 referencias personales."
+          title: "graphify-global (LLM-Free Graphs)",
+          lead: "Builds structural maps of code (~40 languages) and Markdown using local tree-sitter, storing the cache outside Drive and blocking LLM calls.",
+          problem: "The original graphify clutters Drive with graphify-out/ and tries to invoke Claude/LLMs on its own.",
+          files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (Bash) · 0 personal refs",
+          mit: "Included as modules/graphify-global/, an optional indexing module, with 0 personal references."
         },
         rutas_jump: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "rutas-jump (Atajos y dashboard de carpetas)",
-          lead: "Escanea las raíces de la Drive y del home y genera atajos cd-* para cada carpeta; un dashboard local, solo en 127.0.0.1, enseña el árbol y copia rutas y comandos.",
-          problem: "En una Drive grande las rutas son largas y cambian cada vez que se reorganizan las carpetas, y cuesta navegarlas a mano en la terminal.",
-          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · config.js · generate-dashboard.js · serve-dashboard.js · UI precompilada en ui/",
-          mit: "Incluido como modules/rutas-jump/ con su historia (git subtree), MIT; todas sus suites de tests (tests/ejecutar.sh) corren en la CI."
+          title: "rutas-jump (Shortcuts and folder dashboard)",
+          lead: "Scans Drive and home roots to generate cd-* shortcuts for every folder; a local dashboard, on 127.0.0.1 only, displays the tree and copies paths and commands.",
+          problem: "In a large Drive, paths are long and change whenever folders are reorganised, making them tedious to navigate by hand in the terminal.",
+          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · config.js · generate-dashboard.js · serve-dashboard.js · prebuilt UI in ui/",
+          mit: "Included as modules/rutas-jump/ with its history (git subtree), MIT; all of its test suites (tests/ejecutar.sh) run in CI."
         },
         skillspector: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "skillspector (El escáner del guardián)",
-          lead: "SkillSpector de NVIDIA escanea cada skill antes de que llegue a un agente: «agentes skill instalar», que solo lanza el usuario, instala lo que pasa, y «sincronizar» escanea las nuevas o cambiadas antes de repartirlas a Codex y agy.",
-          problem: "Una skill de terceros es código y texto que el agente obedece: puede llevarse variables, claves o instrucciones escondidas, y con «npx skills» o un plugin entra sin que nadie la mire.",
-          files: "lib/agentes/guardian.py · modules/skillspector/install.sh (uv, Python 3.13, versión fijada) · reglas de instalación en reglas.py",
-          mit: "El escáner es de NVIDIA (Apache-2.0) y no se copia: install.sh lo baja de PyPI con su versión fijada. El módulo y el guardián, MIT."
+          title: "skillspector (The guardian's scanner)",
+          lead: "NVIDIA's SkillSpector scans every skill before it reaches an agent: “agentes skill instalar”, run only by the user, installs what passes, and “sincronizar” scans new or changed ones before mirroring them to Codex and agy.",
+          problem: "A third-party skill is code and text the agent obeys: it can exfiltrate variables, keys or hidden instructions, and with “npx skills” or a plugin it lands without anyone inspecting it.",
+          files: "lib/agentes/guardian.py · modules/skillspector/install.sh (uv, Python 3.13, pinned version) · install rules in reglas.py",
+          mit: "The scanner is by NVIDIA (Apache-2.0) and is not vendored: install.sh downloads it from PyPI at its pinned version. The module and guardian are MIT."
         },
         security_audit: {
-          tag: "Capa 2 · Motor Local",
+          tag: "Layer 2 · Local Engine",
           tagClass: "tag-local",
-          title: "security-audit (Auditoría de seguridad)",
-          lead: "La skill de Cloudflare convierte a Claude Code o a Codex en un auditor: revisa cada unidad del repo, comprueba cada hallazgo con un segundo agente y da el ataque, el impacto y el arreglo. Nunca corre sola, y antes de lanzar agentes dice lo que costará.",
-          problem: "Antes de publicar una app o la web de un cliente, una revisión de seguridad a mano es lenta, y una skill de terceros instalada con cp -r puede cambiar sin que nadie la mire.",
-          files: "modules/security-audit/install.sh · COMMIT (el commit fijado) · agentes skill instalar|quitar (guardian.py, solo el usuario) · su copia para Codex (codex.COPIAS)",
-          mit: "La skill es de Cloudflare (MIT) y no se copia en el repo: install.sh la baja de GitHub en el commit fijado. El módulo, MIT."
+          title: "security-audit (Security audit)",
+          lead: "Cloudflare's skill turns Claude Code or Codex into an auditor: it inspects each unit of the repo, verifies each finding with a second agent and reports the attack, impact and fix. It never runs on its own, and states the cost before launching agents.",
+          problem: "Before publishing an app or a client's website, a manual security review is slow, and a third-party skill installed with cp -r can change without anyone noticing.",
+          files: "modules/security-audit/install.sh · COMMIT (the pinned commit) · agentes skill instalar|quitar (guardian.py, user only) · its copy for Codex (codex.COPIAS)",
+          mit: "The skill is by Cloudflare (MIT) and is not vendored in the repo: install.sh downloads it from GitHub at the pinned commit. The module is MIT."
         },
         cortafuegos: {
-          tag: "Capa 3 · Escudos",
+          tag: "Layer 3 · Shields",
           tagClass: "tag-shield",
-          title: "Cortafuegos & Parser real de Bash",
-          lead: "Analiza cada comando antes de ejecutarse (incluso comillas, heredocs, subshells y eval) para bloquear acceso a secretos, logins directos y envíos de correo sin revisión.",
-          problem: "Las instrucciones en texto no son controles reales: bajo permisos relajados los agentes ejecutan comandos peligrosos si nadie los frena.",
+          title: "Firewall & Real Bash Parser",
+          lead: "Parses every command before execution (including quotes, heredocs, subshells and eval) to block access to secrets, direct logins and unreviewed email sends.",
+          problem: "Plain-text instructions are not real controls: under relaxed approvals, agents run dangerous commands if nothing stops them.",
           files: "lib/agentes/shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py",
-          mit: "Reglas de ejemplo externas en Cerebro/rules.json (0 reglas privadas en código; defaults genéricos seguros)."
+          mit: "External example rules in Cerebro/rules.json (0 private rules in code; safe generic defaults)."
         },
         shims: {
-          tag: "Capa 3 · Escudos",
+          tag: "Layer 3 · Shields",
           tagClass: "tag-shield",
-          title: "Shims y Cepos 000",
-          lead: "Envoltorios en ~/.local/bin delante del PATH real. Ponen la cuenta correcta, encienden los MCP de Codex solo para la carpeta actual y bloquean credenciales globales sin protección.",
-          problem: "Evita que un agente se salte el aislamiento de cuentas o cargue 20 servidores MCP innecesarios en cada carpeta.",
-          files: "codex-shim · cuenta-shim · graphify-shim · cepos ~/.config/gws (chmod 000)",
-          mit: "Se mantienen tal cual con rutas genéricas y pruebas automatizadas en sandbox."
+          title: "Shims and 000 Locks",
+          lead: "Wrappers in ~/.local/bin ahead of the real PATH. They set the right account, enable Codex MCP servers only for the current folder and lock down unprotected global credentials.",
+          problem: "Prevents an agent from bypassing account isolation or loading 20 unnecessary MCP servers in every folder.",
+          files: "codex-shim · cuenta-shim · graphify-shim · 000 locks ~/.config/gws (chmod 000)",
+          mit: "Kept as is with generic paths and automated sandbox tests."
         },
         puentes: {
-          tag: "Capa 3 · Puentes",
+          tag: "Layer 3 · Bridges",
           tagClass: "tag-shield",
-          title: "Puentes entre Agentes",
-          lead: "Resuelve limitaciones de cada proveedor: agy llama a Codex/Claude para usar el MCP de Figma (figma-puente), y Claude puede delegar tareas acotadas a agy (agy-plugin-cc).",
-          problem: "Permite aprovechar las fortalezas de cada modelo/herramienta sin romper el aislamiento de proyectos.",
+          title: "Agent Bridges",
+          lead: "Works around each provider's limitations: agy calls Codex/Claude to use the Figma MCP (figma-puente), and Claude can delegate bounded tasks to agy (agy-plugin-cc).",
+          problem: "Lets you use each model and tool's strengths without breaking project isolation.",
           files: "bin/figma-puente · ~/dev/agy-plugin-cc",
-          mit: "En figma-puente se externaliza la lista de servidores Figma a variable de entorno (FIGMA_PUENTE_SERVERS) o config, bajo envguard.scrub_env()."
+          mit: "In figma-puente the list of Figma servers is externalised to an environment variable (FIGMA_PUENTE_SERVERS) or config, under envguard.scrub_env()."
         },
         claude: {
-          tag: "Capa 4 · Operarios",
+          tag: "Layer 4 · Workers",
           tagClass: "tag-agent",
           title: "Claude Code",
-          lead: "Recibe punteros CLAUDE.md, memoria compartida por symlink nativo, servidores MCP registrados por carpeta (--scope local) y hook SessionStart.",
-          problem: "Sin esto, Claude ignora AGENTS.md cuando hay un CLAUDE.md encima y fragmenta su memoria por ruta local.",
+          lead: "Gets CLAUDE.md pointers, shared memory via native symlink, folder-scoped MCP servers (--scope local) and the SessionStart hook.",
+          problem: "Without this, Claude ignores AGENTS.md when a CLAUDE.md exists above it and fragments its memory by local path.",
           files: "lib/agentes/claude.py · ~/.claude/settings.json",
-          mit: "100% genérico; funciona en Linux, macOS y ChromeOS."
+          mit: "100% generic; works on Linux, macOS and ChromeOS."
         },
         codex: {
-          tag: "Capa 4 · Operarios",
+          tag: "Layer 4 · Workers",
           tagClass: "tag-agent",
           title: "OpenAI Codex",
-          lead: "Eleva el tope de documentos de 32 KiB a 256 KiB, marca los proyectos en Drive como raíces válidas y traduce las prohibiciones a reglas execpolicy verificadas.",
-          problem: "Codex trunca AGENTS.md en silencio a 32 KiB y no sube por carpetas que no son un repo git.",
+          lead: "Raises the document cap from 32 KiB to 256 KiB, marks Drive projects as valid roots and compiles bans into verified execpolicy rules.",
+          problem: "Codex silently truncates AGENTS.md at 32 KiB and does not walk up folders that are not a git repo.",
           files: "lib/agentes/codex.py · ~/.codex/config.toml · ~/.codex/rules/agentes.rules",
-          mit: "En codex.py:357,367 se valida execpolicy contra una regla genérica del catálogo (gws auth login), y codex-shim limpia claves ajenas."
+          mit: "At codex.py:357,367 execpolicy is validated against a generic catalogue rule (gws auth login), and codex-shim scrubs foreign keys."
         },
         agy: {
-          tag: "Capa 4 · Operarios",
+          tag: "Layer 4 · Workers",
           tagClass: "tag-agent",
           title: "Antigravity (agy)",
-          lead: "Compensa la ausencia de subida de carpetas inyectando la cascada en bloques de 45K, cura una carpeta de skills dentro de su cupo y corre el cortafuegos PreToolUse.",
-          problem: "agy corta archivos a 24 KB, falla con skills sin campo name: y pierde herramientas si mcp_<srv>_<tool> pasa de 64 caracteres.",
+          lead: "Compensates for not walking parent folders by injecting the cascade in 45K chunks, curates a skills folder within its cap and runs the PreToolUse firewall.",
+          problem: "agy truncates files at 24 KB, fails on skills without a name: field and drops tools if mcp_<srv>_<tool> exceeds 64 characters.",
           files: "lib/agentes/hook.py · instalar.py · ~/.local/share/agentes/skills-agy",
-          mit: "Totalmente genérico; la lista de plugins excluidos se mantiene configurable."
+          mit: "Fully generic; the list of excluded plugins stays configurable."
         }
       };
 
       const STEPS = [
         {
-          title: "1. Entras en cualquier ordenador y carpeta",
-          desc: "Abres Claude Code, Codex o agy dentro de una carpeta de tu Google Drive o de ~/dev. No necesitas configurar nada en esa carpeta.",
-          tech: "Entrada: pwd -P + ~/.config/agentes/maquina.conf + Cerebro/proyectos.json"
+          title: "1. You open any computer and folder",
+          desc: "You launch Claude Code, Codex or agy inside a folder on your Google Drive or in ~/dev. You do not need to configure anything in that folder.",
+          tech: "Input: pwd -P + ~/.config/agentes/maquina.conf + Cerebro/proyectos.json"
         },
         {
-          title: "2. El hook SessionStart arma el contexto (< 1 s)",
-          desc: "Sin llamadas lentas a la red, el hook identifica el proyecto, recoge la cascada de AGENTS.md desde la raíz hasta tu carpeta, enlaza o inyecta la memoria y avisa de los handoffs abiertos.",
-          tech: "agentes hook <cli> + gcuenta hook + grafo hook -> chunks seguros por límite de CLI"
+          title: "2. The SessionStart hook builds context (< 1 s)",
+          desc: "With no slow network calls, the hook identifies the project, collects the AGENTS.md cascade from the root down to your folder, links or injects memory and announces open handoffs.",
+          tech: "agentes hook <cli> + gcuenta hook + grafo hook -> safe chunks per CLI limit"
         },
         {
-          title: "3. Pides trabajo y los shims enrutan herramientas",
-          desc: "Si el agente necesita Google Workspace, gcloud o MCPs de esa carpeta, los shims eligen la cuenta Google correcta y encienden solo los servidores MCP autorizados allí.",
-          tech: "cuenta-shim (GCUENTA / prefijo más largo) + codex-shim (-c mcp_servers.<n>.enabled=true)"
+          title: "3. You ask for work and shims route tools",
+          desc: "If the agent needs Google Workspace, gcloud or that folder's MCP servers, the shims pick the right Google account and turn on only the MCP servers authorised there.",
+          tech: "cuenta-shim (GCUENTA / longest prefix) + codex-shim (-c mcp_servers.<n>.enabled=true)"
         },
         {
-          title: "4. El cortafuegos frena acciones peligrosas",
-          desc: "Antes de ejecutar Bash o herramientas sensibles, shell.py y execpolicy inspeccionan redirecciones, subshells y rutas: bloquean ~/secrets, logins directos y envío real de correos.",
-          tech: "agy PreToolUse (110ms) · Codex agentes.rules · Claude deny/ask · cepos 000"
+          title: "4. The firewall stops risky actions",
+          desc: "Before running Bash or sensitive tools, shell.py and execpolicy inspect redirections, subshells and paths: they block ~/secrets, direct logins and real email sending.",
+          tech: "agy PreToolUse (110ms) · Codex agentes.rules · Claude deny/ask · 000 locks"
         },
         {
-          title: "5. El aprendizaje vuelve a la nube (Drive)",
-          desc: "Las decisiones duraderas actualizan AGENTS.md o memoria/ en Drive, y el trabajo a medias queda en memoria/handoffs/. Cuando cambies de PC, retomas exactamente donde lo dejaste.",
-          tech: "agentes mantener (cron cada 2h) actualiza Cerebro/handoffs.md + backup local 30 días"
+          title: "5. Learnings flow back to the cloud (Drive)",
+          desc: "Durable decisions update AGENTS.md or memoria/ on Drive, and unfinished work stays in memoria/handoffs/. When you switch PCs, you pick up right where you left off.",
+          tech: "agentes mantener (cron every 2h) updates Cerebro/handoffs.md + 30-day local backup"
         }
       ];
 
       const FEATURES = [
-        { name: "Instrucciones en cascada por carpeta",
-          hj: "sí: un AGENTS.md por nivel, con CLAUDE.md como puntero.",
-          h2: "parcial: un AGENTS.md por árbol de harness, para una tarea." },
-        { name: "Tope del texto que se carga siempre",
-          hj: "sí: avisa con los topes de agy (24.000 bytes por archivo) y de Codex (la suma de la cascada; sincronizar lo sube a 256 KiB).",
-          h2: "sí: lo limita a 8.000 para Codex, porque va entero en cada turno." },
-        { name: "Un disparador para cada skill",
-          hj: "sí: validar lo comprueba y --arreglar añade la línea a AGENTS.md (la idea es de harness2).",
-          h2: "sí: lo repara solo, sin pasar del tope." },
-        { name: "Cortafuegos de órdenes de shell",
-          hj: "parcial: en agy, un analizador de Bash revisa cada orden; en Codex, reglas execpolicy y un hook.",
-          h2: "no trae uno: un harness puede llevar sus propios hooks; en opencode limita las carpetas que se leen fuera del espacio de trabajo, y su README avisa de que el ejecutor tiene red sin restricciones." },
-        { name: "El sandbox de Codex",
-          hj: "lo respeta por defecto; solo se apaga en las máquinas que lo piden (sandbox_codex|apagar).",
-          h2: "lo apaga siempre." },
-        { name: "Memoria entre sesiones",
-          hj: "sí: dos niveles, índice MEMORY.md y handoffs.",
-          h2: "parcial: una biblioteca de harnesses adoptados por dominio." },
-        { name: "Filtro de secretos antes de escribir",
-          hj: "sí: tacha claves y tokens en el ledger, el reflector y EXPERIENCE.md; validar avisa.",
-          h2: "no busca secretos en lo que escribe: vigila que no lleguen a un modelo los archivos con las respuestas del benchmark, y quita las claves de API del entorno." },
-        { name: "Propuestas y su prueba",
-          hj: "parcial: plantillas, una nota por señal, probadas con una suite determinista; no ejecuta agentes.",
-          h2: "sí: las escribe un modelo y se prueban con rollouts de agentes, en paralelo." },
-        { name: "Cuándo se adopta una propuesta",
-          hj: "solo si la suite mide una mejora; EXPERIENCE.md guarda la lección (cue, lesson, evidence, confidence) o NO_ENTRY.",
-          h2: "cuando un modelo elige su salida como la mejor, sin saber de qué candidato es; después escribe un veredicto por componente (helped, hurt, no observed effect o confounded) y como mucho una lección con el mismo esquema." },
-        { name: "Modos",
-          hj: "isolated (cada propuesta, sola contra la base) y sequential (cada una sobre las ya adoptadas), una detrás de otra.",
-          h2: "parallel, de anchura (k candidatos generales y k del dominio, y k composiciones), y sequential, de profundidad (k pasos de proponer, probar y componer); los rollouts van en paralelo." },
-        { name: "Evaluación",
-          hj: "sí: agentes eval, fallo técnico = None, juez externo opcional; en secuencia.",
-          h2: "sí: el juez puntúa la salida de un agente; un fallo suyo es None." },
-        { name: "Superficies declarativas (SurfaceSpec)",
-          hj: "sí: claude, agy y codex (los campos derivan de harness2).",
-          h2: "sí: codex y opencode." },
-        { name: "Varias máquinas y proyectos",
-          hj: "sí: maquina.conf por máquina, Google Drive en ChromeOS y macOS, o una carpeta local.",
-          h2: "no: no es su propósito." },
-        { name: "MCP por carpeta",
-          hj: "sí: un catálogo con alcance por carpetas para los tres CLIs.",
-          h2: "no." },
-        { name: "Instalación",
-          hj: "install.sh o pipx; Python 3.9+, sin dependencias.",
-          h2: "pip; Python 3.12 o 3.13." },
+        { name: "Cascading instructions per folder",
+          hj: "yes: one AGENTS.md per level, with CLAUDE.md as a pointer.",
+          h2: "partial: one AGENTS.md per harness tree, for a single task." },
+        { name: "Cap on always-loaded text",
+          hj: "yes: warns against agy's cap (24,000 bytes per file) and Codex's cap (sum of the cascade; sincronizar raises it to 256 KiB).",
+          h2: "yes: caps it at 8,000 for Codex, since it is sent in full on every turn." },
+        { name: "A trigger for every skill",
+          hj: "yes: validar checks it and --arreglar adds the line to AGENTS.md (the idea comes from harness2).",
+          h2: "yes: repairs it automatically without exceeding the cap." },
+        { name: "Shell command firewall",
+          hj: "partial: in agy, a Bash parser checks every command; in Codex, execpolicy rules and a hook.",
+          h2: "none built in: a harness can ship its own hooks; in opencode it limits folders read outside the workspace, and its README warns that the runner has unrestricted network access." },
+        { name: "Codex sandbox",
+          hj: "respected by default; only disabled on machines that ask for it (sandbox_codex|apagar).",
+          h2: "always disabled." },
+        { name: "Cross-session memory",
+          hj: "yes: two levels, MEMORY.md index and handoffs.",
+          h2: "partial: a library of adopted harnesses per domain." },
+        { name: "Secret redaction before writing",
+          hj: "yes: redacts keys and tokens in the ledger, the reflector and EXPERIENCE.md; validar warns.",
+          h2: "does not scan its outputs for secrets: watches that benchmark answer files do not reach a model, and strips API keys from the environment." },
+        { name: "Proposals and how they are tested",
+          hj: "partial: templates, one note per signal, tested with a deterministic suite; does not run agents.",
+          h2: "yes: written by a model and tested with parallel agent rollouts." },
+        { name: "When a proposal is adopted",
+          hj: "only if the suite measures an improvement; EXPERIENCE.md records the lesson (cue, lesson, evidence, confidence) or NO_ENTRY.",
+          h2: "when a model picks its output as the best without knowing which candidate produced it; then writes a per-component verdict (helped, hurt, no observed effect or confounded) and at most one lesson in the same schema." },
+        { name: "Modes",
+          hj: "isolated (each proposal alone against the baseline) and sequential (each on top of already adopted ones), one after another.",
+          h2: "parallel, for breadth (k general and k domain candidates, plus k compositions), and sequential, for depth (k propose-probe-compose steps); rollouts run in parallel." },
+        { name: "Evaluation",
+          hj: "yes: agentes eval, technical error = None, optional external judge; runs sequentially.",
+          h2: "yes: the judge scores an agent's output; a judge failure is None." },
+        { name: "Declarative surfaces (SurfaceSpec)",
+          hj: "yes: claude, agy and codex (the fields derive from harness2).",
+          h2: "yes: codex and opencode." },
+        { name: "Multiple machines and projects",
+          hj: "yes: maquina.conf per machine, Google Drive on ChromeOS and macOS, or a local folder.",
+          h2: "no: not its purpose." },
+        { name: "MCP per folder",
+          hj: "yes: one catalogue scoped by folders for all three CLIs.",
+          h2: "No." },
+        { name: "Installation",
+          hj: "install.sh or pipx; Python 3.9+, zero dependencies.",
+          h2: "pip; Python 3.12 or 3.13." },
       ];
 
       // Tabs
@@ -1087,7 +1123,7 @@
       STEPS.forEach(function (s, idx) {
         var btn = document.createElement("button");
         btn.className = "step-chip" + (idx === 0 ? " active" : "");
-        btn.innerHTML = '<span class="step-num">Paso ' + (idx + 1) + '</span><span class="step-name">' + s.title.replace(/^\d+\.\s*/, "") + '</span>';
+        btn.innerHTML = '<span class="step-num">Step ' + (idx + 1) + '</span><span class="step-name">' + s.title.replace(/^\d+\.\s*/, "") + '</span>';
         btn.addEventListener("click", function () { renderStep(idx); });
         rail.appendChild(btn);
       });
@@ -1097,7 +1133,7 @@
         document.querySelectorAll(".step-chip").forEach(function (el, i) {
           el.classList.toggle("active", i === currentStep);
         });
-        document.getElementById("step-badge").textContent = "Paso " + (currentStep + 1) + " de " + STEPS.length;
+        document.getElementById("step-badge").textContent = "Step " + (currentStep + 1) + " of " + STEPS.length;
         document.getElementById("step-title").textContent = s.title;
         document.getElementById("step-desc").textContent = s.desc;
         document.getElementById("step-tech").textContent = s.tech;
@@ -1106,7 +1142,7 @@
       document.getElementById("flow-next").addEventListener("click", function () { renderStep(currentStep + 1); });
       renderStep(0);
 
-      // Comparación de funciones (sin notas)
+      // Feature comparison (no scores)
       var dimList = document.getElementById("dim-list");
       FEATURES.forEach(function (item) {
         var row = document.createElement("div");

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import sys
@@ -43,7 +44,7 @@ agentes — el mismo contexto, la misma memoria y las mismas reglas para Claude 
   agentes memoria enlazar [--ensayo]   la memoria de Claude de cada carpeta → la de su proyecto (symlink)
   agentes maquina [--escribir|--ruta]  la ficha de esta máquina (con --escribir, en Cerebro/maquinas/<id>.md;
                                        con --ruta, solo dónde va, sin escribir nada)
-  agentes sincronizar [--ensayo]       genera las reglas globales de Claude, agy y Codex desde el Cerebro
+  agentes sincronizar [--ensayo|--diff] genera las reglas globales de Claude, agy y Codex desde el Cerebro
   agentes iniciar <ruta> [--forzar] [--sin-mcp]
                                        una carpeta de trabajo con su AGENTS.md y su puntero (la crea si no existe)
   agentes mantener [--ensayo]          lo que hace el temporizador: borradores, punteros, memoria, MCP y reglas
@@ -126,6 +127,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                        help="solo dice dónde va la ficha (sale con 1 si no encuentra el Cerebro); no escribe nada")
     elif orden == "sincronizar":
         ap.add_argument("--ensayo", action="store_true", help="dice qué cambiaría, sin escribir")
+        ap.add_argument("--diff", action="store_true",
+                        help="como --ensayo, y además enseña el texto que cambiaría en las reglas de cada agente")
     elif orden == "memoria revisar":
         ap.add_argument("--proyecto")
         ap.add_argument("--arreglar", action="store_true", help="añade al índice las notas que faltan y quita las rotas")
@@ -405,7 +408,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if orden == "maquina":
         return _maquina(maquina, a.escribir, a.ruta)
     if orden == "sincronizar":
-        return _sincronizar(maquina, a.ensayo)
+        return _sincronizar(maquina, a.ensayo or a.diff, a.diff)
     if orden.startswith("skill "):
         return _skill(maquina, orden, a)
     if orden == "memoria revisar":
@@ -542,7 +545,7 @@ def _skill(maquina, orden: str, a) -> int:
         return 2
 
 
-def _sincronizar(maquina, ensayo: bool) -> int:
+def _sincronizar(maquina, ensayo: bool, diff: bool = False) -> int:
     t0 = time.monotonic()
     fallos = 0
     from . import guardian
@@ -575,6 +578,11 @@ def _sincronizar(maquina, ensayo: bool) -> int:
         elif ensayo:
             antes = len((c.antes or "").encode("utf-8"))
             print(f"~ {c.agente}: {bonita(c.ruta)} cambiaría ({antes} → {bytes_} bytes)")
+            if diff:                   # para revisarlas antes de aplicarlas: el texto, no solo los bytes
+                for linea in difflib.unified_diff((c.antes or "").splitlines(keepends=True),
+                                                  c.despues.splitlines(keepends=True),
+                                                  fromfile=bonita(c.ruta), tofile=f"{bonita(c.ruta)} (nuevo)"):
+                    print(linea, end="" if linea.endswith("\n") else "\n")
         else:
             generar.escribir(c)
             print(f"✓ {c.agente}: {bonita(c.ruta)} ({bytes_} bytes)")

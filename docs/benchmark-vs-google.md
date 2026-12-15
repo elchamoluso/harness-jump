@@ -1,101 +1,104 @@
-# harness-jump y harness2: comparación de funciones
+# harness-jump and harness2: feature comparison
 
-Este documento compara **harness-jump v0.1.0** (este repositorio) con **[google-research/harness2](https://github.com/google-research/harness2)**
-en el commit `6868817`, leído como texto el 12-dic-2026.
+*English · [Español](benchmark-vs-google.es.md) · [Português](benchmark-vs-google.pt-PT.md)*
 
-**Sin afiliación.** harness-jump es un proyecto personal y no tiene ninguna relación con Google ni con Google Research.
-harness2 es de Google LLC, con licencia Apache-2.0. Hay partes de tres archivos de harness-jump que derivan de
-harness2 y siguen con su licencia. Las detalla [`third_party/harness2/README.md`](../third_party/harness2/README.md).
+This document compares **harness-jump v0.1.0** (this repository) with **[google-research/harness2](https://github.com/google-research/harness2)**
+at commit `6868817`, read as text on 12 Dec 2026.
 
-**Qué es cada uno.** No resuelven el mismo problema:
+**No affiliation.** harness-jump is a personal project and has no relationship with Google or Google Research. harness2
+belongs to Google LLC under the Apache-2.0 licence. Parts of three files in harness-jump are derived from harness2 and
+remain under its licence. They are detailed in [`third_party/harness2/README.md`](../third_party/harness2/README.md).
 
-- **harness2** ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) mejora el harness de un agente para cada
-  tarea de un benchmark. Un modelo propone cambios y se prueban con rollouts de agentes de verdad. Otro modelo elige la
-  mejor salida sin saber de qué candidato es, y se adopta el árbol que la produjo. Está hecho para evaluar (JobBench,
-  LAB, WorkBuddy-Bench) y necesita Python 3.12 o 3.13.
-- **harness-jump** reparte las mismas instrucciones, la misma memoria y las mismas reglas entre Claude Code, agy y
-  Codex, en varias máquinas y proyectos, desde una cascada de `AGENTS.md`. Su bucle de mejora es pequeño y
-  determinista. Funciona con Python 3.9 o más, sin dependencias.
+**What each one is.** They do not solve the same problem:
 
-No hay notas ni puntuaciones. Una versión anterior de este documento las tenía, pero eran una valoración del autor,
-sin método reproducible. Ahora hay una tabla de funciones, con el archivo donde está cada una.
+- **harness2** ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) improves an agent's harness for each task of a
+  benchmark. One model proposes changes and they are tested with rollouts of real agents. Another model picks the best
+  output without knowing which candidate produced it, and the tree that produced it is adopted. It is built for
+  evaluation (JobBench, LAB, WorkBuddy-Bench) and needs Python 3.12 or 3.13.
+- **harness-jump** distributes the same instructions, the same memory and the same rules across Claude Code, agy and
+  Codex, on multiple machines and projects, from a cascade of `AGENTS.md` files. Its improvement loop is small and
+  deterministic. It runs on Python 3.9 or later, with zero dependencies.
+
+There are no grades or scores. An earlier version of this document had them, but they were the author's own judgement,
+with no reproducible method. Now there is a feature table, with the file where each feature lives.
 
 ---
 
-## Tabla de funciones
+## Feature table
 
-**sí** = lo hace · **parcial** = lo hace en parte (se explica) · **no** = no lo hace.
+**yes** = does it · **partial** = does it in part (explained) · **no** = does not do it.
 
-| Función | harness-jump | harness2 |
+| Feature | harness-jump | harness2 |
 |---|---|---|
-| Instrucciones en cascada por carpeta | **sí**: un `AGENTS.md` por nivel, con `CLAUDE.md` como puntero (`generar.py`, `hook.py`) | **parcial**: un `AGENTS.md` por árbol de harness, para una tarea |
-| Tope del texto que se carga siempre | **sí**: lo comprueba y avisa. agy corta cada archivo a 24.000 bytes. En Codex mira la suma de la cascada: 32 KiB por defecto, y `sincronizar` sube `project_doc_max_bytes` a 256 KiB (`validar.check_always_on`, `codex.py`) | **sí**: lo limita a 8.000 para Codex, porque `AGENTS.md` va entero en cada turno y Codex lo corta a 32.768 bytes (`substrate/codex.py:39-46`) |
-| Un disparador para cada skill | **sí**: `agentes validar` lo comprueba, y `--arreglar` añade a `AGENTS.md` una línea por cada skill que no lo tiene, sin pasar del tope y enseñando el diff (`validar.arreglar_triggers`; la idea es de harness2) | **sí**: lo repara solo, sin pasar del tope (`core/tree.py:192-213`) |
-| Cortafuegos de órdenes de shell | **parcial**: en agy, un analizador de Bash revisa cada orden antes de ejecutarla (`shell.py`, `cortafuegos.py`, hook `PreToolUse`). En Codex, reglas `execpolicy` validadas con `codex execpolicy check` y un hook. Claude Code usa sus propios permisos | **no** trae uno. Un harness puede llevar sus propios hooks, que se validan (`substrate/codex.py:58-59`). En opencode limita las carpetas que se leen fuera del espacio de trabajo (`substrate/opencode.py:277-285`). Su README avisa de que el ejecutor tiene red sin restricciones (`README.md:166-171`) |
-| El sandbox de Codex | **lo respeta** por defecto. Se apaga solo en las máquinas que lo piden (`sandbox_codex\|apagar`), y entonces lo que queda son las reglas `execpolicy` y el hook | **lo apaga** siempre: `--dangerously-bypass-approvals-and-sandbox` (`substrate/codex.py:166`) |
-| Variables de entorno sensibles | **sí**: `agentes env-exec` las quita antes de lanzar una herramienta (`envguard.py`, derivado de harness2). `figma-puente` lo usa. `codex-shim` tiene su propia lista en bash, que hay que mantener a la par | **sí**: `scrub_env` (`config.py`) |
-| Memoria entre sesiones | **sí**: dos niveles (la del sistema y la de cada proyecto), un índice `MEMORY.md` y `handoffs/` (`memoria.py`) | **parcial**: una biblioteca de harnesses adoptados por dominio, con su `INDEX.md` (`core/library.py:15-24`) |
-| Filtro de secretos antes de escribir | **sí**: tacha claves y tokens con forma conocida en el ledger, el reflector y `EXPERIENCE.md`, y `agentes validar` avisa si encuentra uno (`secretos.py`) | **no**: no busca secretos en lo que escribe. Lo que vigila, antes de que un contexto llegue a un modelo, es que no lleve los archivos con las respuestas del benchmark (`assert_no_leak_paths`, `core/context.py:399-400`). Las claves de API las quita del entorno (`scrub_env`) |
-| Propuestas de mejora | **parcial**: plantillas, una nota de memoria por cada señal del ledger, de las evals, de la validación o de los handoffs (`reflexionar.proponer`). No hay un modelo que proponga | **sí**: las escribe un modelo (`core/proposer.py`, `core/recursion.py`) |
-| Prueba de cada propuesta | **parcial**: en una copia del harness, con la validación estática y una suite determinista (cortafuegos, hook y validación). No ejecuta ningún agente | **sí**: rollouts de agentes sobre la tarea, en paralelo (`core/recursion.py:314-351`) |
-| Cuándo se adopta una propuesta | **solo si la suite mide una mejora**. Lo demás queda como «sin efecto observado», «empeora», «sin medir» o «descartada» (`reflexionar._evaluar_sandbox`) | cuando un modelo elige su salida como la mejor de las finales, sin saber de qué candidato es cada una (`core/selection.py`) |
-| Modos | `isolated` (cada propuesta, sola contra la base) y `sequential` (cada una sobre las ya adoptadas). Las dos van una detrás de otra. `parallel`, el nombre de antes, es ahora un alias de `isolated` | `parallel`, de anchura: k candidatos generales y k del dominio, y k composiciones con la misma evidencia. `sequential`, de profundidad: k pasos de proponer, probar y componer, uno sobre otro (`README.md:141-158`, `core/recursion.py`) |
-| Registro de experiencia | **sí**: cada vuelta va a `EXPERIENCE.md`, con lo que se midió y como mucho una lección (cue, lesson, evidence y confidence) o `NO_ENTRY`, y un índice de lecciones arriba (`reflexionar.py`). La idea y el esquema vienen de harness2, pero los textos son propios | **sí**: por cada componente que cambió, un veredicto leído en las trayectorias (*helped*, *hurt*, *no observed effect* o *confounded*), y como mucho una lección con el mismo esquema, o `NO_ENTRY`. Se guarda junto al árbol adoptado (`core/prompts.py:1122-1160`, `core/library.py:15-24`) |
-| Evaluación | **sí**: `agentes eval`, con tareas deterministas y un juez externo opcional (`judge_cmd`). Un fallo técnico cuenta como `None`, nunca como 0. Admite varios rollouts y `--compare`. Las tareas van en secuencia (`evaluar.py`) | **sí**: el juez puntúa la salida de un agente, y un fallo suyo es `None`, nunca 0 (`core/judge.py:17`) |
-| Superficies declarativas (`SurfaceSpec`) | **sí**: claude, agy y codex (`surface.py`; los campos derivan de harness2) | **sí**: codex y opencode (`substrate/codex.py`, `substrate/opencode.py`) |
-| Varias máquinas y proyectos | **sí**: un `maquina.conf` por máquina y las rutas de Google Drive en ChromeOS y macOS. Normaliza los nombres a NFC. `agentes init --drive` también admite una carpeta local, sin Google Drive (`maquina.py`, `onboarding.py`) | **no**: no es su propósito |
-| MCP por carpeta | **sí**: un catálogo `mcp.json` con alcance por carpetas, adaptado a los tres CLIs (`nombre_agy` corta los nombres largos para agy) y encendido por carpeta en Codex (`mcp.py`, `bin/codex-shim`) | **no** |
-| Diagnóstico de la instalación | **sí**: `agentes doctor [--json]`, con el remedio de cada fallo y las versiones de los CLIs con las que se probó (`doctor.py`, `versiones.py`) | **parcial**: `harness2-check` revisa un benchmark instalado antes de ejecutarlo, y `harness2-setup` lo instala (`cli/check.py`, `cli/setup.py`) |
-| Demo sin credenciales | **sí**: `agentes demo`, con 10 comprobaciones de la instalación en un sandbox (`demo.py`) | **sí**: `harness2-demo` ejecuta los dos modos de recursión con editores deterministas y ejecuciones reales de Python, sin credenciales de modelos (`cli/demo.py`, `README.md:93-94`) |
-| Instalación | `bootstrap.sh`, un solo comando que clona y lo instala todo; `./install.sh` desde un clon, o `pipx install`. Sin dependencias, Python 3.9 o más (`pyproject.toml`) | `pip`, con Python 3.12 o 3.13. Tiene extras opcionales (`pyproject.toml`) |
-| Versión de Codex | probado con codex-cli 0.163 (`versiones.py`) | fija la 0.144.6 (`config.py:159`) |
+| Cascading instructions per folder | **yes**: one `AGENTS.md` per level, with `CLAUDE.md` as a pointer (`generar.py`, `hook.py`) | **partial**: one `AGENTS.md` per harness tree, for a single task |
+| Cap on always-loaded text | **yes**: checks it and warns. agy cuts each file at 24,000 bytes. For Codex it checks the sum of the cascade: 32 KiB by default, and `sincronizar` raises `project_doc_max_bytes` to 256 KiB (`validar.check_always_on`, `codex.py`) | **yes**: caps it at 8,000 for Codex, because `AGENTS.md` goes in full on every turn and Codex cuts it at 32,768 bytes (`substrate/codex.py:39-46`) |
+| A trigger for every skill | **yes**: `agentes validar` checks it, and `--arreglar` adds a line to `AGENTS.md` for each skill that lacks one, without exceeding the cap and showing the diff (`validar.arreglar_triggers`; the idea comes from harness2) | **yes**: repairs it automatically, without exceeding the cap (`core/tree.py:192-213`) |
+| Shell command firewall | **partial**: in agy, a Bash parser reviews every command before running it (`shell.py`, `cortafuegos.py`, `PreToolUse` hook). In Codex, `execpolicy` rules validated with `codex execpolicy check` and a hook. Claude Code uses its own permissions | **no**, it does not ship one. A harness can carry its own hooks, which are validated (`substrate/codex.py:58-59`). In opencode it restricts which folders can be read outside the workspace (`substrate/opencode.py:277-285`). Its README warns that the executor has unrestricted network access (`README.md:166-171`) |
+| Codex sandbox | **respects it** by default. It is turned off only on machines that ask for it (`sandbox_codex\|apagar`), leaving the `execpolicy` rules and the hook in place | **turns it off** always: `--dangerously-bypass-approvals-and-sandbox` (`substrate/codex.py:166`) |
+| Sensitive environment variables | **yes**: `agentes env-exec` strips them before launching a tool (`envguard.py`, derived from harness2). `figma-puente` uses it. `codex-shim` has its own list in bash, which must be kept in sync | **yes**: `scrub_env` (`config.py`) |
+| Cross-session memory | **yes**: two levels (system and per-project), a `MEMORY.md` index and `handoffs/` (`memoria.py`) | **partial**: a library of adopted harnesses per domain, with its `INDEX.md` (`core/library.py:15-24`) |
+| Secret filter before writing | **yes**: redacts keys and tokens with known formats in the ledger, the reflector and `EXPERIENCE.md`, and `agentes validar` warns if it finds one (`secretos.py`) | **no**: does not scan for secrets in what it writes. What it checks, before context reaches a model, is that it does not contain the benchmark answer files (`assert_no_leak_paths`, `core/context.py:399-400`). API keys are stripped from the environment (`scrub_env`) |
+| Improvement proposals | **partial**: templates, one memory note per signal from the ledger, evals, validation or handoffs (`reflexionar.proponer`). No model proposes changes | **yes**: written by a model (`core/proposer.py`, `core/recursion.py`) |
+| Testing each proposal | **partial**: in a copy of the harness, with static validation and a deterministic suite (firewall, hook and validation). Runs no agent | **yes**: agent rollouts on the task, in parallel (`core/recursion.py:314-351`) |
+| When a proposal is adopted | **only if the suite measures an improvement**. Everything else stays as «sin efecto observado», «empeora», «sin medir» or «descartada» (`reflexionar._evaluar_sandbox`) | when a model picks its output as the best of the final outputs, without knowing which candidate produced each one (`core/selection.py`) |
+| Modes | `isolated` (each proposal alone against the baseline) and `sequential` (each on top of already adopted ones). Both run one after another. `parallel`, the previous name, is now an alias for `isolated` | `parallel`, breadth-first: k general candidates and k domain candidates, and k compositions with the same evidence. `sequential`, depth-first: k steps of proposing, probing and composing, one on top of another (`README.md:141-158`, `core/recursion.py`) |
+| Experience log | **yes**: each run goes to `EXPERIENCE.md`, with what was measured and at most one lesson (cue, lesson, evidence and confidence) or `NO_ENTRY`, plus a lesson index at the top (`reflexionar.py`). The idea and schema come from harness2, but the wording is original | **yes**: for each component that changed, a verdict read from the trajectories (*helped*, *hurt*, *no observed effect* or *confounded*), and at most one lesson with the same schema, or `NO_ENTRY`. Saved alongside the adopted tree (`core/prompts.py:1122-1160`, `core/library.py:15-24`) |
+| Evaluation | **yes**: `agentes eval`, with deterministic tasks and an optional external judge (`judge_cmd`). A technical failure counts as `None`, never as 0. Supports multiple rollouts and `--compare`. Tasks run sequentially (`evaluar.py`) | **yes**: the judge scores an agent's output, and a judge failure is `None`, never 0 (`core/judge.py:17`) |
+| Declarative surfaces (`SurfaceSpec`) | **yes**: claude, agy and codex (`surface.py`; the fields are derived from harness2) | **yes**: codex and opencode (`substrate/codex.py`, `substrate/opencode.py`) |
+| Multiple machines and projects | **yes**: one `maquina.conf` per machine and Google Drive paths on ChromeOS and macOS. Normalises names to NFC. `agentes init --drive` also accepts a local folder, without Google Drive (`maquina.py`, `onboarding.py`) | **no**: not its purpose |
+| Per-folder MCP | **yes**: an `mcp.json` catalog scoped by folders, adapted to all three CLIs (`nombre_agy` shortens long names for agy) and enabled per folder in Codex (`mcp.py`, `bin/codex-shim`) | **no** |
+| Installation diagnostics | **yes**: `agentes doctor [--json]`, with the fix for each issue and the CLI versions it was tested against (`doctor.py`, `versiones.py`) | **partial**: `harness2-check` checks an installed benchmark before running it, and `harness2-setup` installs it (`cli/check.py`, `cli/setup.py`) |
+| Demo without credentials | **yes**: `agentes demo`, with 10 checks of the installation in a sandbox (`demo.py`) | **yes**: `harness2-demo` runs both recursion modes with deterministic editors and real Python executions, without model credentials (`cli/demo.py`, `README.md:93-94`) |
+| Installation | `bootstrap.sh`, a single command that clones and installs everything; `./install.sh` from a clone, or `pipx install`. Zero dependencies, Python 3.9 or later (`pyproject.toml`) | `pip`, with Python 3.12 or 3.13. Has optional extras (`pyproject.toml`) |
+| Codex version | tested with codex-cli 0.163 (`versiones.py`) | pins 0.144.6 (`config.py:159`) |
 
 ---
 
-## Lo que harness-jump toma de harness2
+## What harness-jump takes from harness2
 
-- **Código derivado, con licencia Apache-2.0:**
-  - la marca de ejecución completa (`runmark.py`);
-  - los campos de `SurfaceSpec` y `normalize_rel` (`surface.py`);
-  - el nombre y la firma de `scrub_env` (`envguard.py`).
+- **Derived code, under the Apache-2.0 licence:**
+  - the completion run mark (`runmark.py`);
+  - the `SurfaceSpec` fields and `normalize_rel` (`surface.py`);
+  - the name and signature of `scrub_env` (`envguard.py`).
 
-  Cada archivo lo dice en su cabecera, y los cambios están en [`third_party/harness2/README.md`](../third_party/harness2/README.md).
-- **Ideas, sin su código:**
-  - un fallo técnico de evaluación es `None` y no 0;
-  - lo que una propuesta no toca se hereda del harness;
-  - los nombres *Propose → Probe → Compose*;
-  - el esquema de la lección (cue, lesson, evidence, confidence) con `NO_ENTRY`;
-  - reparar los disparadores de las skills sin pasar del tope.
+  Each file states this in its header, and the changes are listed in
+  [`third_party/harness2/README.md`](../third_party/harness2/README.md).
+- **Ideas, without its code:**
+  - a technical evaluation failure is `None` and not 0;
+  - whatever a proposal does not touch is inherited from the harness;
+  - the *Propose → Probe → Compose* naming;
+  - the lesson schema (cue, lesson, evidence, confidence) with `NO_ENTRY`;
+  - repairing skill triggers without exceeding the cap.
 
-## Lo que harness2 hace y harness-jump no
+## What harness2 does that harness-jump does not
 
-- Proponer con un modelo y probar con agentes de verdad: harness-jump no ejecuta ningún agente para medir.
-- Lanzar rollouts y propuestas en paralelo.
-- Guardar el árbol entero que se adoptó para cada tarea, en una biblioteca por dominio.
-- Elegir la mejor salida con un modelo que no sabe de qué candidato es cada una.
-- Escribir qué efecto tuvo en la ejecución cada componente que cambió, leyendo las trayectorias, y marcar como
-  *confounded* lo que no se puede atribuir. harness-jump solo mide cuánto cambia la puntuación con cada propuesta, que
-  toca siempre un solo archivo.
+- Propose changes with a model and test with real agents: harness-jump runs no agent to measure.
+- Launch rollouts and proposals in parallel.
+- Save the entire tree adopted for each task, in a per-domain library.
+- Pick the best output with a model that does not know which candidate produced each one.
+- Record what effect each changed component had on execution by reading the trajectories, and mark as *confounded* what
+  cannot be attributed. harness-jump only measures how much the score changes with each proposal, which always touches
+  a single file.
 
-## Lo que harness-jump hace y harness2 no
+## What harness-jump does that harness2 does not
 
-- Revisar cada orden de shell antes de ejecutarla, en agy, y llevar reglas `execpolicy` a Codex.
-- Mantener las mismas reglas, la misma memoria y el mismo catálogo de MCP en tres CLIs y en varias máquinas, desde
-  Google Drive o desde una carpeta local.
-- Respetar el sandbox de Codex por defecto.
+- Review every shell command before running it, in agy, and bring `execpolicy` rules to Codex.
+- Keep the same rules, the same memory and the same MCP catalog across three CLIs and multiple machines, from Google
+  Drive or a local folder.
+- Respect the Codex sandbox by default.
 
 ---
 
-## Fuentes
+## Sources
 
-Todas consultadas el 12-dic-2026:
+All consulted on 12 Dec 2026:
 
-- El código de harness2, en el commit `6868817`, leído como texto. Las rutas de la tabla con `:línea` son de ese commit.
+- The harness2 codebase, at commit `6868817`, read as text. The paths in the table with `:línea` are from that commit.
 - https://github.com/google-research/harness2
-- https://github.com/google-research/veriharness ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)): no se compara aquí.
+- https://github.com/google-research/veriharness ([arXiv:2610.00972](https://arxiv.org/abs/2610.00972)): not compared here.
 - https://arxiv.org/abs/2610.14224
 
-**Qué se ha probado.** El código de harness-jump se prueba en la CI, en Ubuntu 24.04 con Python 3.9, 3.11 y 3.13, y
-el paquete se construye e instala con Python 3.9 y 3.13. Los tests también se han pasado en ChromeOS con Linux
-(Debian 13, Python 3.13). Las rutas de macOS tienen tests, pero este repositorio no se ha probado en un Mac. Los
-recuentos de tests están en la [salida de la CI](https://github.com/elchamoluso/harness-jump/actions/workflows/ci.yml), no copiados a mano.
+**What has been tested.** The harness-jump codebase is tested in CI on Ubuntu 24.04 with Python 3.9, 3.11 and 3.13, and
+the package is built and installed with Python 3.9 and 3.13. The tests have also been run on ChromeOS with Linux
+(Debian 13, Python 3.13). The macOS paths have tests, but this repository has not been tested on a Mac. The test counts
+are in the [CI output](https://github.com/elchamoluso/harness-jump/actions/workflows/ci.yml), not copied by hand.

@@ -80,6 +80,15 @@ agentes_() { python3 -I "$DIR/bin/agentes" "$@" </dev/null; }
 
 hay_terminal() { { : </dev/tty; } 2>/dev/null; }
 
+citar() { # los argumentos, listos para pegarlos en una terminal: lo que lleva espacios u otros signos, entre comillas
+    local a salida=""
+    for a in "$@"; do
+        case $a in "" | *[!A-Za-z0-9_./,:=@%+-]*) a="'$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'" ;; esac
+        salida="$salida${salida:+ }$a"
+    done
+    printf '%s' "$salida"
+}
+
 # Los módulos que ya tiene esta máquina ($REGISTRO, uno por línea), separados por comas.
 apuntados() {
     [ -f "$REGISTRO" ] || return 0
@@ -139,6 +148,7 @@ main() {
         shift
     done
     case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
+    case $DRIVE in "~") DRIVE=$HOME ;; "~/"*) DRIVE=$HOME/${DRIVE#"~/"} ;; esac    # «~/…» entre comillas
     case $DRIVE in "" | /*) ;; *) DRIVE=$PWD/$DRIVE ;; esac
     CONF=${AGENTES_MAQUINA_CONF:-$HOME/.config/agentes/maquina.conf}
     REGISTRO=$(dirname "$CONF")/modulos     # los módulos de esta máquina
@@ -146,6 +156,10 @@ main() {
     PEDIDOS=$(ordenar_modulos "$MODULOS")
     MODULOS=$(ordenar_modulos "$MODULOS,$(apuntados)")
     [ "$ENSAYO" = si ] && paso "ensayo: no cambio nada"
+    if [ -n "$DRIVE" ] && [ ! -d "$DRIVE" ]; then
+        if [ "$BRAIN" = si ]; then nota "--drive: $DRIVE no existe; --brain-template la creará"
+        else nota "--drive: $DRIVE no existe"; fi
+    fi
 
     # 1. Lo que hace falta
     command -v git >/dev/null || fallo "falta git"
@@ -227,9 +241,9 @@ main() {
         [ -n "$SOLO_ENCARGOS" ] && init_args+=(--solo-encargos "$SOLO_ENCARGOS")
         [ -n "$SIN_AGY" ] && init_args+=(--sin-agy "$SIN_AGY")
         if [ "$ENSAYO" = si ]; then
-            paso "crearía $CONF con «agentes init${init_args[*]+ ${init_args[*]}}»"
+            paso "crearía $CONF con «agentes init $(citar "${init_args[@]}")»"
         else
-            paso "agentes init${init_args[*]+ ${init_args[*]}}"
+            [ ${#init_args[@]} -eq 0 ] && paso "agentes init" || paso "agentes init $(citar "${init_args[@]}")"
             agentes_ init ${init_args[@]+"${init_args[@]}"} || fallo "agentes init falló"
         fi
     else
@@ -239,9 +253,12 @@ main() {
             nota "--agentes, --solo-encargos y --sin-agy no se aplican: cámbialos en ${CONF} (agentes|, solo_encargos|, sin_agy|) y repite"
         if [ ${#init_args[@]} -gt 0 ]; then
             if [ "$ENSAYO" = si ]; then
-                paso "agentes init ${init_args[*]} (solo le añadiría la Drive si le falta, y rellenaría el Cerebro)"
+                local que=""
+                [ -z "$DRIVE" ] || que="solo le añadiría la Drive si le falta"
+                [ "$BRAIN" != si ] || que="${que:+$que, y }rellenaría el Cerebro con lo que le falte de la plantilla"
+                paso "agentes init $(citar "${init_args[@]}") ($que)"
             else
-                paso "agentes init ${init_args[*]}"
+                paso "agentes init $(citar "${init_args[@]}")"
                 agentes_ init "${init_args[@]}" || fallo "agentes init falló"
             fi
         fi
@@ -292,7 +309,8 @@ main() {
     paso "agentes sincronizar --ensayo"
     if ! agentes_ sincronizar --ensayo; then
         nota "«agentes sincronizar» todavía no puede (arriba, el porqué), así que no escribo nada en tus agentes."
-        nota "Si aún no tienes Cerebro, repite con --brain-template (y con --drive <carpeta>, si no usas Google Drive)."
+        [ -n "$ficha" ] ||
+            nota "Si aún no tienes Cerebro, repite con --brain-template (y con --drive <carpeta>, si no usas Google Drive)."
         SINCRONIZAR=no_puede
     fi
     if [ "$ENSAYO" = si ] || [ "$SINCRONIZAR" = no_puede ]; then
@@ -305,7 +323,7 @@ main() {
                 local respuesta=""
                 printf '¿Aplico estos cambios (las reglas y los hooks de tus agentes)? [s/N] ' >/dev/tty
                 read -r respuesta </dev/tty || true
-                case $respuesta in s | S | si | sí | Si | Sí | y | Y | yes) SINCRONIZAR=si ;; esac
+                case $respuesta in s | S | si | sí | Si | Sí | SI | SÍ | sim | Sim | SIM | y | Y | yes | Yes | YES) SINCRONIZAR=si ;; esac
             else
                 nota "no hay terminal para preguntarte: no los escribo (repite con --si, o «agentes sincronizar»)"
             fi
@@ -324,7 +342,9 @@ main() {
     fi
     paso "agentes doctor"
     if agentes_ doctor; then
-        paso "listo"
+        [ "$ENSAYO" = si ] && paso "fin del ensayo: no he cambiado nada" || paso "listo"
+    elif [ "$ENSAYO" = si ]; then
+        paso "fin del ensayo: no he cambiado nada (arriba, lo que «agentes doctor» echa en falta hoy)"
     else
         paso "instalado; arriba, lo que «agentes doctor» echa en falta y cómo arreglar cada cosa"
     fi

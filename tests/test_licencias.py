@@ -32,7 +32,7 @@ class Licencias(unittest.TestCase):
                     self.assertIn(trozo, cabecera)
 
     def test_el_aviso_nombra_los_tres_archivos(self):
-        for rel in ("third_party/harness2/README.md", "README.md", "README.es.md"):
+        for rel in ("third_party/harness2/README.md", "README.md", "README.es.md", "README.pt-PT.md"):
             texto = leer(rel)
             with self.subTest(rel=rel):
                 for derivado in DERIVADOS:

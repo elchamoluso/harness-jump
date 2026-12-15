@@ -1,5 +1,7 @@
 # Components
 
+*English · [Español](components.es.md) · [Português](components.pt-PT.md)*
+
 The pieces the 7777 panel and the Chrome extension share. They live in `tokens/components/components.css`
 (and in the bundle, `tokens/harness-jump.css`), use only semantic tokens, and work in light and dark with no
 extra code. Wrap a view in `.hj-app` for the base styles. See them live in `design/index.html`.

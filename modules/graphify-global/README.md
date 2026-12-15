@@ -1,7 +1,10 @@
 # graphify-global
 
-[graphify](https://github.com/Graphify-Labs/graphify) en **todos** mis proyectos a la vez: repos de
-`~/dev` y carpetas de Google Drive. Funciona **sin LLM** y **sin escribir nada dentro de Drive**.
+*English · [Español](README.es.md) · [Português](README.pt-PT.md)*
+
+[graphify](https://github.com/Graphify-Labs/graphify) across **all** my projects at once: repos in
+`~/dev` and Google Drive folders. It runs **without an LLM** and **without writing anything inside
+Drive**.
 
 ```
 ~/dev/<repo>/…                          → grafo en <repo>/graphify-out (ignorado por git)
@@ -9,129 +12,133 @@
 todos juntos                            → ~/.graphify/global-graph.json
 ```
 
-Los agentes lo usan sin que se lo pidas: al empezar la sesión, un hook dice si la carpeta tiene grafo,
-cuántos nodos tiene y cómo consultarlo. En Claude es el hook SessionStart (`grafo hook`); agy y Codex lo
-reciben dentro del hook de harness-jump. Desde el 2026-10-17 **no hay avisos antes de cada herramienta**:
-el «MANDATORY: run graphify query» antes de cada Read, Grep o búsqueda le hacía dar pasos de más al modelo,
-y en la Drive el grafo no cubre PDF ni Google Docs. Las reglas de uso están en las reglas comunes del
-Cerebro (`Cerebro/AGENTS.md`, núcleo de harness-jump).
+Agents use it without you asking: at session start, a hook reports whether the folder has a graph,
+how many nodes it has, and how to query it. In Claude this is the SessionStart hook (`grafo hook`);
+agy and Codex receive it inside harness-jump's hook. Since 2026-10-17 **there are no reminders
+before every tool call**: the "MANDATORY: run graphify query" notice before every Read, Grep, or
+search was making the model take extra steps, and on Drive the graph does not cover PDFs or Google
+Docs. The usage rules live in the shared rules of the brain (`Cerebro/AGENTS.md`, harness-jump's
+core).
 
-## Por qué no basta con graphify tal cual
+## Why graphify out of the box is not enough
 
-- **`graphify claude install` va proyecto a proyecto.** Escribe el `CLAUDE.md` y el
-  `.claude/settings.json` de cada uno, y deja `graphify-out/` dentro de la carpeta. En una unidad
-  compartida de Drive, eso lo sincronizan y lo ven todos sus miembros.
-- **La skill `/graphify` se activa sola** con cualquier pregunta sobre el proyecto. Escribe
-  `graphify-out/` en la carpeta actual y extrae los documentos con subagentes LLM, que tiran de tu plan.
-- **`graphify cluster-only` y `graphify label` llaman a `claude -p` por su cuenta** si lo encuentran
-  en el PATH (`llm.generate_community_labels`).
-- **`graphify update .` desde una subcarpeta** reescribe el grafo con esa subcarpeta sola.
+- **`graphify claude install` works project by project.** It writes each project's `CLAUDE.md` and
+  `.claude/settings.json`, and leaves `graphify-out/` inside the folder. In a Drive shared drive,
+  that gets synced to and seen by every member.
+- **The `/graphify` skill triggers on its own** on any question about the project. It writes
+  `graphify-out/` into the current folder and extracts documents with LLM subagents, which burn
+  through your plan.
+- **`graphify cluster-only` and `graphify label` call `claude -p` on their own** if they find it in
+  PATH (`llm.generate_community_labels`).
+- **`graphify update .` from a subfolder** overwrites the graph with just that subfolder.
 
-## Cómo funciona
+## How it works
 
-1. **graphify** vive en su venv, `~/.venvs/graphify`, con la versión fijada en `VERSION` e
-   instalado solo con wheels. Lleva el extra `sql`, que es análisis local.
-2. **El shim** `bin/graphify-shim` se instala como `~/.local/bin/graphify` y va delante en el PATH.
-   En cada llamada:
-   - Elige el proyecto por la ruta del comando, la carpeta actual o la carpeta de la sesión del agente. Para
-     Claude Code, la carpeta de la sesión es `CLAUDE_PROJECT_DIR`; para Codex y agy, la de su proceso, mirada en
-     `/proc`, como en gws-cuentas. Gana el prefijo registrado más largo.
-   - Exporta su `GRAPHIFY_OUT` absoluto, así `graphify query` funciona desde cualquier subcarpeta.
-   - Hace que `update` trabaje siempre sobre la raíz del proyecto.
-   - Quita a graphify el acceso a cualquier LLM: saca `claude` del PATH y borra las claves.
-     Además rechaza `label`, `add`, `provider`, `extract` sin `--code-only`, `cluster-only` sin
-     `--no-label`, `prs --triage` y los `install`/`uninstall` de graphify.
-   - Solo deja construir (`update`, `extract`, `watch`) dentro de proyectos registrados. Fuera,
-     un `extract` desde `~` indexaría el home entero.
-   - No deja escribir bajo Google Drive fuera de un proyecto registrado.
-   - `hook-guard` (lo que usaban los hooks PreToolUse) sigue existiendo, pero ya no se instala.
-3. **`grafo`** (`bin/grafo`) lleva el registro de proyectos y construye y actualiza los grafos con
-   `graphify update`: el código con tree-sitter y la estructura de los `.md`, **sin LLM**. En los
-   repos, además:
-   - instala los hooks de git de graphify (reconstruyen en cada commit);
-   - quita su merge driver;
-   - ignora `graphify-out/` en `.git/info/exclude`.
+1. **graphify** lives in its venv, `~/.venvs/graphify`, pinned to the version in `VERSION` and
+   installed from wheels only. It includes the `sql` extra, which is local analysis.
+2. **The shim** `bin/graphify-shim` is installed as `~/.local/bin/graphify` and sits first in PATH.
+   On every call:
+   - It picks the project from the command's path, the current folder, or the agent's session
+     folder. For Claude Code, the session folder is `CLAUDE_PROJECT_DIR`; for Codex and agy, it is
+     their process's working directory read from `/proc`, as in gws-cuentas. The longest registered
+     prefix wins.
+   - It exports that project's absolute `GRAPHIFY_OUT`, so `graphify query` works from any
+     subfolder.
+   - It ensures `update` always operates on the project root.
+   - It strips graphify's access to any LLM: removes `claude` from PATH and clears API keys. It
+     also rejects `label`, `add`, `provider`, `extract` without `--code-only`, `cluster-only`
+     without `--no-label`, `prs --triage`, and graphify's own `install`/`uninstall`.
+   - It only allows building (`update`, `extract`, `watch`) inside registered projects. Outside
+     them, an `extract` from `~` would index the entire home directory.
+   - It refuses to write under Google Drive outside a registered project.
+   - `hook-guard` (what PreToolUse hooks used to run) still exists, but is no longer installed.
+3. **`grafo`** (`bin/grafo`) maintains the project registry and builds and updates the graphs with
+   `graphify update`: code with tree-sitter and the structure of `.md` files, **without an LLM**.
+   In repos, it also:
+   - installs graphify's git hooks (they rebuild on every commit);
+   - removes its merge driver;
+   - ignores `graphify-out/` in `.git/info/exclude`.
 
-   Después junta cada grafo en el global y alimenta el hook SessionStart. Si un grafo tiene más de
-   24 h, lo actualiza en segundo plano al abrir sesión.
-4. **Claude Code** recibe el hook SessionStart en `~/.claude/settings.json`. El bloque de reglas que antes
-   iba en `~/.claude/CLAUDE.md` se quita: esas reglas están en las del Cerebro.
+   It then merges each graph into the global one and feeds the SessionStart hook. If a graph is
+   older than 24 h, it refreshes it in the background at session start.
+4. **Claude Code** gets the SessionStart hook in `~/.claude/settings.json`. The rules block that
+   used to live in `~/.claude/CLAUDE.md` is removed: those rules now live in the brain's rules.
 
-## Qué entra en el grafo
+## What goes into the graph
 
-- **Entra:**
-  - el código (unos 40 lenguajes);
-  - los JSON de configuración;
-  - la estructura de los `.md`/`.mdx`: páginas, títulos, enlaces, wikilinks y menciones a código.
-- **No entra**, porque haría falta un LLM:
-  - PDF;
-  - Google Docs, Sheets y Slides;
-  - `.docx`, `.txt` y `.html`;
-  - imágenes y audio.
-- En las carpetas `drive` se excluyen además los medios, los binarios y los JSON de ruido (lista
-  en `lib/grafos.sh`).
+- **Included:**
+  - code (around 40 languages);
+  - configuration JSON files;
+  - the structure of `.md`/`.mdx` files: pages, headings, links, wikilinks, and code mentions.
+- **Not included**, because it would require an LLM:
+  - PDFs;
+  - Google Docs, Sheets, and Slides;
+  - `.docx`, `.txt`, and `.html`;
+  - images and audio.
+- In `drive` folders, media, binaries, and noisy JSON files are also excluded (list in
+  `lib/grafos.sh`).
 
-## Instalación
+## Installation
 
 ```bash
-./install.sh                    # la primera vez crea ~/.config/graphify-global/proyectos.conf
-grafo añadir ~/dev/mi-repo      # o edita proyectos.conf (ver config/proyectos.example.conf)
-./install.sh                    # venv, shim, grafo, hook SessionStart y ~/.bashrc
+./install.sh                    # the first run creates ~/.config/graphify-global/proyectos.conf
+grafo añadir ~/dev/mi-repo      # or edit proyectos.conf (see config/proyectos.example.conf)
+./install.sh                    # venv, shim, grafo, SessionStart hook, and ~/.bashrc
 grafo construir todos
 ```
 
-`install.sh` se puede repetir sin miedo. Deja copias `.bak-graphify-global` de `settings.json` y
-`CLAUDE.md`, y `.bashrc.graphify-global.bak`, con lo que había antes de la primera instalación.
+`install.sh` can be re-run safely. It leaves `.bak-graphify-global` backups of `settings.json` and
+`CLAUDE.md`, and `.bashrc.graphify-global.bak`, with what was there before the first install.
 
-## Uso
+## Usage
 
 ```bash
-grafo lista                     # proyectos, nodos y antigüedad de cada grafo
-grafo actualizar                # el proyecto de la carpeta actual (o: <slug…> | todos)
-grafo construir <slug>          # rehace el grafo; en los repos, también los hooks de git
-grafo añadir <ruta> [slug]      # registra una carpeta: repo si es la raíz de un repo git; si no, drive
-grafo quitar <slug>             # lo da de baja (proyecto archivado o carpeta borrada)
-grafo cual [ruta]               # qué proyecto aplica y dónde está su grafo
-grafo doctor                    # revisa la instalación
+grafo lista                     # projects, nodes, and age of each graph
+grafo actualizar                # the current folder's project (or: <slug…> | todos)
+grafo construir <slug>          # rebuilds the graph; in repos, also installs git hooks
+grafo añadir <ruta> [slug]      # registers a folder: repo if it is a git repo root; otherwise drive
+grafo quitar <slug>             # unregisters it (archived project or deleted folder)
+grafo cual [ruta]               # which project applies and where its graph lives
+grafo doctor                    # checks the installation
 
-graphify query "<pregunta>"     # sin LLM, desde cualquier subcarpeta del proyecto
+graphify query "<pregunta>"     # without LLM, from any subfolder of the project
 graphify explain "<concepto>"
 graphify path "<A>" "<B>"
-graphify query "<pregunta>" --graph ~/.graphify/global-graph.json   # entre proyectos
+graphify query "<pregunta>" --graph ~/.graphify/global-graph.json   # across projects
 ```
 
-`grafo quitar` saca el proyecto del registro (sus líneas `proyecto`, `avisos` y `excluir`) y del
-grafo global, y en los repos quita los hooks de git que puso `grafo construir`. No borra nada: su
-grafo y la configuración de antes quedan en `~/.cache/graphify-global/quitados/<slug>-<fecha>/`.
-Funciona aunque la carpeta ya no exista.
+`grafo quitar` removes the project from the registry (its `proyecto`, `avisos`, and `excluir`
+lines) and from the global graph, and in repos removes the git hooks installed by
+`grafo construir`. It deletes nothing: its previous graph and configuration stay in
+`~/.cache/graphify-global/quitados/<slug>-<fecha>/`. It works even if the folder no longer exists.
 
-## Configuración
+## Configuration
 
-`~/.config/graphify-global/proyectos.conf` tiene una directiva por línea:
+`~/.config/graphify-global/proyectos.conf` has one directive per line:
 
 ```
 proyecto|<slug>|<ruta>|<repo|drive>
-avisos|<slug>|<completo|busqueda|ninguno>   # por defecto: repo=completo, drive=busqueda
-excluir|<slug>|<patrón>                     # sintaxis .gitignore
-refresco|<horas>                            # actualización al abrir sesión (defecto 24; 0 = nunca)
+avisos|<slug>|<completo|busqueda|ninguno>   # default: repo=completo, drive=busqueda
+excluir|<slug>|<patrón>                     # .gitignore syntax
+refresco|<horas>                            # refresh on session start (default 24; 0 = never)
 ```
 
-`avisos` decide cuándo avisa el hook:
-- `completo`: antes de buscar y antes de leer código o `.md`. Es lo que hace graphify.
-- `busqueda`: solo antes de un grep. Es lo razonable en carpetas de documentos, donde leer `.md`
-  es el trabajo normal.
+`avisos` controls when the hook reminds the agent:
+- `completo`: before searching and before reading code or `.md`. This is what graphify does.
+- `busqueda`: only before a grep. This is the sensible setting for document folders, where reading
+  `.md` files is the normal work.
 
 ## Tests
 
 ```bash
-bash tests/resolver.sh && bash tests/shim.sh && bash tests/hook.sh   # con un graphify falso
-bash tests/integracion.sh    # de principio a fin con el graphify real, en un sandbox
+bash tests/resolver.sh && bash tests/shim.sh && bash tests/hook.sh   # with a fake graphify
+bash tests/integracion.sh    # end to end with the real graphify, in a sandbox
 ```
 
-## Desinstalar
+## Uninstall
 
-`./install.sh --desinstalar` quita el shim, `grafo`, los hooks, el bloque de `CLAUDE.md` y la línea
-de `.bashrc`. Estas cosas se quitan a mano:
-- los grafos: `~/.local/share/graphify-global`, `~/.graphify` y `<repo>/graphify-out`;
-- los hooks de git de cada repo: `~/.venvs/graphify/bin/graphify hook uninstall` dentro de cada uno;
-- el venv.
+`./install.sh --desinstalar` removes the shim, `grafo`, the hooks, the `CLAUDE.md` block, and the
+`.bashrc` line. Remove these manually:
+- the graphs: `~/.local/share/graphify-global`, `~/.graphify`, and `<repo>/graphify-out`;
+- each repo's git hooks: `~/.venvs/graphify/bin/graphify hook uninstall` inside each one;
+- the venv.

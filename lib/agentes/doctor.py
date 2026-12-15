@@ -7,6 +7,7 @@ para arreglarlo («→ …»). Solo los ✗ cuentan como fallo. Con --json sale 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import sys
@@ -15,7 +16,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from . import KIT, claude, codex, generar, instalar, mcp, surface, validar, version, versiones
 from .ficha import ruta_ficha
 from .maquina import Maquina, ruta_conf
-from .util import bonita
+from .util import bonita, leer_texto
 
 
 class Linea(NamedTuple):
@@ -130,7 +131,8 @@ def _reglas(maquina: Maquina) -> List[Linea]:
         return [aviso("sin Cerebro/AGENTS.md: no hay reglas comunes que generar",
                       "agentes init --brain-template, o escribe tu Cerebro/AGENTS.md")]
     s: List[Linea] = []
-    for agente, ok in generar.al_dia(maquina).items():
+    estado = generar.al_dia(maquina)
+    for agente, ok in estado.items():
         ruta = bonita(generar.destino(agente, maquina))
         if ok:
             s.append(bien(f"{agente}: {ruta} generado y al día"))
@@ -138,7 +140,59 @@ def _reglas(maquina: Maquina) -> List[Linea]:
             s.append(fallo(f"{agente}: {ruta} no está generado", SINCRONIZAR))
         else:
             s.append(fallo(f"{agente}: {ruta} desfasado respecto al Cerebro", SINCRONIZAR))
+    # Con reglas_claude en otro archivo, Claude Code solo las lee si su CLAUDE.md las importa.
+    reglas = generar.destino("claude", maquina)
+    claude_md = os.path.join(claude.dir_claude(), "CLAUDE.md")
+    if "claude" in estado and os.path.realpath(reglas) != os.path.realpath(claude_md):
+        if _importa(claude_md, reglas):
+            s.append(bien(f"claude: {bonita(claude_md)} importa {bonita(reglas)}"))
+        else:
+            s.append(fallo(f"claude: {bonita(claude_md)} no importa {bonita(reglas)}, así que Claude Code no lee "
+                           "esas reglas", f"pon en {bonita(claude_md)} una línea «@{bonita(reglas)}»"))
     return s
+
+
+_VALLA = re.compile(r"\s*(`{3,}|~{3,})")
+_EN_LINEA = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+
+
+def _sin_codigo(texto: str) -> str:
+    """«texto» sin el código de Markdown, donde Claude Code no lee importaciones: los bloques entre vallas de ``` o de
+    ~~~ (las cierra una valla del mismo carácter y al menos igual de larga) y el código en línea, que puede seguir en la
+    línea siguiente, pero no sale de su párrafo."""
+    lineas, valla = [], ""
+    for linea in texto.splitlines():
+        m = _VALLA.match(linea)
+        if valla:
+            if m and m.group(1)[0] == valla[0] and len(m.group(1)) >= len(valla) and not linea[m.end():].strip():
+                valla = ""
+            lineas.append("")
+        elif m and not (m.group(1)[0] == "`" and "`" in linea[m.end():]):
+            valla = m.group(1)
+            lineas.append("")
+        else:
+            lineas.append(linea)
+    return "\n\n".join(_EN_LINEA.sub(" ", p) for p in re.split(r"\n[ \t]*\n", "\n".join(lineas)))
+
+
+def _importa(ruta: str, objetivo: str, vistos: Optional[set] = None, saltos: int = 0) -> bool:
+    """Si el archivo de memoria «ruta» importa «objetivo», como lo hace Claude Code: «@ruta» fuera del código,
+    relativa a su archivo o con «~», directamente o a través de otros importados (hasta cinco saltos)."""
+    vistos = set() if vistos is None else vistos
+    real = os.path.realpath(ruta)
+    if saltos > 5 or real in vistos:
+        return False
+    vistos.add(real)
+    for linea in _sin_codigo(leer_texto(ruta) or "").splitlines():
+        for palabra in linea.split():
+            if len(palabra) < 2 or not palabra.startswith("@"):
+                continue
+            destino = os.path.join(os.path.dirname(ruta), os.path.expanduser(palabra[1:]))
+            if os.path.realpath(destino) == os.path.realpath(objetivo):
+                return True
+            if os.path.isfile(destino) and _importa(destino, objetivo, vistos, saltos + 1):
+                return True
+    return False
 
 
 def _version_claude() -> Optional[str]:
@@ -161,7 +215,9 @@ def _agentes(maquina: Maquina) -> List[Linea]:
         v = _version_claude()
         s.append(_version_probada("claude", v, f"Claude Code {v or '?'}"))
     else:
-        s.append(fallo("Claude Code no está en el PATH", "instálalo: npm install -g @anthropic-ai/claude-code"))
+        s.append(fallo("Claude Code no está en el PATH",
+                       "instálalo con «curl -fsSL https://claude.ai/install.sh | bash» (o «brew install --cask "
+                       "claude-code») y entra una vez con «claude»"))
     if not maquina.permite("agy"):
         s.append(info("agy no se permite en esta máquina"))
     elif shutil.which("agy"):
@@ -183,6 +239,8 @@ def _agentes(maquina: Maquina) -> List[Linea]:
                                       ("grafo", "los grafos", "graphify-global")):
         if shutil.which(herramienta):
             s.append(bien(f"«{herramienta}» para {para}"))
+        elif sys.platform == "darwin":
+            s.append(info(f"sin «{herramienta}»: {modulo} es para Linux y ChromeOS"))
         else:
             s.append(aviso(f"sin «{herramienta}»: el contexto no dirá {para}", f"opcional: {_modulo_opcional(modulo)}"))
     return s
@@ -338,6 +396,10 @@ def _codex(maquina: Maquina) -> List[Linea]:
         if e[clave] is None:
             continue                       # no se puede saber (config.toml sin tomllib): ya lo dice su aviso
         s.append(bien(texto_bien) if e[clave] else fallo(texto_mal, SINCRONIZAR))
+    delante = shutil.which("codex")
+    if e["shim"] and delante and os.path.realpath(delante) != os.path.realpath(os.path.join(KIT, "bin", "codex-shim")):
+        s.append(aviso(f"«codex» en el PATH es {bonita(delante)}, no el shim del kit",
+                       "pon ~/.local/bin delante en el PATH, en el archivo de tu shell (~/.zshrc o ~/.bashrc)"))
     ruta_hk_codex = os.path.join(codex.home_codex(), "hooks.json")
     if os.path.isfile(ruta_hk_codex):
         for prob in validar.check_hooks(ruta_hk_codex, surface.get_surface("codex")):

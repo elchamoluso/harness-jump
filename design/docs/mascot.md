@@ -1,5 +1,7 @@
 # Phidi
 
+*English · [Español](mascot.es.md) · [Português](mascot.pt-PT.md)*
+
 Phidi is a jumping spider (*Phidippus*): small, round and big-eyed. Before it leaps it anchors a safety line, which is
 what harness-jump does for your agents.
 

@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mapa visual de harness-jump · Arquitectura y comparación con harness2</title>
+  <link rel="icon" href="../design/assets/favicon/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../design/assets/fonts/fonts.css" />
+  <link rel="stylesheet" href="../design/tokens/harness-jump.css" />
+  <style>
+    /* La marca de harness-jump (design/): sus tokens en oscuro, sus letras y los colores de las cuatro capas. */
+    :root {
+      --bg: var(--hj-bg);
+      --bg-elev: var(--hj-surface);
+      --bg-card: var(--hj-surface-2);
+      --bg-hover: var(--hj-raised);
+      --border: var(--hj-line);
+      --text: var(--hj-ink);
+      --muted: var(--hj-muted);
+      --soft: color-mix(in oklab, var(--hj-ink) 80%, var(--hj-muted));
+      --cloud: var(--hj-layer-cloud);
+      --cloud-bg: color-mix(in srgb, var(--hj-layer-cloud) 12%, transparent);
+      --local: var(--hj-layer-local);
+      --local-bg: color-mix(in srgb, var(--hj-layer-local) 12%, transparent);
+      --shield: var(--hj-layer-shield);
+      --shield-bg: color-mix(in srgb, var(--hj-layer-shield) 12%, transparent);
+      --agent: var(--hj-iris-text);
+      --agent-bg: color-mix(in srgb, var(--hj-layer-agent) 16%, transparent);
+      --danger: var(--hj-danger-text);
+      --google: #60a5fa;
+      --win: var(--hj-accent-text);
+      --radius: var(--hj-radius-lg);
+      --mono: var(--hj-font-mono);
+      --sans: var(--hj-font-ui);
+    }
+
+    * { box-sizing: border-box; }
+    button { font-family: inherit; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, color-mix(in oklab, var(--hj-accent) 14%, var(--bg)) 0%, var(--bg) 48%);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    header.topbar {
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    .topbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 20px;
+    }
+    .brand-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .brand .hj-brand { margin-bottom: 0; }
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .lang-switch a {
+      color: var(--muted);
+      text-decoration: none;
+      padding: 2px 6px;
+      border-radius: 6px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+    .lang-switch a:hover { color: var(--text); background: var(--bg-hover); }
+    .lang-switch a[aria-current="page"] {
+      color: var(--hj-accent-text);
+      background: var(--hj-accent-soft);
+      font-weight: 600;
+    }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--hj-font-display);
+      font-size: 1.22rem;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      background: var(--bg-elev);
+      color: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 15px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .tab-btn.active {
+      background: var(--hj-accent);
+      border-color: var(--hj-accent);
+      color: var(--hj-on-accent);
+      box-shadow: 0 4px 16px color-mix(in srgb, var(--hj-accent) 35%, transparent);
+    }
+
+    main { padding: 26px 0 64px; }
+    section.panel { display: none; }
+    section.panel.active { display: block; animation: fadeIn 0.18s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .hero-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .value { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+    .kpi .sub { font-size: 0.82rem; color: var(--soft); margin-top: 2px; }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill-btn {
+      background: var(--bg-card);
+      color: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-btn.active { background: var(--hj-accent-soft); border-color: var(--hj-accent); color: var(--text); }
+
+    /* Layout Tab 1 */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .arch-grid { grid-template-columns: 1fr; }
+    }
+
+    .layer-stack { display: flex; flex-direction: column; gap: 14px; }
+    .layer-box {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      padding: 16px;
+      position: relative;
+    }
+    .layer-box[data-layer="cloud"] { border-left: 4px solid var(--cloud); }
+    .layer-box[data-layer="local"] { border-left: 4px solid var(--local); }
+    .layer-box[data-layer="shield"] { border-left: 4px solid var(--shield); }
+    .layer-box[data-layer="agent"] { border-left: 4px solid var(--agent); }
+
+    .layer-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .layer-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .tag-cloud { background: var(--cloud-bg); color: var(--cloud); }
+    .tag-local { background: var(--local-bg); color: var(--local); }
+    .tag-shield { background: var(--shield-bg); color: var(--shield); }
+    .tag-agent { background: var(--agent-bg); color: var(--agent); }
+
+    .layer-sub { font-size: 0.85rem; color: var(--muted); }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px;
+    }
+    .node-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--text);
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .node-card:hover { background: var(--bg-hover); transform: translateY(-1px); }
+    .node-card.selected {
+      border-color: var(--hj-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--hj-accent) 25%, transparent);
+      background: var(--hj-accent-soft);
+    }
+    .node-title { font-weight: 700; font-size: 0.94rem; margin-bottom: 4px; }
+    .node-desc { font-size: 0.81rem; color: var(--muted); }
+    .node-tech {
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--hj-accent-text);
+      background: var(--hj-code-bg);
+      padding: 4px 7px;
+      border-radius: 6px;
+      display: none;
+    }
+    body.tech-mode .node-tech { display: block; }
+
+    .connector-arrow {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin: -6px 0;
+      user-select: none;
+    }
+
+    .inspector {
+      position: sticky;
+      top: 88px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .inspector h2 { margin: 8px 0 6px; font-size: 1.18rem; }
+    .inspector .lead { color: var(--soft); font-size: 0.93rem; margin: 0 0 14px; }
+    .detail-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .detail-block h4 {
+      margin: 0 0 5px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .detail-block p, .detail-block ul { margin: 0; font-size: 0.88rem; color: var(--text); }
+    .detail-block ul { padding-left: 18px; }
+    .mono { font-family: var(--mono); font-size: 0.82rem; color: var(--hj-accent-text); word-break: break-word; }
+
+    /* Tab 2: Flow & Parity */
+    .flow-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+    .steps-rail {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin: 16px 0;
+    }
+    @media (max-width: 820px) { .steps-rail { grid-template-columns: 1fr; } }
+    .step-chip {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--soft);
+    }
+    .step-chip.active {
+      background: var(--hj-accent-soft);
+      border-color: var(--hj-accent);
+      color: var(--text);
+    }
+    .step-num { font-size: 0.74rem; text-transform: uppercase; opacity: 0.8; display: block; }
+    .step-name { font-weight: 700; font-size: 0.88rem; }
+
+    .step-stage {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 820px) { .step-stage { grid-template-columns: 1fr; } }
+
+    .parity-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .cli-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--agent);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .cli-card h3 { margin: 0 0 8px; font-size: 1.04rem; }
+    .kv-list { display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; }
+    .kv-item {
+      background: var(--bg-card);
+      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+    }
+    .kv-item strong { display: block; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; }
+
+    /* Tab 3: Benchmark */
+    .bench-hero {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .score-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .score-big { font-size: 2.1rem; font-weight: 800; line-height: 1.1; margin: 6px 0; }
+    .bar-bg {
+      height: 10px;
+      background: var(--hj-code-bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    .dim-list { display: flex; flex-direction: column; gap: 10px; }
+    .dim-row {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+    }
+    .dim-row:hover { background: var(--bg-hover); }
+    .dim-head {
+      display: grid;
+      grid-template-columns: 2fr 2fr auto;
+      gap: 14px;
+      align-items: center;
+    }
+    @media (max-width: 780px) { .dim-head { grid-template-columns: 1fr; } }
+    .dual-bars { display: flex; flex-direction: column; gap: 6px; }
+    .mini-bar-row { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; }
+    .mini-track { flex: 1; height: 8px; background: var(--hj-code-bg); border-radius: 999px; overflow: hidden; }
+    .mini-fill-you { height: 100%; background: var(--local); }
+    .mini-fill-google { height: 100%; background: var(--google); }
+    .badge-delta {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .delta-pos { background: color-mix(in srgb, var(--win) 16%, transparent); color: var(--win); }
+    .delta-neg { background: color-mix(in srgb, var(--google) 16%, transparent); color: var(--google); }
+    .delta-zero { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--soft); }
+    .dim-body {
+      display: none;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--soft);
+    }
+    .dim-row.open .dim-body { display: block; }
+
+    .note-box {
+      margin-top: 18px;
+      background: color-mix(in srgb, var(--cloud) 8%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cloud) 35%, transparent);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-size: 0.88rem;
+    }
+
+    /* Tab 4: Roadmap & Cleanup */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stage-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .stage-card.highlight { border-color: var(--local); box-shadow: 0 0 0 1px color-mix(in srgb, var(--local) 25%, transparent); }
+    .stage-score { font-family: var(--mono); font-size: 0.84rem; color: var(--local); font-weight: 700; }
+
+    .cleanup-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .cleanup-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .code-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--hj-code-bg);
+      border: 1px solid var(--border);
+      color: var(--hj-warn-text);
+      margin: 2px 3px 2px 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <div class="brand-top">
+          <span class="hj-brand"><img class="hj-brand__symbol" src="../design/assets/logo/symbol.svg" alt=""><span class="hj-brand__name">harness<b>-</b>jump</span></span>
+          <nav class="lang-switch" aria-label="Idioma">
+            <a href="architecture-map.html">English</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.es.html" aria-current="page">Español</a>
+            <span aria-hidden="true">·</span>
+            <a href="architecture-map.pt-PT.html">Português</a>
+          </nav>
+        </div>
+        <h1>Mapa visual de arquitectura</h1>
+        <p>Sistema multi-agente sobre Google Drive o una carpeta local · MIT · comparación de funciones con harness2 (sin afiliación)</p>
+      </div>
+      <nav class="tabs" aria-label="Vistas del mapa">
+        <button class="tab-btn active" data-tab="arch">1. Mapa de 4 Capas</button>
+        <button class="tab-btn" data-tab="flow">2. Flujo y 3 Agentes</button>
+        <button class="tab-btn" data-tab="bench">3. Comparación con harness2</button>
+        <button class="tab-btn" data-tab="roadmap">4. Hoja de Ruta y Limpieza MIT</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- TAB 1: ARCHITECTURE -->
+    <section id="tab-arch" class="panel active">
+      <div class="hero-strip">
+        <div class="kpi">
+          <div class="label">Idea central</div>
+          <div class="value">Oficina en Drive</div>
+          <div class="sub">Entras con tu cuenta Google en otro PC y ya trabajas</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Motor Core</div>
+          <div class="value">Python 3.9+</div>
+          <div class="sub">Solo la biblioteca estándar · sin dependencias · se instala con install.sh o pipx</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Ecosistema total</div>
+          <div class="value">Core + 5 módulos</div>
+          <div class="sub">gws-cuentas, graphify-global, rutas-jump, skillspector y security-audit son opcionales; los tests de todo, en la CI</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Licencia</div>
+          <div class="value">MIT</div>
+          <div class="sub">Con partes de tres archivos bajo Apache-2.0, derivadas de harness2 · demo offline de 10 comprobaciones</div>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="pill-group">
+          <span style="font-size:0.86rem;color:var(--soft);font-weight:600;">Nivel de detalle en las tarjetas:</span>
+          <button class="pill-btn active" id="mode-simple">Vista Simple (para cualquiera)</button>
+          <button class="pill-btn" id="mode-tech">Vista Técnica (archivos)</button>
+        </div>
+        <span style="font-size:0.83rem;color:var(--muted);">Haz clic en cualquier bloque para inspeccionarlo a la derecha</span>
+      </div>
+
+      <div class="arch-grid">
+        <div class="layer-stack">
+          <!-- Layer 1 -->
+          <div class="layer-box" data-layer="cloud">
+            <div class="layer-head">
+              <div><span class="layer-tag tag-cloud">Capa 1 · La Nube (Google Drive)</span></div>
+              <span class="layer-sub">Todo lo que viaja contigo entre ordenadores</span>
+            </div>
+            <div class="nodes-grid">
+              <button class="node-card selected" data-node="cerebro">
+                <div class="node-title">Unidad Cerebro</div>
+                <div class="node-desc">El plano de control: reglas comunes, mapa de proyectos, catálogo MCP y fichas de máquinas.</div>
+                <div class="node-tech">Cerebro/AGENTS.md · proyectos.json · mcp.json</div>
+              </button>
+              <button class="node-card" data-node="unidades">
+                <div class="node-title">Unidades de Proyecto</div>
+                <div class="node-desc">Cada SharedDrive es un proyecto (empresa, estudios, clientes) con reglas y memoria propias.</div>
+                <div class="node-tech">&lt;Unidad&gt;/AGENTS.md · memoria/ · handoffs/</div>
+              </button>
+              <button class="node-card" data-node="mydrive">
+                <div class="node-title">My Drive y Silos</div>
+                <div class="node-desc">Lo personal va aparte; carpetas sensibles (finanzas) aíslan su memoria en silos propios.</div>
+                <div class="node-tech">MyDrive/memoria/ · silos: [.claude/memory]</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="connector-arrow">▼ &nbsp; sincroniza reglas hacia local · lee contexto y memoria en cascada &nbsp; ▼</div>
+
+          <!-- Layer 2 -->
+          <div class="layer-box" data-layer="local">
+            <div class="layer-head">
+              <div><span class="layer-tag tag-local">Capa 2 · El Motor Local (~/dev + ~/.config)</span></div>
+              <span class="layer-sub">Instalación mínima por ordenador, cero dependencias externas</span>
+            </div>
+            <div class="nodes-grid">
+              <button class="node-card" data-node="maquina">
+                <div class="node-title">Ficha de Máquina</div>
+                <div class="node-desc">Le dice al kit dónde monta Drive este PC, qué cuenta manda y qué agentes están permitidos.</div>
+                <div class="node-tech">~/.config/agentes/maquina.conf · ficha.py</div>
+              </button>
+              <button class="node-card" data-node="agentes_core">
+                <div class="node-title">agentes (Core)</div>
+                <div class="node-desc">Sincroniza los 3 CLIs, inyecta contexto, revisa toda la Drive y hace backup diario cada 2h.</div>
+                <div class="node-tech">Python 3.9+ · biblioteca estándar · sin dependencias</div>
+              </button>
+              <button class="node-card" data-node="gws_cuentas">
+                <div class="node-title">gws-cuentas (Opcional)</div>
+                <div class="node-desc">Elige automáticamente la cuenta Google correcta según la carpeta sin hacer login ni switch.</div>
+                <div class="node-tech">Bash · MIT · navegador CDP :9300</div>
+              </button>
+              <button class="node-card" data-node="graphify">
+                <div class="node-title">graphify-global (Opcional)</div>
+                <div class="node-desc">Crea mapas de código y Markdown sin gastar LLM y sin ensuciar Drive con caches.</div>
+                <div class="node-tech">Bash · tree-sitter · sin LLM</div>
+              </button>
+              <button class="node-card" data-node="rutas_jump">
+                <div class="node-title">rutas-jump (Opcional)</div>
+                <div class="node-desc">Atajos cd-* a cada carpeta de la Drive, que se regeneran solos, y un dashboard local para recorrer y copiar rutas.</div>
+                <div class="node-tech">Bash + Node · MIT · 127.0.0.1:7777</div>
+              </button>
+              <button class="node-card" data-node="skillspector">
+                <div class="node-title">skillspector (Opcional)</div>
+                <div class="node-desc">El escáner del guardián: mira cada skill antes de que la instale o la reparta el kit.</div>
+                <div class="node-tech">Python 3.13 · uv · versión fijada</div>
+              </button>
+              <button class="node-card" data-node="security_audit">
+                <div class="node-title">security-audit (Opcional)</div>
+                <div class="node-desc">La auditoría de seguridad de Cloudflare como skill de Claude Code y Codex, fijada en un commit y pasada por el guardián.</div>
+                <div class="node-tech">Skill · Node 18+ · MIT</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="connector-arrow">▼ &nbsp; intercepta comandos · enciende herramientas según la carpeta &nbsp; ▼</div>
+
+          <!-- Layer 3 -->
+          <div class="layer-box" data-layer="shield">
+            <div class="layer-head">
+              <div><span class="layer-tag tag-shield">Capa 3 · Escudos y Puentes (~/.local/bin)</span></div>
+              <span class="layer-sub">Seguridad determinista que no depende de que el modelo «obedezca»</span>
+            </div>
+            <div class="nodes-grid">
+              <button class="node-card" data-node="cortafuegos">
+                <div class="node-title">Cortafuegos &amp; Parser Bash</div>
+                <div class="node-desc">Bloquea secretos, logins, envíos de correo sin borrador y pide OK antes de git push.</div>
+                <div class="node-tech">shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py</div>
+              </button>
+              <button class="node-card" data-node="shims">
+                <div class="node-title">Shims y Cepos 000</div>
+                <div class="node-desc">Interceptan gws, gcloud, codex y graphify para inyectar la cuenta o MCP de la carpeta.</div>
+                <div class="node-tech">cuenta-shim · codex-shim · graphify-shim</div>
+              </button>
+              <button class="node-card" data-node="puentes">
+                <div class="node-title">Puentes entre Agentes</div>
+                <div class="node-desc">Permite que agy delegue Figma a Codex y que Claude supervise a agy con alcance limitado.</div>
+                <div class="node-tech">figma-puente · agy-plugin-cc (alcance.json)</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="connector-arrow">▼ &nbsp; los tres operarios reciben exactamente la misma mente &nbsp; ▼</div>
+
+          <!-- Layer 4 -->
+          <div class="layer-box" data-layer="agent">
+            <div class="layer-head">
+              <div><span class="layer-tag tag-agent">Capa 4 · Los Operarios (3 CLIs)</span></div>
+              <span class="layer-sub">Misma memoria, mismas reglas y mismas herramientas en todos</span>
+            </div>
+            <div class="nodes-grid">
+              <button class="node-card" data-node="claude">
+                <div class="node-title">Claude Code</div>
+                <div class="node-desc">Puntero CLAUDE.md, memoria enlazada por symlink y MCP registrados carpeta a carpeta.</div>
+                <div class="node-tech">claude.py · hook ≤10K · --scope local</div>
+              </button>
+              <button class="node-card" data-node="codex">
+                <div class="node-title">OpenAI Codex</div>
+                <div class="node-desc">Tope subido de 32 KiB a 256 KiB, marcadores de proyecto en Drive y reglas execpolicy.</div>
+                <div class="node-tech">codex.py · config.toml · agentes.rules</div>
+              </button>
+              <button class="node-card" data-node="agy">
+                <div class="node-title">Antigravity (agy)</div>
+                <div class="node-desc">Hook multi-mensaje de 45 KB para compensar que sin git no sube de carpeta, más skills curadas.</div>
+                <div class="node-tech">hook.py · skills-agy · PreToolUse 110ms</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspector -->
+        <aside class="inspector" id="inspector">
+          <span class="layer-tag tag-cloud" id="ins-tag">Capa 1 · La Nube</span>
+          <h2 id="ins-title">Unidad Cerebro</h2>
+          <p class="lead" id="ins-lead"></p>
+          <div class="detail-block">
+            <h4>Qué problema resuelve</h4>
+            <p id="ins-problem"></p>
+          </div>
+          <div class="detail-block">
+            <h4>Archivos y cifras reales</h4>
+            <p class="mono" id="ins-files"></p>
+          </div>
+          <div class="detail-block">
+            <h4>En la versión genérica MIT (Fase 2)</h4>
+            <p id="ins-mit"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: FLOW & PARITY -->
+    <section id="tab-flow" class="panel">
+      <div class="flow-card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <h2 style="margin:0;font-size:1.15rem;">Qué ocurre en &lt; 1 segundo al abrir un agente en cualquier carpeta</h2>
+            <p style="margin:4px 0 0;color:var(--muted);font-size:0.88rem;">Recorre los 5 pasos del ciclo de vida de una sesión.</p>
+          </div>
+          <div class="pill-group">
+            <button class="pill-btn" id="flow-prev">← Anterior</button>
+            <button class="pill-btn" id="flow-next">Siguiente →</button>
+          </div>
+        </div>
+
+        <div class="steps-rail" id="steps-rail"></div>
+
+        <div class="step-stage">
+          <div>
+            <span class="layer-tag tag-local" id="step-badge">Paso 1 de 5</span>
+            <h3 id="step-title" style="margin:8px 0 6px;"></h3>
+            <p id="step-desc" style="margin:0;color:var(--soft);font-size:0.93rem;"></p>
+          </div>
+          <div class="detail-block" style="margin:0;">
+            <h4>Qué ejecuta el sistema por debajo</h4>
+            <p class="mono" id="step-tech"></p>
+          </div>
+        </div>
+      </div>
+
+      <h2 style="margin:0 0 12px;font-size:1.12rem;">Cómo logra el harness que Claude Code, Codex y agy trabajen igual</h2>
+      <div class="parity-grid">
+        <div class="cli-card">
+          <h3>Claude Code</h3>
+          <div class="kv-list">
+            <div class="kv-item"><strong>Problema nativo</strong>Ignora AGENTS.md si hay un CLAUDE.md encima; guarda memoria por ruta local de máquina.</div>
+            <div class="kv-item"><strong>Solución del harness</strong>CLAUDE.md es solo un puntero <span class="mono">@AGENTS.md</span>; activa <span class="mono">claude-md-and-agents-md</span> y enlaza la memoria del proyecto por symlink.</div>
+            <div class="kv-item"><strong>MCP y Seguridad</strong>Registra MCP por carpeta (<span class="mono">--scope local</span>); reglas <span class="mono">deny/ask</span> y hook <span class="mono">SessionStart</span> (≤10K chars).</div>
+          </div>
+        </div>
+        <div class="cli-card">
+          <h3>OpenAI Codex</h3>
+          <div class="kv-list">
+            <div class="kv-item"><strong>Problema nativo</strong>Trunca silenciosamente AGENTS.md a 32 KiB; sin <span class="mono">.git</span> no sube por carpetas de Drive.</div>
+            <div class="kv-item"><strong>Solución del harness</strong>Sube <span class="mono">project_doc_max_bytes</span> a 256 KiB; fija <span class="mono">project_root_markers = [".git", "memoria/MEMORY.md"]</span>; apaga su memoria propia.</div>
+            <div class="kv-item"><strong>MCP y Seguridad</strong><span class="mono">codex-shim</span> enciende los MCP de la carpeta al arrancar; <span class="mono">agentes.rules</span> validado con <span class="mono">codex execpolicy check</span>.</div>
+          </div>
+        </div>
+        <div class="cli-card">
+          <h3>Antigravity (agy)</h3>
+          <div class="kv-list">
+            <div class="kv-item"><strong>Problema nativo</strong>Corta cada AGENTS.md a 24 KB, sin git no sube carpetas, tiene cupo fijo de skills y choca con nombres MCP &gt;64 chars.</div>
+            <div class="kv-item"><strong>Solución del harness</strong>Hook multi-chunk (45K por mensaje) inyecta toda la cascada; carpeta curada <span class="mono">skills-agy</span>; alias <span class="mono">nombre_agy</span>.</div>
+            <div class="kv-item"><strong>MCP y Seguridad</strong>Cortafuegos <span class="mono">PreToolUse</span> (~110 ms) usando el parser bash <span class="mono">shell.py</span>; <span class="mono">figma-puente</span> delega Figma a Codex.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BENCHMARK -->
+    <section id="tab-bench" class="panel">
+      <div class="bench-hero">
+        <div class="score-card">
+          <div class="label" style="color:var(--local);font-weight:700;font-size:0.8rem;text-transform:uppercase;">harness-jump v0.1.0</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">Las mismas instrucciones, memoria y reglas para Claude Code, agy y Codex, en varias máquinas y proyectos. Su bucle de mejora es determinista y no ejecuta agentes.</div>
+        </div>
+        <div class="score-card">
+          <div class="label" style="color:var(--google);font-weight:700;font-size:0.8rem;text-transform:uppercase;">google-research/harness2 · commit 6868817</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">Mejora el harness de un agente para cada tarea de un benchmark: propone con un modelo y prueba con rollouts de agentes. Apache-2.0, de Google LLC.</div>
+        </div>
+        <div class="score-card">
+          <div class="label" style="color:var(--shield);font-weight:700;font-size:0.8rem;text-transform:uppercase;">Sin notas</div>
+          <div class="sub" style="font-size:0.9rem;color:var(--soft);margin-top:8px;">No resuelven el mismo problema, así que aquí no hay puntuaciones: solo qué hace cada uno. El detalle, con el archivo de cada función, está en docs/benchmark-vs-google.es.md.</div>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <span style="font-size:0.82rem;color:var(--muted);">Haz clic en una fila para ver el detalle</span>
+      </div>
+
+      <div class="dim-list" id="dim-list"></div>
+
+      <div class="note-box">
+        <strong>Sin afiliación:</strong> harness-jump es un proyecto personal, sin relación con Google ni con Google Research. Las partes que derivan de harness2 siguen con su licencia Apache-2.0 y están en <span class="mono">third_party/harness2/</span>. harness2 se leyó como texto en el commit <span class="mono">6868817</span>, el 12-dic-2026.
+      </div>
+    </section>
+
+    <!-- TAB 4: ROADMAP & CLEANUP -->
+    <section id="tab-roadmap" class="panel">
+      <h2 style="margin:0 0 12px;font-size:1.15rem;">Ruta de evolución: de gran sistema personal a harness Open Source de referencia</h2>
+      <div class="roadmap-grid">
+        <div class="stage-card">
+          <div class="stage-score">ANTES</div>
+          <h3 style="margin:6px 0;">Sistema en Producción</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Base operativa en las máquinas del autor (Chromebooks y un Mac) sobre Google Drive.</p>
+          <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
+            <li>4 repos separados</li>
+            <li>64 referencias personales</li>
+            <li>Sin wizard init ni demo offline</li>
+          </ul>
+        </div>
+        <div class="stage-card">
+          <div class="stage-score">FASE A ✅</div>
+          <h3 style="margin:6px 0;">Release Limpia MIT</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Extracción a un repo propio, <span class="mono">elchamoluso/harness-jump</span>, con escaneo de privacidad antes de publicar.</p>
+          <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
+            <li><span class="mono">SurfaceSpec</span> + <span class="mono">runmark.py</span> + <span class="mono">envguard.py</span></li>
+            <li>Reglas externas en <span class="mono">Cerebro/rules.json</span></li>
+            <li><span class="mono">templates/brain/</span> + <span class="mono">agentes init</span> + <span class="mono">demo</span></li>
+          </ul>
+        </div>
+        <div class="stage-card">
+          <div class="stage-score">FASE B ✅</div>
+          <h3 style="margin:6px 0;">Validador, Subagentes &amp; Ledger</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Validación estática multi-superficie, subagentes declarativos y trazabilidad JSONL.</p>
+          <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
+            <li><span class="mono">agentes validar</span> (hooks, skills, <span class="mono">compile()</span>)</li>
+            <li><span class="mono">sub_agents/*/AGENT.md</span> + <span class="mono">reviewer</span></li>
+            <li><span class="mono">agentes ledger</span> + scrub en <span class="mono">codex-shim</span></li>
+          </ul>
+        </div>
+        <div class="stage-card highlight">
+          <div class="stage-score">FASES C–D ✅</div>
+          <h3 style="margin:6px 0;">Harnessing Científico &amp; CI</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Evaluación conductual desacoplada, Experience Reflector y CI en GitHub Actions.</p>
+          <ul style="font-size:0.84rem;color:var(--muted);padding-left:18px;margin:0;">
+            <li><span class="mono">agentes eval</span> (<span class="mono">None</span> en fallo técnico)</li>
+            <li><span class="mono">agentes reflexionar</span> + <span class="mono">EXPERIENCE.md</span></li>
+            <li>Tests, demo y evals en la CI</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 style="margin:0 0 12px;font-size:1.15rem;">Limpieza de datos personales antes de publicar</h2>
+      <div class="cleanup-grid">
+        <div class="cleanup-card">
+          <h3 style="margin:0 0 6px;font-size:1rem;">1. Reglas y puentes externalizados</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Se extrajeron los 4 puntos de configuración personal a archivos declarativos y variables de entorno:</p>
+          <div>
+            <span class="code-tag">Cerebro/rules.json</span>
+            <span class="code-tag">AGENTES_FIGMA_SERVERS</span>
+            <span class="code-tag">codex-shim (scrub S1)</span>
+          </div>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Estado: completado en Fases A–B con pruebas unitarias dedicadas.</p>
+        </div>
+        <div class="cleanup-card">
+          <h3 style="margin:0 0 6px;font-size:1rem;">2. Plantillas neutras listas para Drive</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Todo ejemplo personal pasó a plantillas genéricas reproducibles mediante <span class="mono">agentes init --brain-template</span>:</p>
+          <div>
+            <span class="code-tag">templates/brain/AGENTS.md</span>
+            <span class="code-tag">sub_agents/reviewer/AGENT.md</span>
+            <span class="code-tag">evals/starter.json</span>
+          </div>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Estado: validado con <span class="mono">agentes validar --surface all --strict</span> (0 errores, 0 avisos).</p>
+        </div>
+        <div class="cleanup-card">
+          <h3 style="margin:0 0 6px;font-size:1rem;">3. Escaneo estricto: 0 coincidencias</h3>
+          <p style="font-size:0.86rem;color:var(--soft);">Auditoría completa sobre código, binarios, módulos (<span class="mono">gws-cuentas</span> y <span class="mono">graphify-global</span>), plantillas, docs y tests.</p>
+          <p style="font-size:0.83rem;color:var(--muted);margin-top:8px;">Resultado: <strong>0</strong> emails, <strong>0</strong> nombres propios o clientes, <strong>0</strong> rutas privadas y <strong>0</strong> secretos.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const NODES = {
+        cerebro: {
+          tag: "Capa 1 · La Nube",
+          tagClass: "tag-cloud",
+          title: "Unidad Cerebro (Plano de Control)",
+          lead: "El cerebro central compartido en Google Drive. Contiene las reglas globales, el mapa de proyectos, el catálogo de herramientas MCP y las fichas de cada ordenador.",
+          problem: "Evita que tengas que configurar cada PC desde cero o repetir reglas en cada carpeta.",
+          files: "Cerebro/AGENTS.md (16 KB) · Cerebro/proyectos.json · Cerebro/mcp.json · Cerebro/maquinas/*.md · Cerebro/handoffs.md",
+          mit: "Se incluirá una carpeta lista para copiar llamada templates/brain/ con ejemplos genéricos (Workspace, Study, Personal) y rules.json configurable."
+        },
+        unidades: {
+          tag: "Capa 1 · La Nube",
+          tagClass: "tag-cloud",
+          title: "Unidades de Proyecto (SharedDrives)",
+          lead: "Cada área grande de tu vida o trabajo es una Unidad compartida con reglas en cascada (raíz -> departamento/curso -> tarea) y su propia carpeta de memoria y handoffs.",
+          problem: "Separa contextos de clientes, agencia y formación sin mezclar memorias, e incluso permite Unidades satélite (@Proyecto) para grupos.",
+          files: "<Unidad>/AGENTS.md (<20 KB) · CLAUDE.md (puntero) · memoria/MEMORY.md (<17 KB) · memoria/handoffs/",
+          mit: "Cualquier usuario podrá declarar sus propias Unidades en projects.json con globs de trabajo y patrones de carpetas de material."
+        },
+        mydrive: {
+          tag: "Capa 1 · La Nube",
+          tagClass: "tag-cloud",
+          title: "My Drive y Silos Aislados",
+          lead: "Tu espacio personal lleva su propia memoria separada del sistema. Las carpetas críticas (ej. finanzas) pueden declararse como «silos» para que su memoria nunca se mezcle.",
+          problem: "Protege privacidad y evita contaminar el contexto general con datos sensibles.",
+          files: "MyDrive/memoria/ · proyectos.json -> silos: ['finanzas/cuentas']",
+          mit: "Conservado intacto en el esquema projects.example.json como patrón recomendado para datos sensibles."
+        },
+        maquina: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "Ficha de Máquina (maquina.conf)",
+          lead: "Archivo único por ordenador en ~/.config/agentes/maquina.conf que indica dónde está montado Google Drive y qué agentes están autorizados.",
+          problem: "ChromeOS, Linux y macOS montan Drive en rutas distintas y tienen capacidades distintas (ej. permisos por RGPD).",
+          files: "~/.config/agentes/maquina.conf · lib/agentes/maquina.py · ficha.py",
+          mit: "Un wizard «agentes init» detectará automáticamente el sistema operativo y montajes de Drive para generar maquina.conf sin editarlo a mano."
+        },
+        agentes_core: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "agentes (Motor Core)",
+          lead: "Motor en Python puro (0 dependencias externas) que sincroniza reglas, ejecuta el hook SessionStart, audita la Drive entera, inicia carpetas nuevas y corre mantenimiento cada 2h.",
+          problem: "Mantiene coherentes a Claude Code, Codex y agy sin escribir configuraciones ejecutables dentro de Google Drive.",
+          files: "lib/agentes/ (Python, sin dependencias) · 3 binarios · tests unitarios y una demo de 10 comprobaciones",
+          mit: "Extraído a un repositorio propio (MIT; tres archivos con partes derivadas de harness2 bajo Apache-2.0) con Python 3.9+, SurfaceSpec, validar, ledger, eval y reflexionar."
+        },
+        gws_cuentas: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "gws-cuentas (Multicuenta Google)",
+          lead: "Selecciona automáticamente qué cuenta Google usan gws, gcloud, gsutil, bq y clasp según la carpeta en la que estás trabajando.",
+          problem: "gws, gcloud y clasp usan estado global y se pisan entre cuentas personales, de estudios y de empresa.",
+          files: "bin/cuenta-shim · bin/gcuenta (también estado, con los registros de gcloud, y purgar) · lib/cuentas.sh (Bash) · 0 refs personales",
+          mit: "Incluido como modules/gws-cuentas/ (MIT), módulo opcional; el repo suelto se retiró."
+        },
+        graphify: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "graphify-global (Grafos sin LLM)",
+          lead: "Construye mapas estructurales de código (~40 lenguajes) y Markdown usando tree-sitter local, guardando la caché fuera de Drive y bloqueando llamadas a LLM.",
+          problem: "El graphify original ensucia Drive con graphify-out/ e intenta invocar Claude/LLM por su cuenta.",
+          files: "bin/grafo · bin/graphify-shim · lib/grafos.sh (Bash) · 0 refs personales",
+          mit: "Incluido como modules/graphify-global/, módulo opcional de indexado, con 0 referencias personales."
+        },
+        rutas_jump: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "rutas-jump (Atajos y dashboard de carpetas)",
+          lead: "Escanea las raíces de la Drive y del home y genera atajos cd-* para cada carpeta; un dashboard local, solo en 127.0.0.1, enseña el árbol y copia rutas y comandos.",
+          problem: "En una Drive grande las rutas son largas y cambian cada vez que se reorganizan las carpetas, y cuesta navegarlas a mano en la terminal.",
+          files: "regenerate-rutas.sh · rutas.lib.sh · loader.sh · install.sh · config.js · generate-dashboard.js · serve-dashboard.js · UI precompilada en ui/",
+          mit: "Incluido como modules/rutas-jump/ con su historia (git subtree), MIT; todas sus suites de tests (tests/ejecutar.sh) corren en la CI."
+        },
+        skillspector: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "skillspector (El escáner del guardián)",
+          lead: "SkillSpector de NVIDIA escanea cada skill antes de que llegue a un agente: «agentes skill instalar», que solo lanza el usuario, instala lo que pasa, y «sincronizar» escanea las nuevas o cambiadas antes de repartirlas a Codex y agy.",
+          problem: "Una skill de terceros es código y texto que el agente obedece: puede llevarse variables, claves o instrucciones escondidas, y con «npx skills» o un plugin entra sin que nadie la mire.",
+          files: "lib/agentes/guardian.py · modules/skillspector/install.sh (uv, Python 3.13, versión fijada) · reglas de instalación en reglas.py",
+          mit: "El escáner es de NVIDIA (Apache-2.0) y no se copia: install.sh lo baja de PyPI con su versión fijada. El módulo y el guardián, MIT."
+        },
+        security_audit: {
+          tag: "Capa 2 · Motor Local",
+          tagClass: "tag-local",
+          title: "security-audit (Auditoría de seguridad)",
+          lead: "La skill de Cloudflare convierte a Claude Code o a Codex en un auditor: revisa cada unidad del repo, comprueba cada hallazgo con un segundo agente y da el ataque, el impacto y el arreglo. Nunca corre sola, y antes de lanzar agentes dice lo que costará.",
+          problem: "Antes de publicar una app o la web de un cliente, una revisión de seguridad a mano es lenta, y una skill de terceros instalada con cp -r puede cambiar sin que nadie la mire.",
+          files: "modules/security-audit/install.sh · COMMIT (el commit fijado) · agentes skill instalar|quitar (guardian.py, solo el usuario) · su copia para Codex (codex.COPIAS)",
+          mit: "La skill es de Cloudflare (MIT) y no se copia en el repo: install.sh la baja de GitHub en el commit fijado. El módulo, MIT."
+        },
+        cortafuegos: {
+          tag: "Capa 3 · Escudos",
+          tagClass: "tag-shield",
+          title: "Cortafuegos & Parser real de Bash",
+          lead: "Analiza cada comando antes de ejecutarse (incluso comillas, heredocs, subshells y eval) para bloquear acceso a secretos, logins directos y envíos de correo sin revisión.",
+          problem: "Las instrucciones en texto no son controles reales: bajo permisos relajados los agentes ejecutan comandos peligrosos si nadie los frena.",
+          files: "lib/agentes/shell.py · caminos.py · largas.py · cortafuegos.py · reglas.py",
+          mit: "Reglas de ejemplo externas en Cerebro/rules.json (0 reglas privadas en código; defaults genéricos seguros)."
+        },
+        shims: {
+          tag: "Capa 3 · Escudos",
+          tagClass: "tag-shield",
+          title: "Shims y Cepos 000",
+          lead: "Envoltorios en ~/.local/bin delante del PATH real. Ponen la cuenta correcta, encienden los MCP de Codex solo para la carpeta actual y bloquean credenciales globales sin protección.",
+          problem: "Evita que un agente se salte el aislamiento de cuentas o cargue 20 servidores MCP innecesarios en cada carpeta.",
+          files: "codex-shim · cuenta-shim · graphify-shim · cepos ~/.config/gws (chmod 000)",
+          mit: "Se mantienen tal cual con rutas genéricas y pruebas automatizadas en sandbox."
+        },
+        puentes: {
+          tag: "Capa 3 · Puentes",
+          tagClass: "tag-shield",
+          title: "Puentes entre Agentes",
+          lead: "Resuelve limitaciones de cada proveedor: agy llama a Codex/Claude para usar el MCP de Figma (figma-puente), y Claude puede delegar tareas acotadas a agy (agy-plugin-cc).",
+          problem: "Permite aprovechar las fortalezas de cada modelo/herramienta sin romper el aislamiento de proyectos.",
+          files: "bin/figma-puente · ~/dev/agy-plugin-cc",
+          mit: "En figma-puente se externaliza la lista de servidores Figma a variable de entorno (FIGMA_PUENTE_SERVERS) o config, bajo envguard.scrub_env()."
+        },
+        claude: {
+          tag: "Capa 4 · Operarios",
+          tagClass: "tag-agent",
+          title: "Claude Code",
+          lead: "Recibe punteros CLAUDE.md, memoria compartida por symlink nativo, servidores MCP registrados por carpeta (--scope local) y hook SessionStart.",
+          problem: "Sin esto, Claude ignora AGENTS.md cuando hay un CLAUDE.md encima y fragmenta su memoria por ruta local.",
+          files: "lib/agentes/claude.py · ~/.claude/settings.json",
+          mit: "100% genérico; funciona en Linux, macOS y ChromeOS."
+        },
+        codex: {
+          tag: "Capa 4 · Operarios",
+          tagClass: "tag-agent",
+          title: "OpenAI Codex",
+          lead: "Eleva el tope de documentos de 32 KiB a 256 KiB, marca los proyectos en Drive como raíces válidas y traduce las prohibiciones a reglas execpolicy verificadas.",
+          problem: "Codex trunca AGENTS.md en silencio a 32 KiB y no sube por carpetas que no son un repo git.",
+          files: "lib/agentes/codex.py · ~/.codex/config.toml · ~/.codex/rules/agentes.rules",
+          mit: "En codex.py:357,367 se valida execpolicy contra una regla genérica del catálogo (gws auth login), y codex-shim limpia claves ajenas."
+        },
+        agy: {
+          tag: "Capa 4 · Operarios",
+          tagClass: "tag-agent",
+          title: "Antigravity (agy)",
+          lead: "Compensa la ausencia de subida de carpetas inyectando la cascada en bloques de 45K, cura una carpeta de skills dentro de su cupo y corre el cortafuegos PreToolUse.",
+          problem: "agy corta archivos a 24 KB, falla con skills sin campo name: y pierde herramientas si mcp_<srv>_<tool> pasa de 64 caracteres.",
+          files: "lib/agentes/hook.py · instalar.py · ~/.local/share/agentes/skills-agy",
+          mit: "Totalmente genérico; la lista de plugins excluidos se mantiene configurable."
+        }
+      };
+
+      const STEPS = [
+        {
+          title: "1. Entras en cualquier ordenador y carpeta",
+          desc: "Abres Claude Code, Codex o agy dentro de una carpeta de tu Google Drive o de ~/dev. No necesitas configurar nada en esa carpeta.",
+          tech: "Entrada: pwd -P + ~/.config/agentes/maquina.conf + Cerebro/proyectos.json"
+        },
+        {
+          title: "2. El hook SessionStart arma el contexto (< 1 s)",
+          desc: "Sin llamadas lentas a la red, el hook identifica el proyecto, recoge la cascada de AGENTS.md desde la raíz hasta tu carpeta, enlaza o inyecta la memoria y avisa de los handoffs abiertos.",
+          tech: "agentes hook <cli> + gcuenta hook + grafo hook -> chunks seguros por límite de CLI"
+        },
+        {
+          title: "3. Pides trabajo y los shims enrutan herramientas",
+          desc: "Si el agente necesita Google Workspace, gcloud o MCPs de esa carpeta, los shims eligen la cuenta Google correcta y encienden solo los servidores MCP autorizados allí.",
+          tech: "cuenta-shim (GCUENTA / prefijo más largo) + codex-shim (-c mcp_servers.<n>.enabled=true)"
+        },
+        {
+          title: "4. El cortafuegos frena acciones peligrosas",
+          desc: "Antes de ejecutar Bash o herramientas sensibles, shell.py y execpolicy inspeccionan redirecciones, subshells y rutas: bloquean ~/secrets, logins directos y envío real de correos.",
+          tech: "agy PreToolUse (110ms) · Codex agentes.rules · Claude deny/ask · cepos 000"
+        },
+        {
+          title: "5. El aprendizaje vuelve a la nube (Drive)",
+          desc: "Las decisiones duraderas actualizan AGENTS.md o memoria/ en Drive, y el trabajo a medias queda en memoria/handoffs/. Cuando cambies de PC, retomas exactamente donde lo dejaste.",
+          tech: "agentes mantener (cron cada 2h) actualiza Cerebro/handoffs.md + backup local 30 días"
+        }
+      ];
+
+      const FEATURES = [
+        { name: "Instrucciones en cascada por carpeta",
+          hj: "sí: un AGENTS.md por nivel, con CLAUDE.md como puntero.",
+          h2: "parcial: un AGENTS.md por árbol de harness, para una tarea." },
+        { name: "Tope del texto que se carga siempre",
+          hj: "sí: avisa con los topes de agy (24.000 bytes por archivo) y de Codex (la suma de la cascada; sincronizar lo sube a 256 KiB).",
+          h2: "sí: lo limita a 8.000 para Codex, porque va entero en cada turno." },
+        { name: "Un disparador para cada skill",
+          hj: "sí: validar lo comprueba y --arreglar añade la línea a AGENTS.md (la idea es de harness2).",
+          h2: "sí: lo repara solo, sin pasar del tope." },
+        { name: "Cortafuegos de órdenes de shell",
+          hj: "parcial: en agy, un analizador de Bash revisa cada orden; en Codex, reglas execpolicy y un hook.",
+          h2: "no trae uno: un harness puede llevar sus propios hooks; en opencode limita las carpetas que se leen fuera del espacio de trabajo, y su README avisa de que el ejecutor tiene red sin restricciones." },
+        { name: "El sandbox de Codex",
+          hj: "lo respeta por defecto; solo se apaga en las máquinas que lo piden (sandbox_codex|apagar).",
+          h2: "lo apaga siempre." },
+        { name: "Memoria entre sesiones",
+          hj: "sí: dos niveles, índice MEMORY.md y handoffs.",
+          h2: "parcial: una biblioteca de harnesses adoptados por dominio." },
+        { name: "Filtro de secretos antes de escribir",
+          hj: "sí: tacha claves y tokens en el ledger, el reflector y EXPERIENCE.md; validar avisa.",
+          h2: "no busca secretos en lo que escribe: vigila que no lleguen a un modelo los archivos con las respuestas del benchmark, y quita las claves de API del entorno." },
+        { name: "Propuestas y su prueba",
+          hj: "parcial: plantillas, una nota por señal, probadas con una suite determinista; no ejecuta agentes.",
+          h2: "sí: las escribe un modelo y se prueban con rollouts de agentes, en paralelo." },
+        { name: "Cuándo se adopta una propuesta",
+          hj: "solo si la suite mide una mejora; EXPERIENCE.md guarda la lección (cue, lesson, evidence, confidence) o NO_ENTRY.",
+          h2: "cuando un modelo elige su salida como la mejor, sin saber de qué candidato es; después escribe un veredicto por componente (helped, hurt, no observed effect o confounded) y como mucho una lección con el mismo esquema." },
+        { name: "Modos",
+          hj: "isolated (cada propuesta, sola contra la base) y sequential (cada una sobre las ya adoptadas), una detrás de otra.",
+          h2: "parallel, de anchura (k candidatos generales y k del dominio, y k composiciones), y sequential, de profundidad (k pasos de proponer, probar y componer); los rollouts van en paralelo." },
+        { name: "Evaluación",
+          hj: "sí: agentes eval, fallo técnico = None, juez externo opcional; en secuencia.",
+          h2: "sí: el juez puntúa la salida de un agente; un fallo suyo es None." },
+        { name: "Superficies declarativas (SurfaceSpec)",
+          hj: "sí: claude, agy y codex (los campos derivan de harness2).",
+          h2: "sí: codex y opencode." },
+        { name: "Varias máquinas y proyectos",
+          hj: "sí: maquina.conf por máquina, Google Drive en ChromeOS y macOS, o una carpeta local.",
+          h2: "no: no es su propósito." },
+        { name: "MCP por carpeta",
+          hj: "sí: un catálogo con alcance por carpetas para los tres CLIs.",
+          h2: "No." },
+        { name: "Instalación",
+          hj: "install.sh o pipx; Python 3.9+, sin dependencias.",
+          h2: "pip; Python 3.12 o 3.13." },
+      ];
+
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+          document.querySelectorAll("section.panel").forEach(function (p) { p.classList.remove("active"); });
+          btn.classList.add("active");
+          document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        });
+      });
+
+      // Simple vs Tech toggle
+      var btnSimple = document.getElementById("mode-simple");
+      var btnTech = document.getElementById("mode-tech");
+      btnSimple.addEventListener("click", function () {
+        document.body.classList.remove("tech-mode");
+        btnSimple.classList.add("active");
+        btnTech.classList.remove("active");
+      });
+      btnTech.addEventListener("click", function () {
+        document.body.classList.add("tech-mode");
+        btnTech.classList.add("active");
+        btnSimple.classList.remove("active");
+      });
+
+      // Inspector
+      function selectNode(key) {
+        var d = NODES[key];
+        if (!d) return;
+        document.querySelectorAll(".node-card").forEach(function (c) {
+          c.classList.toggle("selected", c.dataset.node === key);
+        });
+        var tagEl = document.getElementById("ins-tag");
+        tagEl.className = "layer-tag " + d.tagClass;
+        tagEl.textContent = d.tag;
+        document.getElementById("ins-title").textContent = d.title;
+        document.getElementById("ins-lead").textContent = d.lead;
+        document.getElementById("ins-problem").textContent = d.problem;
+        document.getElementById("ins-files").textContent = d.files;
+        document.getElementById("ins-mit").textContent = d.mit;
+      }
+      document.querySelectorAll(".node-card").forEach(function (card) {
+        card.addEventListener("click", function () { selectNode(card.dataset.node); });
+      });
+      selectNode("cerebro");
+
+      // Flow stepper
+      var currentStep = 0;
+      var rail = document.getElementById("steps-rail");
+      STEPS.forEach(function (s, idx) {
+        var btn = document.createElement("button");
+        btn.className = "step-chip" + (idx === 0 ? " active" : "");
+        btn.innerHTML = '<span class="step-num">Paso ' + (idx + 1) + '</span><span class="step-name">' + s.title.replace(/^\d+\.\s*/, "") + '</span>';
+        btn.addEventListener("click", function () { renderStep(idx); });
+        rail.appendChild(btn);
+      });
+      function renderStep(idx) {
+        currentStep = (idx + STEPS.length) % STEPS.length;
+        var s = STEPS[currentStep];
+        document.querySelectorAll(".step-chip").forEach(function (el, i) {
+          el.classList.toggle("active", i === currentStep);
+        });
+        document.getElementById("step-badge").textContent = "Paso " + (currentStep + 1) + " de " + STEPS.length;
+        document.getElementById("step-title").textContent = s.title;
+        document.getElementById("step-desc").textContent = s.desc;
+        document.getElementById("step-tech").textContent = s.tech;
+      }
+      document.getElementById("flow-prev").addEventListener("click", function () { renderStep(currentStep - 1); });
+      document.getElementById("flow-next").addEventListener("click", function () { renderStep(currentStep + 1); });
+      renderStep(0);
+
+      // Comparación de funciones (sin notas)
+      var dimList = document.getElementById("dim-list");
+      FEATURES.forEach(function (item) {
+        var row = document.createElement("div");
+        row.className = "dim-row";
+        row.innerHTML =
+          '<div class="dim-head" style="grid-template-columns:1fr;">' +
+            '<div style="font-weight:700;font-size:0.94rem;">' + item.name + '</div>' +
+          '</div>' +
+          '<div class="dim-body">' +
+            '<div><strong style="color:var(--local);">harness-jump:</strong> ' + item.hj + '</div>' +
+            '<div style="margin-top:6px;"><strong style="color:var(--google);">harness2:</strong> ' + item.h2 + '</div>' +
+          '</div>';
+        row.addEventListener("click", function () { row.classList.toggle("open"); });
+        dimList.appendChild(row);
+      });
+    })();
+  </script>
+</body>
+</html>

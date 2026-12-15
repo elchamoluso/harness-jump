@@ -177,6 +177,32 @@ class Bootstrap(unittest.TestCase):
         self.assertIn(f"clonaría {self.origen} (rama main) en {self.dir}", r.stdout)
         self.assertLess(r.stdout.index("módulo skillspector"), r.stdout.index("módulo security-audit"))
 
+    def test_una_tilde_entre_comillas_es_el_home_y_una_carpeta_que_no_existe_se_dice(self):
+        # Un agente suele escribir --drive "~/Proyectos", entre comillas: antes salía una carpeta llamada «~».
+        destino = os.path.join(self.home, "Proyectos")
+        r = self.bootstrap("--ensayo", "--drive", "~/Proyectos", "--brain-template")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"--drive {destino} --brain-template", r.stdout)
+        self.assertNotIn("/~/", r.stdout)
+        self.assertIn(f"{destino} no existe; --brain-template la creará", r.stdout)
+        os.makedirs(destino)
+        r = self.bootstrap("--ensayo", "--drive", "~/Proyectos")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("no existe", r.stdout)
+
+    def test_el_ensayo_se_copia_tal_cual_y_no_dice_instalado(self):
+        # Lo que imprime el ensayo se puede pegar en una terminal: lo que lleva espacios, entre comillas.
+        trabajo = os.path.join(self.tmp, "Mi Drive")
+        r = self.bootstrap("--ensayo", "--drive", trabajo, "--sin-agy", "Iglesia,Cliente Ana")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"--drive '{trabajo}'", r.stdout)
+        self.assertIn("--sin-agy 'Iglesia,Cliente Ana'", r.stdout)
+        self.instalar()
+        r = self.bootstrap("--ensayo", "--drive", self.trabajo)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("instalado", r.stdout.splitlines()[-1])
+        self.assertNotIn("rellenaría el Cerebro", r.stdout)       # sin --brain-template no lo rellena
+
     def test_repetir_pone_al_dia_el_clon_y_no_toca_la_configuracion(self):
         self.instalar()
         conf = self.leer(self.conf)
