@@ -60,3 +60,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # IndexNow tells Bing and the other IndexNow search engines (Google does not use it) about the pages. Its key is
+      # public by design (estatico/<key>.txt, served at the root), so it needs no secret. If it fails, the site is
+      # already live and only the ping is missing: the step shows the failure and the run stays green.
+      - name: Tell IndexNow about the pages
+        continue-on-error: true
+        run: node indexnow.mjs
+        env:
+          INDEXNOW: "1"

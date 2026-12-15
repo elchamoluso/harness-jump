@@ -73,6 +73,8 @@ the Python standard library, and `site/` never goes into the Python package (`te
   inline script needs no change there, but an inline event handler (`onclick=…`) fails the build.
 - It deploys only from `main`, through `.github/workflows/web.yml` and its `production` environment. Pull requests
   build it in the `web` job of `ci.yml`, with no secrets.
+- After each deploy, `site/indexnow.mjs` tells IndexNow (Bing and others) about every page in the sitemap. Its key is
+  public by design and is served from `site/estatico/<key>.txt`: keep that file, or IndexNow refuses the pings.
 
 Not translated: the `CHANGELOG.md` files (history); the instructions for agents (`AGENTS.md`, `CLAUDE.md`,
 `SKILL.md`); `templates/`, `plantillas/`, `third_party/` and `tests/`; and the store listing in

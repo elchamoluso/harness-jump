@@ -141,6 +141,8 @@ jobs:
         run: npm run build
       - name: Validate the deploy without uploading (no credentials)
         run: npx cf deploy ./dist --dry-run
+      - name: Check what IndexNow would be told (nothing is sent)
+        run: node indexnow.mjs
 
   package:
     runs-on: ubuntu-24.04
