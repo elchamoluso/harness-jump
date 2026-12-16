@@ -27,14 +27,14 @@ O `harness-jump` separa o **estado na nuvem** (plano de controlo `Cerebro` + `AG
 
 ## Um harness, três agentes
 
-O Claude Code é o centro: é obrigatório e recebe sempre as regras, a memória, o hook de início e o guardião.
-O Codex e o agy são opcionais. O kit configura apenas os agentes que uma máquina permite (`agentes|…` em
-`~/.config/agentes/maquina.conf`; por omissão, os três) **e** tem instalados. Um agente permitido mas não instalado não
-recebe nada, `agentes doctor` assinala-o e o próximo `agentes sincronizar` configura-o mal esteja disponível.
+Nenhum agente é obrigatório, nem sequer o Claude Code: basta um dos três. O kit configura apenas os agentes que uma
+máquina permite (`agentes|…` em `~/.config/agentes/maquina.conf`; por omissão, os três) **e** tem instalados. Um
+agente permitido mas não instalado não recebe nada, `agentes doctor` assinala-o e o próximo `agentes sincronizar`
+configura-o mal esteja disponível. `agentes doctor` só dá uma falha se não houver nenhum instalado.
 
 | Agente | Papel | O que o kit lhe dá |
 |---|---|---|
-| Claude Code | Obrigatório, no centro | Regras, memória, o hook `SessionStart`, as regras `permissions.deny` do guardião e os servidores MCP do teu catálogo |
+| Claude Code | Opcional | Regras, memória, o hook `SessionStart`, as regras `permissions.deny` do guardião e os servidores MCP do teu catálogo |
 | OpenAI Codex | Opcional | Regras, hooks, regras `execpolicy`, skills e servidores MCP (o seu `config.toml` precisa de Python 3.11+) |
 | agy (Antigravity CLI) | Opcional, de uma de três formas | Vê abaixo |
 

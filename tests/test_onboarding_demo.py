@@ -210,6 +210,7 @@ class OnboardingAndDemo(unittest.TestCase):
 
     def test_demo_runs_offline_and_restores_environ(self):
         os.environ["SENTINEL_VAR"] = "keep-me"
+        os.environ["PATH"] = "/usr/bin:/bin"        # whatever agents this computer has, the demo brings its own
         rc, report = demo.run_demo()
         self.assertEqual(rc, 0, report)
         self.assertIn("Result: PASS (10/10 checks passed)", report)
@@ -218,6 +219,7 @@ class OnboardingAndDemo(unittest.TestCase):
     def test_cli_demo_command(self):
         r = subprocess.run(
             [sys.executable, "-I", f"{apoyo.KIT}/bin/agentes", "demo"],
+            env={**os.environ, "PATH": "/usr/bin:/bin"},
             capture_output=True,
             text=True,
             timeout=30,

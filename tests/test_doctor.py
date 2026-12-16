@@ -181,7 +181,7 @@ class RemediosQueSirven(Entorno):
         self.assertEqual(linea.simbolo, "⚠")
         self.assertIn(f"ln -sf {otra} ~/.local/bin/agentes", linea.remedio)
         enlace = os.path.join(self.home, ".local", "bin", "agentes")
-        os.makedirs(os.path.dirname(enlace))
+        os.makedirs(os.path.dirname(enlace), exist_ok=True)
         os.symlink(otra, enlace)
         [linea] = [x for x in doctor._instalacion(cargar()) if "«agentes»" in x.texto]
         self.assertEqual(linea.simbolo, "✓")
@@ -204,12 +204,13 @@ class ParaCadaSistema(Entorno):
         for x in ls:
             self.assertIn("Linux y ChromeOS", x.texto)
 
-    def test_sin_claude_code_el_remedio_es_el_instalador_de_anthropic(self):
+    def test_sin_ningun_agente_el_remedio_empieza_por_el_instalador_de_anthropic(self):
         os.environ["PATH"] = "/usr/bin:/bin"
-        [linea] = [x for x in lineas(cargar()) if "Claude Code no está" in x.texto]
+        self.sin_claude()
+        [linea] = [x for x in lineas(cargar()) if "ningún agente" in x.texto]
         self.assertEqual(linea.simbolo, "✗")
         self.assertIn("curl -fsSL https://claude.ai/install.sh | bash", linea.remedio)
-        self.assertNotIn("npm", linea.remedio)
+        self.assertNotIn("@anthropic-ai/claude-code", linea.remedio)      # el paquete de npm ya no es el camino
 
 
 def codex_de_mentira(ruta, version="0.163.0"):
@@ -225,7 +226,7 @@ class CodexEnElPath(Entorno):
         codex_de_mentira(self.real)
         # El shim del kit, como «codex», va antes en el PATH: nunca cuenta como el Codex de verdad.
         self.shim = os.path.join(self.home, ".local", "bin", "codex")
-        os.makedirs(os.path.dirname(self.shim))
+        os.makedirs(os.path.dirname(self.shim), exist_ok=True)
         os.symlink(os.path.join(KIT, "bin", "codex-shim"), self.shim)
         os.environ["PATH"] = f"{os.path.dirname(self.shim)}:{self.bin}:/usr/bin:/bin"
 

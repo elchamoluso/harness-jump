@@ -1,5 +1,5 @@
-"""Lo que hace falta saber de Claude Code: cómo llama a la carpeta de cada proyecto, dónde está su
-memoria, qué MCP tiene registrados por carpeta y en qué modo lee los AGENTS.md.
+"""Lo que hace falta saber de Claude Code: si está instalado, cómo llama a la carpeta de cada proyecto, dónde está
+su memoria, qué MCP tiene registrados por carpeta y en qué modo lee los AGENTS.md.
 
 - Carpeta de proyecto: ~/.claude/projects/<ruta con todo lo que no es letra o número cambiado por «-»>.
   Comprobado con las 43 que hay en esta máquina (tests/test_nombres_claude.py).
@@ -11,7 +11,9 @@ memoria, qué MCP tiene registrados por carpeta y en qué modo lee los AGENTS.md
 
 from __future__ import annotations
 
+import glob
 import os
+import shutil
 from typing import Dict, List, Optional
 
 from .proyectos import raiz_git
@@ -19,6 +21,26 @@ from .util import leer_json, no_es_nota
 
 PLUGIN_AGENTS_MD = "cc-plugin-agents-md@builtin"
 MODO_DEFECTO = "claude-md-or-agents-md"
+
+
+# Donde dejan a Claude Code sus instaladores, por si el PATH no lo tiene (el temporizador corre con uno corto): el
+# nativo, el «local» de antes y npm (con su prefijo en ~/.npm-global, o con nvm, Volta o Bun).
+CARPETAS_BINARIO = ("~/.local/bin", "~/.claude/local", "~/.npm-global/bin", "~/.nvm/versions/node/*/bin",
+                    "~/.volta/bin", "~/.bun/bin")
+
+
+def binario() -> Optional[str]:
+    """La ruta de Claude Code: el del PATH o, si no, el de donde lo dejan sus instaladores. None si no está, y
+    entonces no recibe nada del kit, como agy y Codex."""
+    en_el_path = shutil.which("claude")
+    if en_el_path:
+        return en_el_path
+    for patron in CARPETAS_BINARIO:
+        for carpeta in sorted(glob.glob(os.path.expanduser(patron))):
+            b = os.path.join(carpeta, "claude")
+            if os.path.isfile(b) and os.access(b, os.X_OK):
+                return b
+    return None
 
 
 def dir_claude() -> str:

@@ -36,6 +36,11 @@ def run_demo(output_dir: Optional[str] = None, keep: bool = False) -> Tuple[int,
     home_dir = os.path.join(root, "home")
     drive_dir = os.path.join(root, "GoogleDrive")
     os.makedirs(os.path.join(home_dir, ".claude", "projects"), exist_ok=True)
+    # A Claude Code of its own, where its native installer puts it (the demo never runs it): the sync step has an
+    # agent to write to, whatever agents this computer has.
+    claude_demo = os.path.join(home_dir, ".local", "bin", "claude")
+    _escribir(claude_demo, "#!/bin/sh\nexit 0\n")
+    os.chmod(claude_demo, 0o755)
     os.makedirs(os.path.join(drive_dir, "MyDrive"), exist_ok=True)
     os.makedirs(os.path.join(drive_dir, "SharedDrives"), exist_ok=True)
 

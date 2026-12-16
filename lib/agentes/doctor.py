@@ -196,7 +196,7 @@ def _importa(ruta: str, objetivo: str, vistos: Optional[set] = None, saltos: int
 
 
 def _version_claude() -> Optional[str]:
-    b = shutil.which("claude")
+    b = claude.binario()
     if not b:
         return None
     destino = os.path.realpath(b)
@@ -211,13 +211,24 @@ def _version_claude() -> Optional[str]:
 
 def _agentes(maquina: Maquina) -> List[Linea]:
     s: List[Linea] = []
-    if shutil.which("claude"):
+    permitidos = ",".join(maquina.agentes)
+    # Ninguno es obligatorio, tampoco Claude Code: el fallo es no tener ninguno de los que se permiten aquí.
+    if not any(instalar.aqui(a, maquina) for a in maquina.agentes):
+        s.append(fallo(f"ningún agente instalado de los que se permiten aquí (agentes|{permitidos}): el kit no tiene "
+                       "a quién darle las reglas",
+                       "instala uno y lanza «agentes sincronizar»: Claude Code, con «curl -fsSL "
+                       "https://claude.ai/install.sh | bash»; Codex, con «npm i -g @openai/codex --prefix "
+                       "~/.local/opt/codex»; o agy, la Antigravity CLI de Google"))
+    if not maquina.permite("claude"):
+        s.append(info(f"Claude Code no se permite en esta máquina (agentes|{permitidos})"))
+    elif instalar.instalado("claude"):
         v = _version_claude()
         s.append(_version_probada("claude", v, f"Claude Code {v or '?'}"))
     else:
-        s.append(fallo("Claude Code no está en el PATH",
-                       "instálalo con «curl -fsSL https://claude.ai/install.sh | bash» (o «brew install --cask "
-                       "claude-code») y entra una vez con «claude»"))
+        # Opcional, como agy y Codex: sin Claude Code, el kit no le escribe nada, y lo monta cuando se instale.
+        s.append(info("Claude Code no está instalado (es opcional)",
+                      "si lo quieres: «curl -fsSL https://claude.ai/install.sh | bash» (o «brew install --cask "
+                      "claude-code»), entra una vez con «claude» y lanza «agentes sincronizar»"))
     if not maquina.permite("agy"):
         s.append(info("agy no se permite en esta máquina"))
     elif shutil.which("agy"):
@@ -231,7 +242,11 @@ def _agentes(maquina: Maquina) -> List[Linea]:
         # Opcional, como Codex: sin agy, el kit no le escribe nada, y lo monta cuando se instale.
         s.append(info("agy no está instalado (es opcional)",
                       f"si no lo vas a usar, quítalo de «agentes|{','.join(maquina.agentes)}» en maquina.conf"))
-    if maquina.solo_en_encargos("agy") and not instalar.plugin_agy():
+    if maquina.solo_en_encargos("agy") and not instalar.aqui("claude", maquina):
+        s.append(aviso("solo_encargos|agy sin Claude Code: agy no recibe ningún encargo",
+                       "instala Claude Code, o quita «solo_encargos|agy» de maquina.conf para que agy trabaje por su "
+                       "cuenta"))
+    elif maquina.solo_en_encargos("agy") and not instalar.plugin_agy():
         s.append(aviso("solo_encargos|agy sin el plugin agy en Claude Code: agy no recibe ningún encargo",
                        "en tu terminal: claude plugin marketplace add elchamoluso/agy-plugin-cc && claude plugin "
                        "install agy@agy-marketplace --scope user; después, /agy:setup en Claude Code"))
@@ -279,10 +294,12 @@ def _hooks(maquina: Maquina) -> List[Linea]:
     s: List[Linea] = []
     h = claude.hooks()
     e = instalar.estado()
-    s.append(bien("Claude: hook SessionStart «agentes hook claude»") if e["hook_claude"]
-             else fallo("Claude: falta el hook SessionStart de agentes", SINCRONIZAR))
-    s.append(bien("Claude: lee todos los AGENTS.md (claude-md-and-agents-md)") if e["modo_claude"]
-             else fallo("Claude: un CLAUDE.md de arriba le apaga los AGENTS.md", SINCRONIZAR))
+    con_claude = instalar.aqui("claude", maquina)      # sin Claude Code, nada suyo que mirar
+    if con_claude:
+        s.append(bien("Claude: hook SessionStart «agentes hook claude»") if e["hook_claude"]
+                 else fallo("Claude: falta el hook SessionStart de agentes", SINCRONIZAR))
+        s.append(bien("Claude: lee todos los AGENTS.md (claude-md-and-agents-md)") if e["modo_claude"]
+                 else fallo("Claude: un CLAUDE.md de arriba le apaga los AGENTS.md", SINCRONIZAR))
     if not instalar.temporizador_posible():
         s.append(aviso("sin temporizador: aquí no hay launchd ni systemd de usuario, y nada pone al día las reglas solo",
                        "un cron que lance «agentes mantener» cada 2 h, o «agentes sincronizar» a mano cuando cambie "
@@ -314,13 +331,13 @@ def _hooks(maquina: Maquina) -> List[Linea]:
         s.append(info(f"agy no se permite en esta máquina (agentes|{','.join(maquina.agentes)})"))
     if maquina.permite("agy") and maquina.sin_agy:
         s += _sin_agy(maquina)
-    if any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
+    if con_claude and any("graphify hook-guard" in c for c in h.get("PreToolUse", [])):
         s.append(aviso("Claude: siguen los avisos PreToolUse de graphify",
                        f"{_modulo_opcional('graphify-global')} los quita"))
-    else:
+    elif con_claude:
         s.append(bien("Claude: sin avisos de graphify antes de cada herramienta (a propósito)"))
     for ruta_hk, sup_nombre in (
-        (os.path.join(claude.dir_claude(), "settings.json"), "claude"),
+        (os.path.join(claude.dir_claude(), "settings.json"), "claude") if con_claude else (None, ""),
         (os.path.join(instalar.dir_gemini(), "config", "hooks.json"), "agy") if instalar.agy_aqui(maquina) else (None, ""),
     ):
         if ruta_hk and os.path.isfile(ruta_hk):
@@ -357,11 +374,11 @@ def _mcp(maquina: Maquina) -> List[Linea]:
     faltan = [x.nombre for x in servidores if not x.disponible]
     s: List[Linea] = [bien(f"catálogo Cerebro/mcp.json: {len(servidores)} servidores"
                            + (f" ({len(faltan)} sin instalar aquí: {', '.join(faltan)})" if faltan else ""))]
-    huecos = mcp.huecos_claude(maquina)
+    huecos = mcp.huecos_claude(maquina) if instalar.aqui("claude", maquina) else None    # None: sin Claude Code
     if huecos:
         n = sum(len(c) for _, c in huecos)
         s.append(aviso(f"Claude: faltan {n} registro(s) de {len(huecos)} servidor(es)", "agentes mcp claude --aplicar"))
-    else:
+    elif huecos is not None:
         s.append(bien("Claude: registrados en las carpetas de su alcance que conoce"))
     # Si agy no se permite, no está instalado o va solo en encargos de Claude (sin MCP), ni se mira.
     if instalar.agy_aqui(maquina) and not maquina.solo_en_encargos("agy"):
@@ -427,9 +444,10 @@ def _guardian(maquina: Maquina) -> List[Linea]:
     ajustes = os.path.join(claude.dir_claude(), "settings.json")
     a_mano = ("agentes skill reglas, y ponlas tú en tu settings.json, que está en la Drive (README.es.md, «Los "
               "ajustes de Claude en la Drive»)")
-    s.append(bien("Claude: reglas «deny» del guardián (no instala skills, plugins ni MCP por su cuenta)")
-             if e["permisos_claude"] else fallo("Claude: le faltan las reglas «deny» del guardián",
-                                                a_mano if maquina.en_drive(ajustes) else SINCRONIZAR))
+    if instalar.aqui("claude", maquina):
+        s.append(bien("Claude: reglas «deny» del guardián (no instala skills, plugins ni MCP por su cuenta)")
+                 if e["permisos_claude"] else fallo("Claude: le faltan las reglas «deny» del guardián",
+                                                    a_mano if maquina.en_drive(ajustes) else SINCRONIZAR))
     if not guardian.activo():
         s.append(aviso("sin SkillSpector: no hay guardián, y las skills llegan a Codex y agy sin escanear",
                        _modulo_opcional("skillspector")))

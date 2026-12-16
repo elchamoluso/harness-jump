@@ -53,8 +53,8 @@ function llmsTxt() {
 	const lineas = [
 		'# harness-jump',
 		'',
-		'> One portable brain for your coding agents: Claude Code at the centre, with Codex and Antigravity (agy) if you',
-		'> want them. The same AGENTS.md rules, memory, handoffs, MCP servers and safety guards on every computer.',
+		'> One portable brain for your coding agents: Claude Code, Codex and Antigravity (agy), whichever you use. The',
+		'> same AGENTS.md rules, memory, handoffs, MCP servers and safety guards on every computer.',
 		'',
 		'To install it with an agent, download the prompt for your language with curl, read all of it and follow it. It',
 		'interviews the person before it changes anything.',

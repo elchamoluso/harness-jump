@@ -27,14 +27,14 @@ Running multiple coding agents across Linux, macOS, and ChromeOS against shared 
 
 ## One harness, three agents
 
-Claude Code is the centre: it is required, and it always gets the rules, the memory, the start hook and the guardian.
-Codex and agy are optional. The kit sets up only the agents a machine allows (`agentes|…` in
-`~/.config/agentes/maquina.conf`; by default, all three) **and** has installed. One that is allowed but not installed
-gets nothing, `agentes doctor` notes it, and the next `agentes sincronizar` sets it up once it is there.
+No agent is required, not even Claude Code: you need at least one of the three. The kit sets up only the agents a
+machine allows (`agentes|…` in `~/.config/agentes/maquina.conf`; by default, all three) **and** has installed. One
+that is allowed but not installed gets nothing, `agentes doctor` notes it, and the next `agentes sincronizar` sets it
+up once it is there. `agentes doctor` reports a failure only when none of them is installed.
 
 | Agent | Role | What the kit gives it |
 |---|---|---|
-| Claude Code | Required, at the centre | Rules, memory, the `SessionStart` hook, the guardian's `permissions.deny` rules and the MCP servers of your catalog |
+| Claude Code | Optional | Rules, memory, the `SessionStart` hook, the guardian's `permissions.deny` rules and the MCP servers of your catalog |
 | OpenAI Codex | Optional | Rules, hooks, `execpolicy` rules, skills and MCP servers (its `config.toml` needs Python 3.11+) |
 | agy (Antigravity CLI) | Optional, in one of three ways | See below |
 

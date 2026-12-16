@@ -149,7 +149,7 @@ def mantener(maquina: Maquina, ensayo: bool = False) -> Tuple[List[str], int]:
             hecho(f"memoria de Claude {os.path.basename(e.carpeta)} → {_rel(maquina, e.destino)}")
         except OSError as err:
             fallo(f"memoria de Claude {os.path.basename(e.carpeta)}: {err}")
-    for srv, carpetas in mcp.huecos_claude(maquina):
+    for srv, carpetas in mcp.huecos_claude(maquina) if instalar.aqui("claude", maquina) else []:
         if not maquina.mcp_auto:
             s.append(f"· MCP {srv.nombre} en Claude: falta en {len(carpetas)} carpeta(s); con mcp_claude|manual no se "
                      "registra solo («agentes mcp claude --aplicar», con el OK del usuario)")

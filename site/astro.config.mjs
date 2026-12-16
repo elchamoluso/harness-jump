@@ -17,7 +17,7 @@ export default defineConfig({
 		traer(),
 		starlight({
 			title: 'harness-jump',
-			description: 'One portable brain for your coding agents: Claude Code at the centre, with Codex and agy.',
+			description: 'One portable brain for your coding agents: Claude Code, Codex and agy, whichever you use.',
 			defaultLocale: 'root',
 			locales: {
 				root: { label: 'English', lang: 'en' },

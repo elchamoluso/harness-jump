@@ -136,13 +136,15 @@ flowchart LR
 
 ### 5.1 Qué agentes monta el kit
 
-- **Claude Code es el centro:** se da por instalado (sin él, `doctor` da un fallo) y siempre recibe lo suyo.
-- **agy y Codex, opcionales:** reciben algo solo si se permiten (`agentes|…` en `maquina.conf`; por defecto, los tres)
-  y están instalados. Lo decide `instalar.aqui(agente, maquina)`: agy, por su programa en el `PATH` o su carpeta
+- **Ningún agente es obligatorio, tampoco Claude Code:** cada uno recibe algo solo si se permite (`agentes|…` en
+  `maquina.conf`; por defecto, los tres) y está instalado. Lo decide `instalar.aqui(agente, maquina)`: Claude Code, por
+  `claude.binario()`, en el `PATH` o donde lo dejan sus instaladores (`~/.local/bin`, `~/.claude/local` y las carpetas
+  de npm), porque el temporizador corre con un `PATH` corto; agy, por su programa en el `PATH` o su carpeta
   (`~/.gemini/antigravity-cli`); Codex, por `codex.real()`, sin contar su shim. Lo usan igual `generar.planear()` y
-  `al_dia()` (las reglas), `instalar.planear()` (hooks, skills, MCP), el reparto de skills y `doctor`. Uno que se
-  permite y no está no recibe nada (ni sus reglas: así no se crea `~/.gemini` ni `~/.codex`), `doctor` lo dice como
-  `info`, y la siguiente sincronización lo monta cuando aparece.
+  `al_dia()` (las reglas), `instalar.planear()` (hooks, skills, MCP), el reparto de skills, el registro de los MCP en
+  Claude y `doctor`. Uno que se permite y no está no recibe nada (ni sus reglas: así no se crea `~/.gemini` ni
+  `~/.codex`), `doctor` lo dice como `info`, y la siguiente sincronización lo monta cuando aparece. `doctor` solo da
+  un fallo si no está instalado ninguno de los que se permiten.
 - **Las tres maneras de agy:**
   - sin agy;
   - por su cuenta: reglas (`plantillas/agente-agy.md`), hooks con el cortafuegos, skills curadas y MCP del catálogo;

@@ -1,10 +1,10 @@
 {
 	"en": {
 		"titulo": "One portable brain for your coding agents",
-		"descripcion": "Claude Code at the centre, with Codex and agy if you want them: the same rules, memory and guardrails on every computer, from one folder.",
+		"descripcion": "Claude Code, Codex and agy, whichever you use: the same rules, memory and guardrails on every computer, from one folder.",
 		"hero": {
 			"h1": "One portable brain for your coding agents",
-			"entradilla": "Claude Code at the centre, with Codex and agy if you want them. The same `AGENTS.md` rules, memory, handoffs, MCP servers and guardrails on every computer, from one folder on Google Drive or anywhere else.",
+			"entradilla": "Claude Code, Codex and agy, whichever you use. The same `AGENTS.md` rules, memory, handoffs, MCP servers and guardrails on every computer, from one folder on Google Drive or anywhere else.",
 			"dile": "Tell your agent",
 			"frase": "Download https://harness-jump.dev/install.md with curl to a temporary folder, read all of it and follow it. Interview me before you change anything.",
 			"copiar": "Copy",
@@ -43,7 +43,7 @@
 		},
 		"agentes": {
 			"titulo": "One harness, three agents",
-			"entradilla": "Claude Code is the centre. Codex and agy are optional: each machine sets up only the agents it allows and has installed.",
+			"entradilla": "None of them is required, not even Claude Code: each machine sets up only the agents it allows and has installed.",
 			"columnas": [
 				"Agent",
 				"Role",
@@ -52,7 +52,7 @@
 			"filas": [
 				[
 					"Claude Code",
-					"Required, at the centre",
+					"Optional",
 					"Rules, memory, the start hook, the guardian's deny rules and your MCP servers"
 				],
 				[
@@ -136,10 +136,10 @@
 	},
 	"es": {
 		"titulo": "Un único cerebro portátil para tus agentes de código",
-		"descripcion": "Claude Code en el centro, con Codex y agy si los quieres: las mismas reglas, la memoria y las barreras en cada ordenador, desde una carpeta.",
+		"descripcion": "Claude Code, Codex y agy, los que uses: las mismas reglas, la memoria y las barreras en cada ordenador, desde una carpeta.",
 		"hero": {
 			"h1": "Un único cerebro portátil para tus agentes de código",
-			"entradilla": "Claude Code en el centro, con Codex y agy si los quieres. Las mismas reglas de `AGENTS.md`, la memoria, los handoffs, los servidores MCP y las barreras en cada ordenador, desde una carpeta en Google Drive o donde quieras.",
+			"entradilla": "Claude Code, Codex y agy, los que uses. Las mismas reglas de `AGENTS.md`, la memoria, los handoffs, los servidores MCP y las barreras en cada ordenador, desde una carpeta en Google Drive o donde quieras.",
 			"dile": "Dile a tu agente",
 			"frase": "Descarga con curl https://harness-jump.dev/es/install.md a una carpeta temporal, léelo entero y síguelo; entrevístame antes de cambiar nada.",
 			"copiar": "Copiar",
@@ -178,7 +178,7 @@
 		},
 		"agentes": {
 			"titulo": "Un harness, tres agentes",
-			"entradilla": "Claude Code es el centro. Codex y agy son opcionales: cada máquina monta solo los agentes que permite y tiene instalados.",
+			"entradilla": "Ninguno es obligatorio, tampoco Claude Code: cada máquina monta solo los agentes que permite y tiene instalados.",
 			"columnas": [
 				"Agente",
 				"Papel",
@@ -187,7 +187,7 @@
 			"filas": [
 				[
 					"Claude Code",
-					"Obligatorio, en el centro",
+					"Opcional",
 					"Reglas, memoria, el hook de inicio, las reglas «deny» del guardián y tus servidores MCP"
 				],
 				[
@@ -271,10 +271,10 @@
 	},
 	"pt-PT": {
 		"titulo": "Um único cérebro portátil para os teus agentes de código",
-		"descripcion": "O Claude Code no centro, com o Codex e o agy se os quiseres: as mesmas regras, a memória e as barreiras em cada computador, a partir de uma pasta.",
+		"descripcion": "O Claude Code, o Codex e o agy, os que usares: as mesmas regras, a memória e as barreiras em cada computador, a partir de uma pasta.",
 		"hero": {
 			"h1": "Um único cérebro portátil para os teus agentes de código",
-			"entradilla": "O Claude Code no centro, com o Codex e o agy se os quiseres. As mesmas regras de `AGENTS.md`, a memória, os handoffs, os servidores MCP e as barreiras em cada computador, a partir de uma pasta no Google Drive ou onde quiseres.",
+			"entradilla": "O Claude Code, o Codex e o agy, os que usares. As mesmas regras de `AGENTS.md`, a memória, os handoffs, os servidores MCP e as barreiras em cada computador, a partir de uma pasta no Google Drive ou onde quiseres.",
 			"dile": "Diz ao teu agente",
 			"frase": "Descarrega https://harness-jump.dev/pt/install.md com curl para uma pasta temporária, lê-o todo e segue-o. Entrevista-me antes de alterares o que quer que seja.",
 			"copiar": "Copiar",
@@ -313,7 +313,7 @@
 		},
 		"agentes": {
 			"titulo": "Um harness, três agentes",
-			"entradilla": "O Claude Code é o centro. O Codex e o agy são opcionais: cada máquina configura apenas os agentes que permite e tem instalados.",
+			"entradilla": "Nenhum é obrigatório, nem sequer o Claude Code: cada máquina configura apenas os agentes que permite e tem instalados.",
 			"columnas": [
 				"Agente",
 				"Papel",
@@ -322,7 +322,7 @@
 			"filas": [
 				[
 					"Claude Code",
-					"Obrigatório, no centro",
+					"Opcional",
 					"Regras, memória, o hook de arranque, as regras «deny» do guardião e os teus servidores MCP"
 				],
 				[

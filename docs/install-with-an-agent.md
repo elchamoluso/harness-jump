@@ -52,9 +52,9 @@ From that, work out:
   with `xcode-select --install`. The kit's timer needs launchd (macOS) or systemd for the user (Linux). Without
   either the kit still works, but the agents' rules are updated only when someone runs `agentes sincronizar`.
 - **What is installed.** Python 3.9 or later, git and bash are required. Node 20 or later is needed only for
-  rutas-jump (and Node 18 for security-audit), and uv only for skillspector. Claude Code is required. The kit was
-  tested with Claude Code 2.1, Codex 0.163 and agy 1.5: other versions work, and its doctor warns about them. Offer to
-  update, and don't without their yes.
+  rutas-jump (and Node 18 for security-audit), and uv only for skillspector. They need at least one agent, any of
+  the three. The kit was tested with Claude Code 2.1, Codex 0.163 and agy 1.5: other versions work, and its doctor
+  warns about them. Offer to update, and don't without their yes.
 - **Where their projects are.** Google Drive for desktop on macOS mounts at `~/Library/CloudStorage/GoogleDrive-<account>/`,
   with two folders inside named in the system's language: "My Drive" and "Shared drives" in English. On ChromeOS it is
   `/mnt/chromeos/GoogleDrive`, once Google Drive is shared with Linux in the Files app. Any other folder works too,
@@ -97,11 +97,12 @@ If step 1 found an earlier `maquina.conf`, propose the same values and ask only 
    give it the shared drives folder itself, and add `mydrive|<path>` in step 4. Without shared drives, which is usual
    with personal Google accounts, give it the My Drive folder; without Google Drive, any folder. If there is no
    `Cerebro/` in it yet, `--brain-template` starts one from the template, and never overwrites a file.
-2. **The agents.** Claude Code is the centre and is required. If it is missing, give them Anthropic's installer
+2. **The agents.** None of the three is required, not even Claude Code, but they need at least one: keep the ones
+   that are installed. If they want Claude Code and don't have it, give them Anthropic's installer
    (`curl -fsSL https://claude.ai/install.sh | bash`, or `brew install --cask claude-code`), tell them to run `claude`
-   once to log in, and wait. Codex is optional: if it is installed, keep it; if they want it and don't have it,
+   once to log in, and wait. If they want Codex and don't have it, give them
    `npm i -g @openai/codex --prefix ~/.local/opt/codex` (it needs Node), and their own login. agy, Google's
-   Antigravity CLI, is optional too, in one of three ways:
+   Antigravity CLI, comes in one of three ways:
    - no agy: `--agentes claude,codex`, or `--agentes claude`;
    - agy on its own, with its rules, hooks, skills and MCP servers: the default once it is installed;
    - agy as Claude's executor: `--solo-encargos agy`. agy works only on the jobs Claude gives it through the agy

@@ -27,14 +27,14 @@ Trabajar con varios agentes de código en Linux, macOS y ChromeOS sobre carpetas
 
 ## Un harness, tres agentes
 
-Claude Code es el centro: es obligatorio y siempre recibe las reglas, la memoria, el hook de inicio y el guardián.
-Codex y agy son opcionales. El kit monta solo los agentes que la máquina permite (`agentes|…` en
-`~/.config/agentes/maquina.conf`; por defecto, los tres) **y** que están instalados. Uno que se permite y no está
-instalado no recibe nada, `agentes doctor` lo apunta, y el siguiente `agentes sincronizar` lo monta en cuanto esté.
+Ningún agente es obligatorio, tampoco Claude Code: basta con uno de los tres. El kit monta solo los agentes que la
+máquina permite (`agentes|…` en `~/.config/agentes/maquina.conf`; por defecto, los tres) **y** que están instalados.
+Uno que se permite y no está instalado no recibe nada, `agentes doctor` lo apunta, y el siguiente
+`agentes sincronizar` lo monta en cuanto esté. `agentes doctor` solo da un fallo si no hay ninguno instalado.
 
 | Agente | Papel | Qué le da el kit |
 |---|---|---|
-| Claude Code | Obligatorio, en el centro | Reglas, memoria, el hook `SessionStart`, las reglas `permissions.deny` del guardián y los servidores MCP de tu catálogo |
+| Claude Code | Opcional | Reglas, memoria, el hook `SessionStart`, las reglas `permissions.deny` del guardián y los servidores MCP de tu catálogo |
 | OpenAI Codex | Opcional | Reglas, hooks, reglas `execpolicy`, skills y servidores MCP (su `config.toml` necesita Python 3.11+) |
 | agy (Antigravity CLI) | Opcional, de una de tres maneras | Mira abajo |
 

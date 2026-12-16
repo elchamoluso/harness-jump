@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from . import KIT, claude, mcp
+from . import KIT, claude, instalar, mcp
 from .instrucciones import es_puntero
 from .maquina import Maquina
 from .proyectos import Mapa
@@ -112,7 +112,7 @@ def iniciar(ruta: str, maquina: Maquina, mapa: Optional[Mapa] = None, crear: boo
     elif not es_puntero(texto_claude):
         r.avisos.append("tiene AGENTS.md y un CLAUDE.md completo: fúndelos a mano y deja el CLAUDE.md de puntero")
 
-    if mcp_claude:
+    if mcp_claude and instalar.aqui("claude", maquina):      # sin Claude Code, no hay a quién registrárselos
         locales = set(((claude.proyectos_json().get(p) or {}).get("mcpServers")) or {})
         registrados = []
         for s in mcp.para("claude", mcp.cargar(maquina)):
