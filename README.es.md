@@ -90,16 +90,17 @@ Codex o a Claude.
    - [`modules/rutas-jump`](modules/rutas-jump/README.es.md): atajos `cd-*` a cada carpeta de tus raíces de Drive, que se regeneran solos cuando cambian, un dashboard web local (solo 127.0.0.1) para recorrer el árbol y copiar el comando que abre tu agente en cualquier carpeta, y una extensión de Chrome que hace lo mismo desde la web de Google Drive (Dropbox y OneDrive, experimentales): un panel lateral y un botón en la página de la carpeta. La extensión solo habla con el dashboard en 127.0.0.1 y nunca ejecuta nada (bash + Node).
 
 **rutas-jump en uso** (datos de demostración): la extensión de Chrome en una carpeta de Google Drive, con su panel
-lateral y el botón de la página, y el dashboard local.
+lateral y el botón de la página, y el dashboard local. En los dos, agy sale en gris porque no está instalado en esta
+máquina.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.webp">
-  <img alt="La extensión de Chrome de rutas-jump en una carpeta de Google Drive: el panel lateral arma el comando que abre Claude Code en esa carpeta, y el botón de la página lo copia" src="docs/screenshots/extension-light.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.es.webp">
+  <img alt="La extensión de Chrome de rutas-jump en una carpeta de Google Drive: el panel lateral arma el comando que abre Claude Code en esa carpeta, con agy en gris porque no está instalado, y el botón de la página lo copia" src="docs/screenshots/extension-light.es.webp" width="880">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.webp">
-  <img alt="El dashboard de rutas-jump en 127.0.0.1: el árbol de carpetas de una Drive, cada una con su alias cd-* y un botón que copia el comando para abrir Claude Code en ella" src="docs/screenshots/dashboard-light.webp" width="880">
+  <img alt="El dashboard de rutas-jump en 127.0.0.1: el árbol de carpetas de una Drive, cada una con su alias cd-* y un botón que copia el comando para abrir Claude Code en ella; en la barra lateral, agy sale en gris porque no está instalado" src="docs/screenshots/dashboard-light.webp" width="880">
 </picture>
 
 ---

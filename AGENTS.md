@@ -42,7 +42,9 @@ them; `python3 -I tests/test_idiomas.py --familia <name.md>` checks one document
 - The language line goes right under the title. In English, `*English · [Español](name.es.md) · [Português](name.pt-PT.md)*`;
   in the other two, the same line, with their own language unlinked and English linked.
 - Links go to pages in the same language: a Spanish page links to `docs/architecture.es.md`, and to
-  `https://harness-jump.dev/es/…` on the website (English at `/`, Portuguese at `/pt/`).
+  `https://harness-jump.dev/es/…` on the website (English at `/`, Portuguese at `/pt/`). The same goes for an image with
+  a version per language, named like the documents (`docs/screenshots/extension-light.es.webp`); one without versions
+  serves all three. Every link into the repo must go to something that exists.
 - Keep the structure: the same headings at the same levels, and the same tables, lists and code blocks. A translated
   heading gets a new anchor: update the links to it.
 - Translate the prose, the headings, the text in tables, the `alt` text of images and the comments in code blocks.

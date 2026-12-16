@@ -1,7 +1,8 @@
 """Las tres versiones de cada documento que lee una persona: el inglés, la base, en «nombre.md»; el español, en
 «nombre.es.md»; y el portugués de Portugal, en «nombre.pt-PT.md» (lo mismo con las páginas de docs/*.html). Lo que no
 se traduce sale igual en las tres: los títulos por nivel, los bloques de código (menos sus comentarios), el código en
-línea y los destinos de los enlaces, que en cada versión van a las páginas de su idioma. Lo explica AGENTS.md.
+línea y los destinos de los enlaces, que en cada versión van a las páginas de su idioma, y a las imágenes de su idioma
+cuando las hay (docs/screenshots/x.es.webp). Ningún enlace va a una ruta del repo que no existe. Lo explica AGENTS.md.
 
 Una familia sola, con lo que le falta: python3 -I tests/test_idiomas.py --familia docs/architecture.md
 
@@ -235,7 +236,17 @@ def _enlaces(prosa: str, ruta: str, idioma: str, docs, todos):
                                  f"{os.path.relpath(version(base, idioma), os.path.dirname(ruta) or '.')}")
             normalizados[base + ("#" if ancla else "")] += 1
         else:
-            normalizados[a_donde + ("#" if ancla else "")] += 1
+            # Lo demás del repo (una imagen, un script…): si tiene versión en este idioma (x.es.webp), va a esa; si no,
+            # a la base, que vale para los tres.
+            base, _ = idioma_de(a_donde)
+            if not os.path.exists(os.path.join(KIT, a_donde)):
+                problemas.append(f"{ruta}: «{destino}» no existe")
+            else:
+                bueno = version(base, idioma) if version(base, idioma) in todos else base
+                if a_donde != bueno:
+                    problemas.append(f"{ruta}: «{destino}» va a otro idioma: tiene que ir a "
+                                     f"{os.path.relpath(bueno, os.path.dirname(ruta) or '.')}")
+            normalizados[base + ("#" if ancla else "")] += 1
         if ancla and a_donde in todos and a_donde.endswith((".md", ".html")):
             if urllib.parse.unquote(ancla) not in anclas(leer(a_donde)):
                 problemas.append(f"{ruta}: el ancla de «{destino}» no existe")
@@ -550,6 +561,28 @@ class Revisor(unittest.TestCase):
         for ruta, viejo, nuevo, aviso in casos:
             with self.subTest(aviso=aviso, ruta=ruta):
                 problemas = self.con(ruta, viejo, nuevo)
+                self.assertTrue(any(aviso in p for p in problemas), problemas)
+
+    def test_cada_version_ensena_las_imagenes_de_su_idioma(self):
+        """a.webp tiene versión en los tres idiomas y b.webp no: cada documento enseña la a de su idioma y la b de
+        todos."""
+        imagenes = {"img/a.webp": "", "img/a.es.webp": "", "img/a.pt-PT.webp": "", "img/b.webp": ""}
+        suya = {"x.md": "a.webp", "x.es.md": "a.es.webp", "x.pt-PT.md": "a.pt-PT.webp"}
+        textos = {**self.BUENO, **imagenes}
+        for ruta, nombre in suya.items():
+            textos[ruta] += f'\n<img src="img/{nombre}"> <img src="img/b.webp">\n'
+        self.assertEqual(self.revisar(textos), [])
+        casos = [
+            ("x.es.md", "img/a.es.webp", "img/a.webp", "tiene que ir a img/a.es.webp"),
+            ("x.pt-PT.md", "img/a.pt-PT.webp", "img/a.es.webp", "tiene que ir a img/a.pt-PT.webp"),
+            ("x.md", "img/a.webp", "img/a.es.webp", "tiene que ir a img/a.webp"),
+            ("x.es.md", "img/b.webp", "img/c.webp", "«img/c.webp» no existe"),
+        ]
+        for ruta, viejo, nuevo, aviso in casos:
+            with self.subTest(aviso=aviso, ruta=ruta):
+                malos = dict(textos)
+                malos[ruta] = malos[ruta].replace(f'"{viejo}"', f'"{nuevo}"')
+                problemas = self.revisar(malos)
                 self.assertTrue(any(aviso in p for p in problemas), problemas)
 
     def test_la_web_por_idiomas(self):
