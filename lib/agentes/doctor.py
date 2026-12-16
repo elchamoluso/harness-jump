@@ -305,7 +305,9 @@ def _hooks(maquina: Maquina) -> List[Linea]:
                        "un cron que lance «agentes mantener» cada 2 h, o «agentes sincronizar» a mano cuando cambie "
                        "el Cerebro"))
     else:
+        atasco = None if e["temporizador"] else instalar.temporizador_atascado()
         s.append(bien("temporizador agentes-mantener (cada 2 h y al arrancar)") if e["temporizador"]
+                 else aviso(f"el temporizador agentes-mantener {atasco}", SINCRONIZAR) if atasco
                  else aviso("falta el temporizador agentes-mantener", SINCRONIZAR))
     if instalar.agy_aqui(maquina) and maquina.solo_en_encargos("agy"):
         s.append(bien("agy: hooks SessionStart y PreToolUse (el cortafuegos) en ~/.gemini/config/hooks.json")

@@ -457,11 +457,14 @@ Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/bin/agentes mantener
 Nice=10
 """
+# El timer cuenta desde que se pone en marcha (OnActiveSec), no desde el arranque (OnBootSec). Al entrar en la sesión es
+# lo mismo; pero si se vuelve a activar con la máquina ya encendida (al reinstalar, o tras un «disable --now»), el
+# arranque ya pasó y, sin una pasada del servicio desde la que contar las 2 h, systemd lo dejaba sin próxima vez.
 TEMPORIZADOR = """[Unit]
 Description=harness-jump: «agentes mantener» cada 2 horas y al arrancar
 
 [Timer]
-OnBootSec=5min
+OnActiveSec=5min
 OnUnitActiveSec=2h
 Persistent=true
 
@@ -477,6 +480,39 @@ def dir_systemd() -> str:
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=60,
                           stdin=subprocess.DEVNULL)
+
+
+def _escrito_y_activado(d: str) -> bool:
+    """¿Están el servicio y el timer de esta versión, y el timer activado?"""
+    return (_leer(os.path.join(d, "agentes-mantener.service")) == SERVICIO
+            and _leer(os.path.join(d, "agentes-mantener.timer")) == TEMPORIZADOR
+            and _systemctl("is-enabled", "agentes-mantener.timer").stdout.strip() == "enabled")
+
+
+def _timer_systemd() -> Dict[str, str]:
+    """Lo que dice ahora systemd del timer: ActiveState, SubState y sus próximas veces."""
+    r = _systemctl("show", "agentes-mantener.timer", "-p", "ActiveState", "-p", "SubState",
+                   "-p", "NextElapseUSecMonotonic", "-p", "NextElapseUSecRealtime")
+    if r.returncode != 0:
+        return {}
+    return dict(linea.split("=", 1) for linea in r.stdout.splitlines() if "=" in linea)
+
+
+def _atasco_systemd() -> Optional[str]:
+    """Qué le pasa al timer, ya escrito y activado, si no va a lanzar «agentes mantener»; None si va bien. Mientras el
+    servicio corre, systemd tampoco le da próxima vez (SubState=running), y eso no es un atasco: el mantenimiento pasa
+    por temporizador(), y reiniciarlo ahí adelantaría la vuelta siguiente."""
+    v = _timer_systemd()
+    if not v:
+        return None
+    if v.get("ActiveState") in ("inactive", "failed"):
+        return "está activado, pero parado"
+    if v.get("SubState") == "running":
+        return None
+    if all(v.get(p, "").strip() in ("", "0", "infinity", "n/a")
+           for p in ("NextElapseUSecMonotonic", "NextElapseUSecRealtime")):
+        return "está en marcha, pero sin próxima vez: «agentes mantener» no vuelve a correr hasta el próximo arranque"
+    return None
 
 
 ETIQUETA_LAUNCHD = "com.harness-jump.mantener"
@@ -579,19 +615,34 @@ def temporizador() -> Optional[Cambio]:
     d = dir_systemd()
     servicio = os.path.join(d, "agentes-mantener.service")
     timer = os.path.join(d, "agentes-mantener.timer")
-    leer = _leer
-    if leer(servicio) == SERVICIO and leer(timer) == TEMPORIZADOR and _systemctl("is-enabled", "agentes-mantener.timer").stdout.strip() == "enabled":
+    al_dia = _escrito_y_activado(d)
+    atasco = _atasco_systemd() if al_dia else None
+    if al_dia and not atasco:
         return None
 
     def aplicar():
         os.makedirs(d, exist_ok=True)
         for ruta, texto in ((servicio, SERVICIO), (timer, TEMPORIZADOR)):
             atomic_write_text(ruta, texto)
-        for args in (("daemon-reload",), ("enable", "--now", "agentes-mantener.timer")):
+        # «restart», y no «enable --now», que con el timer ya en marcha no hace nada: uno sin próxima vez solo sale al
+        # volver a arrancar, y al arrancar cuenta sus 5 min (OnActiveSec).
+        for args in (("daemon-reload",), ("enable", "agentes-mantener.timer"), ("restart", "agentes-mantener.timer")):
             r = _systemctl(*args)
             if r.returncode != 0:
                 raise RuntimeError(f"systemctl --user {' '.join(args)}: {(r.stderr or r.stdout).strip()}")
-    return ("temporizador agentes-mantener (cada 2 h y al arrancar)", timer, aplicar)
+    que = (f"temporizador agentes-mantener: {atasco}; se vuelve a poner en marcha" if atasco
+           else "temporizador agentes-mantener (cada 2 h y al arrancar)")
+    return (que, timer, aplicar)
+
+
+def temporizador_atascado() -> Optional[str]:
+    """Para el doctor: qué le pasa al timer de systemd si está escrito y activado, pero no va a correr. None si va
+    bien, si falta (eso ya lo dice temporizador()), en la Mac, sin systemd o con AGENTES_SIN_TEMPORIZADOR."""
+    if os.environ.get("AGENTES_SIN_TEMPORIZADOR") == "1":
+        return None
+    if (os.environ.get("AGENTES_PLATAFORMA") or sys.platform) == "darwin" or not temporizador_posible():
+        return None
+    return _atasco_systemd() if _escrito_y_activado(dir_systemd()) else None
 
 
 def planear(maquina=None) -> List[Cambio]:
