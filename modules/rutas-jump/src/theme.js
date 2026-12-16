@@ -205,6 +205,17 @@ const CSS = `
   .rutas-runbtn * { color: var(--rj-on-accent) !important; fill: var(--rj-on-accent) !important; }
   .rutas-runbtn:hover { filter: brightness(1.08); }
   .rutas-runbtn:active { filter: brightness(0.92); }
+  /* El de una CLI que no está instalada en este equipo: en gris, sin relleno y sin efectos, porque no copia nada. */
+  .rutas-runbtn:disabled {
+    border-color: var(--rj-line) !important;
+    background: transparent !important;
+    cursor: not-allowed;
+  }
+  .rutas-runbtn:disabled * { color: var(--rj-muted) !important; fill: var(--rj-muted) !important; }
+  .rutas-runbtn:disabled:hover, .rutas-runbtn:disabled:active { filter: none; }
+  /* En la barra lateral, el nombre de la que no está instalada, y en FlagsBar, el aviso que dice por qué. */
+  .rutas-cli-off { color: var(--rj-muted) !important; }
+  .rutas-cli-aviso { display: block; margin-top: 8px; font-size: 12px; color: var(--rj-muted); }
 
   /* Las tres selecciones, como sus componentes del design system (design/docs/components.md). Van sobre los
      estados ARIA de los botones de ActionGroup, con !important para ganar al CSS de Spectrum. Su anillo de foco

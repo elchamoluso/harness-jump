@@ -14,7 +14,7 @@ import FlagsBar from './components/FlagsBar';
 import VaultBanner from './components/VaultBanner';
 import { useSystemColorScheme, setSchemeAttribute } from './theme';
 import { LauncherProvider, useVault, cargarPrefs, guardarPrefs } from './launcher';
-import { buildCommand, seccionDe } from './data';
+import { buildCommand, seccionDe, cliPorDefecto, sinComando } from './data';
 
 export default function App({ data }) {
   const system = useSystemColorScheme();
@@ -23,7 +23,11 @@ export default function App({ data }) {
 
   const clis = useMemo(() => (data.launchers && data.launchers.clis) || [], [data]);
   // Sin launchers.json (o en una instalación ajena) la vista de rutas de siempre sigue ahí.
-  const [view, setView] = useState(() => (clis.length ? 'cli:' + clis[0].id : 'rutas'));
+  // Al abrir, la primera CLI instalada en este equipo (cliPorDefecto): ningún agente es obligatorio.
+  const [view, setView] = useState(() => {
+    const c = cliPorDefecto(clis, '');
+    return c ? 'cli:' + c.id : 'rutas';
+  });
   const [prefs, setPrefs] = useState(() => cargarPrefs(clis));
   const vault = useVault();
   const [query, setQuery] = useState('');
@@ -61,6 +65,8 @@ export default function App({ data }) {
       comando: (abs) => buildCommand({
         cli, modo: pref.modo, toggles: pref.toggles, abs, vault, ambito, seccion: seccionDe(abs, data.sections),
       }),
+      // Por qué no hay comando en esa carpeta ('no-instalada' o 'lanzador'), para pintar el botón en gris.
+      motivo: (abs) => (cli ? sinComando(cli, seccionDe(abs, data.sections)) : ''),
     }),
     [cli, pref.modo, pref.toggles, vault, ambito, data]
   );

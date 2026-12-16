@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { readConfig } = require('./config');
 const { NUBES, nubeDeRuta } = require('./resolver');
+const { instalada } = require('./instalados');
 
 // ---------------- CONFIG ----------------
 const SCRIPT_DIR = __dirname;
@@ -305,6 +306,9 @@ catch (e) { console.warn('AVISO: no se pudo leer launchers.json:', e.message); }
 // Qué CLIs usa ESTA máquina (RUTAS_CLIS="claude,codex", por id). Vacío = todas las de launchers.json.
 const clisOk = (CFG.RUTAS_CLIS || '').split(',').map(s => s.trim()).filter(Boolean);
 if (clisOk.length) launchers = { ...launchers, clis: (launchers.clis || []).filter(c => clisOk.includes(c.id)) };
+// Y si cada una está instalada en este equipo (instalados.js): si no, el panel y la extensión la enseñan en gris y no
+// copian su comando. Lo de «buscar» (dónde más mirar) se queda aquí.
+launchers = { ...launchers, clis: (launchers.clis || []).map(({ buscar, ...c }) => ({ ...c, instalada: instalada({ ...c, buscar }) })) };
 const cliCount = (launchers.clis || []).length;
 
 // ---------------- datos + render ----------------

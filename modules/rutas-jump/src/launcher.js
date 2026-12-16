@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { leerPrefs, prefsAGuardar } from '../extension/lib/rutas.js';
 
-const LauncherContext = createContext({ cli: null, comando: () => '' });
+const LauncherContext = createContext({ cli: null, comando: () => '', motivo: () => '' });
 export const LauncherProvider = LauncherContext.Provider;
 export function useLauncher() { return useContext(LauncherContext); }
 

@@ -28,7 +28,7 @@ esperar "ni una comilla simple con barra en el reemplazo de \${…//…} (el bas
     "$(grep -nE "\\\$\{[A-Za-z_]+//[^}]*\\\\[']" "$R"/*.sh "$modulo"/tests/*.sh | sed "s|^$R/||;s|^$modulo/||")"
 
 echo "== node --check"
-for f in build.js config.js generate-dashboard.js resolver.js serve-dashboard.js ui/dashboard.bundle.js; do
+for f in build.js config.js generate-dashboard.js instalados.js resolver.js serve-dashboard.js ui/dashboard.bundle.js; do
     esperar "$f" "ok" "$(node --check "$R/$f" 2>&1 && echo ok)"
 done
 for f in "$R"/extension/*.js "$R"/extension/lib/*.js; do

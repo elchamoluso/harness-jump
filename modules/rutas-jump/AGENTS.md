@@ -183,9 +183,18 @@ También son de la máquina, y por eso viven en `rutas.config.sh`:
 - `RUTAS_LANZADOR_<PREFIJO>` da a una raíz su **propio lanzador**, que llega a la UI como
   `section.lanzador`. En esa raíz el 📋 copia `<lanzador> '<subcarpeta relativa>' <modo> <toggles>`:
   sin `cd`, porque lo hace el lanzador. Solo lo genera con la CLI de bin `claude`; con otra, esa raíz
-  no tiene comando. Y **nunca lleva los toggles `warn`**, porque el lanzador trae sus propias
+  no tiene comando y la CLI sale ahí en gris. Y **nunca lleva los toggles `warn`**, porque el lanzador trae sus propias
   confirmaciones. La raíz de una ruta es la de `base` más larga que la contiene (`seccionDe` en
   `src/data.js`), porque un home en `$HOME` contiene a todas las demás.
+
+**Ningún agente es obligatorio, tampoco Claude Code.** `generate-dashboard.js` marca cada CLI con `instalada`
+(`instalados.js`): su `bin` en el `PATH` (solo las entradas absolutas) o en las carpetas de siempre (`~/.local/bin`,
+Homebrew, npm, nvm, Bun, Volta), porque bajo launchd o systemd el servidor tiene un `PATH` corto. Un `<bin>-shim` no
+cuenta; lo de `buscar` sí, si es un ejecutable, y no llega a la UI. Una entrada de `buscar` puede empezar por `~` o por
+una `$VARIABLE` (Codex mira primero `$AGENTES_CODEX_PREFIJO`, como su shim); sin valor, esa entrada no se mira, porque
+si no `$X/bin/codex` acabaría en `/bin/codex`. El panel y la extensión deciden con `cliInstalada`, `sinComando` y
+`cliPorDefecto` de `extension/lib/rutas.js`: la que no está sale en gris, se puede elegir, pero `buildCommand` no le da
+comando, y al abrir sale la primera instalada. No des por hecho que la primera de `launchers.json` está.
 
 Reglas que **no** se rompen:
 

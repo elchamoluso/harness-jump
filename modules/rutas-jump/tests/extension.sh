@@ -111,6 +111,10 @@ esperar "src/launcher.js guarda con leerPrefs y prefsAGuardar de la lib" "sí" \
     "$(grep -q "import { leerPrefs, prefsAGuardar } from '../extension/lib/rutas.js'" "$R/src/launcher.js" && echo sí || echo no)"
 esperar "el panel lateral y el botón usan buildCommand de la lib" "2" \
     "$(cd "$E" && grep -lE "import \{[^}]*buildCommand[^}]*\} from './lib/rutas.js'" panel.js fondo.js | wc -l | tr -d ' ')"
+esperar "y los dos saben si el agente está instalado con cliInstalada de la lib (el panel, también con sinComando)" "panel.js fondo.js" \
+    "$(cd "$E" && for f in panel.js fondo.js; do grep -qE "import \{[^}]*cliInstalada[^}]*\} from './lib/rutas.js'" "$f" && echo "$f"; done | tr '\n' ' ' | sed 's/ $//')"
+esperar "y el panel pinta en gris con sinComando" "sí" \
+    "$(cd "$E" && grep -qE "import \{[^}]*sinComando[^}]*\} from './lib/rutas.js'" panel.js && echo sí || echo no)"
 
 echo "== los toggles warn, solo en memoria (chrome.storage.session)"
 esperar "lo que se guarda en disco y lo que vuelve tras cerrar el navegador" \
@@ -140,6 +144,26 @@ r.push("apagado en sesión " + lista((await leerPreferencias(clis)).prefs));
 chrome.storage.session = area();
 r.push("cerrado otra vez " + lista((await leerPreferencias(clis)).prefs));
 r.push("local codex " + JSON.stringify(chrome.storage.local.d.prefs.codex.toggles));
+console.log(r.join(" · "));
+')"
+
+echo "== el agente por defecto: el guardado si está instalado; si no, el primero que lo está"
+esperar "sin nada guardado · el guardado · el guardado ya no está · no hay ninguno" "codex · claude · agy · claude" \
+    "$(cd "$E" && node --input-type=module -e '
+import fs from "node:fs";
+const area = () => { const d = {}; return { d, async get(k) { const o = {}; for (const x of [].concat(k)) if (x in d) o[x] = structuredClone(d[x]); return o; },
+    async set(o) { Object.assign(d, structuredClone(o)); } }; };
+globalThis.chrome = { storage: { local: area(), session: area() } };
+const { leerPreferencias, guardarPreferencias } = await import("./lib/estado.js");
+const { clis } = JSON.parse(fs.readFileSync("../launchers.json", "utf8"));
+const con = (...ids) => clis.map((c) => ({ ...c, instalada: ids.includes(c.id) }));
+const r = [];
+r.push((await leerPreferencias(con("codex"))).cli.id);
+const { prefs } = await leerPreferencias(con("claude", "codex"));
+await guardarPreferencias(prefs, "claude", clis);
+r.push((await leerPreferencias(con("claude", "codex"))).cli.id);
+r.push((await leerPreferencias(con("agy"))).cli.id);
+r.push((await leerPreferencias(con())).cli.id);
 console.log(r.join(" · "));
 ')"
 

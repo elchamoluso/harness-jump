@@ -2,6 +2,7 @@
 // (acumulativos). Se usa ActionGroup y no RadioGroup/ToggleButton porque su CSS ya viaja en
 // el bundle commiteado; las otras familias lo engordarían sin ganar nada.
 import { Flex, View, Text, ActionGroup, Item } from '@adobe/react-spectrum';
+import { cliInstalada } from '../data';
 
 const ETIQUETA = { fontSize: '11px', opacity: 0.65, textTransform: 'uppercase', letterSpacing: '.04em' };
 
@@ -55,6 +56,12 @@ export default function FlagsBar({ cli, modo, toggles, onModo, onToggles }) {
           {activos.join(' · ')}
         </Text>
       ) : null}
+
+      {cliInstalada(cli) ? null : (
+        <Text UNSAFE_className="rutas-cli-aviso">
+          {cli.name} no está instalado en este equipo: instálalo para copiar su comando. La ruta y el cd sí se copian.
+        </Text>
+      )}
     </View>
   );
 }

@@ -10,8 +10,9 @@ const LOGOS = { claudecode, codex, antigravity };
 
 // id: el campo «logo» de launchers.json o commands.json. Si no hay logo con ese id, sale el emoji
 // de «icon» (fallback), como antes; y si tampoco hay emoji, nada. chip: sobre un fondo blanco
-// redondeado, para los botones de color (el azul de Antigravity se perdía en el azul del botón).
-export default function Logo({ id, fallback, size = 16, chip = false }) {
+// redondeado, para los botones de color (el azul de Antigravity se perdía en el azul del botón). gris: el de un agente
+// que no está instalado en este equipo.
+export default function Logo({ id, fallback, size = 16, chip = false, gris = false }) {
   const src = id && LOGOS[id];
   if (!src) return fallback ? fallback + ' ' : null;
   return (
@@ -25,6 +26,7 @@ export default function Logo({ id, fallback, size = 16, chip = false }) {
         verticalAlign: 'text-bottom',
         marginRight: '6px',
         ...(chip ? { background: '#fff', borderRadius: '3px', padding: '1px' } : {}),
+        ...(gris ? { filter: 'grayscale(1)', opacity: 0.5 } : {}),
       }}
     />
   );

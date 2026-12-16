@@ -184,6 +184,14 @@
       }
     }
   },
+  "cli_no_instalada": {
+    "message": "$CLI$ no está instalado en este equipo: instálalo para copiar su comando.",
+    "placeholders": {
+      "cli": {
+        "content": "$1"
+      }
+    }
+  },
   "aviso_sin_clis": {
     "message": "No hay agentes en este equipo: añádelos en launchers.json."
   },
@@ -410,6 +418,9 @@
   },
   "boton_pagina_solo_claude": {
     "message": "Aquí, solo Claude Code"
+  },
+  "boton_pagina_sin_instalar": {
+    "message": "Ningún agente instalado"
   },
   "boton_pagina_elegir": {
     "message": "$N$ carpetas: elige una",

@@ -2,7 +2,7 @@
 // u OneDrive) y copia el comando que abre en ella el agente que elijas, como el panel del 7777; además busca carpetas y
 // enseña los favoritos y los comandos. Solo habla con rutas-jump en este equipo (lib/servidor.js) y nunca ejecuta nada:
 // copia texto al portapapeles. Todo lo que viene del índice (nombres de carpetas…) entra como texto, nunca como HTML.
-import { buildCommand, cdCommand, seccionDe, filterFolders, filterCommands, SEARCH_CAP } from './lib/rutas.js';
+import { buildCommand, cdCommand, seccionDe, filterFolders, filterCommands, SEARCH_CAP, cliInstalada, sinComando } from './lib/rutas.js';
 import * as servidor from './lib/servidor.js';
 import { leerPreferencias, guardarPreferencias, elegida, recordar } from './lib/estado.js';
 import { clavePagina, nubeDeUrl, nombreDe, rutaCorta, trozosComando } from './lib/pagina.js';
@@ -55,6 +55,14 @@ function logoCli(cli) {
   return h('span', { class: 'logo-cli', 'aria-hidden': 'true' }, (cli && (cli.icon || cli.bin || '?').slice(0, 2)) || '?');
 }
 const LOGOS = new Set(['claudecode', 'codex', 'antigravity']);
+
+// Por qué una CLI no tiene comando en esa sección, dicho para la persona ('' si lo tiene): no está instalada en este
+// equipo, o la raíz se abre con su propio lanzador, que envuelve a Claude Code. Su opción sale entonces en gris.
+function porQueNo(c, seccion) {
+  const por = sinComando(c, seccion);
+  if (por === 'no-instalada') return t('cli_no_instalada', c.name || c.bin || c.id);
+  return por === 'lanzador' ? t('boton_pagina_solo_claude') : '';
+}
 
 // Los textos de launchers.json (modos y toggles) son de quien lo escribe; los conocidos salen traducidos.
 const nombreModo = (m) => msg('modo_' + m.id) || m.label || m.id;
@@ -428,9 +436,15 @@ function tarjeta(abs, { etiqueta, oculta, metodo, porTi }) {
     nodos.push(nota('info', t('aviso_sin_clis')));
   } else {
     nodos.push(h('span', { class: 'hj-label', id: 'l-agente' }, t('seccion_agente')));
-    nodos.push(h('div', { class: 'hj-cli', role: 'radiogroup', 'aria-labelledby': 'l-agente' }, clis.map((c) => h('label', { class: 'hj-cli__opt' },
-      h('input', { type: 'radio', name: 'cli', value: c.id, checked: c.id === cli.id, 'data-foco': 'cli-' + c.id, onchange: () => elegirCli(c.id) }),
-      logoCli(c), h('span', { class: 'hj-cli__name' }, c.bin || c.id)))));
+    nodos.push(h('div', { class: 'hj-cli', role: 'radiogroup', 'aria-labelledby': 'l-agente' }, clis.map((c) => {
+      const motivo = porQueNo(c, seccion);
+      return h('label', { class: 'hj-cli__opt' + (motivo ? ' hj-cli__opt--off' : ''), title: motivo || null },
+        h('input', {
+          type: 'radio', name: 'cli', value: c.id, checked: c.id === cli.id, 'data-foco': 'cli-' + c.id,
+          'aria-label': motivo ? (c.bin || c.id) + '. ' + motivo : null, onchange: () => elegirCli(c.id),
+        }),
+        logoCli(c), h('span', { class: 'hj-cli__name' }, c.bin || c.id));
+    })));
 
     if ((cli.modos || []).length) {
       nodos.push(h('span', { class: 'hj-label', id: 'l-sesion' }, t('seccion_sesion')));
@@ -452,6 +466,7 @@ function tarjeta(abs, { etiqueta, oculta, metodo, porTi }) {
       // La nota del `warn`, justo debajo de su interruptor.
       tg.warn && pref.toggles.includes(tg.id) ? nota('warn', t('aviso_warn')) : null])));
     }
+    if (!cliInstalada(cli)) nodos.push(nota('info', t('cli_no_instalada', cli.name || cli.bin || cli.id)));
     if (lanzador) {
       nodos.push(nota('info', cli.bin === 'claude' ? t('aviso_lanzador', lanzador) : t('aviso_lanzador_otra', lanzador)));
     }
