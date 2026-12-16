@@ -90,16 +90,16 @@ MCP dá acesso ao Figma ao Codex ou ao Claude.
    - [`modules/rutas-jump`](modules/rutas-jump/README.pt-PT.md): atalhos `cd-*` para cada pasta sob as tuas raízes do Drive, regenerados à medida que as pastas mudam, mais um painel web local (apenas 127.0.0.1) para percorrer a árvore e copiar o comando que abre o teu agente em qualquer pasta, e uma extensão do Chrome que faz o mesmo a partir do site do Google Drive (Dropbox e OneDrive, experimentais): um painel lateral e um botão na página da pasta. A extensão comunica apenas com o painel em 127.0.0.1 e nunca executa nada (bash + Node).
 
 **rutas-jump em uso** (dados de demonstração): a extensão do Chrome numa pasta do Google Drive, com o painel lateral e
-o botão na página, e o painel local.
+o botão na página, e o painel local. Nos dois, o agy aparece a cinzento porque não está instalado nesta máquina.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.webp">
-  <img alt="A extensão do Chrome do rutas-jump numa pasta do Google Drive: o painel lateral constrói o comando que abre o Claude Code nessa pasta, e o botão na página copia-o" src="docs/screenshots/extension-light.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extension-dark.pt-PT.webp">
+  <img alt="A extensão do Chrome do rutas-jump numa pasta do Google Drive: o painel lateral constrói o comando que abre o Claude Code nessa pasta, com o agy a cinzento porque não está instalado, e o botão na página copia-o" src="docs/screenshots/extension-light.pt-PT.webp" width="880">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.webp">
-  <img alt="O painel do rutas-jump em 127.0.0.1: a árvore de pastas de um Drive, cada pasta com o seu alias cd-* e um botão que copia o comando para abrir o Claude Code aí" src="docs/screenshots/dashboard-light.webp" width="880">
+  <img alt="O painel do rutas-jump em 127.0.0.1: a árvore de pastas de um Drive, cada pasta com o seu alias cd-* e um botão que copia o comando para abrir o Claude Code aí; na barra lateral, o agy aparece a cinzento porque não está instalado" src="docs/screenshots/dashboard-light.webp" width="880">
 </picture>
 
 ---
