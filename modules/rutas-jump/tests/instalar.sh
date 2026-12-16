@@ -73,6 +73,9 @@ esperar "el «source» que imprime lleva a su loader.sh" "$M/loader.sh" \
     "$(bash -c 'source() { printf %s "$1"; }; eval "$1"' _ "$cargar")"
 cron=$(printf '%s\n' "$salida" | sed -n 's|.*\* \* \* \* /bin/bash \(.*\) >/dev/null 2>&1$|\1|p')
 esperar "y la línea del crontab, a su regenerate-rutas.sh" "$M/regenerate-rutas.sh" "$(bash -c 'eval "printf %s $1"' _ "$cron")"
+tienda='https://chromewebstore\.google\.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed$'
+esperar "y la extensión de Chrome, con el enlace de la tienda al final de su línea" "1" \
+    "$(printf '%s\n' "$salida" | grep -c "$tienda")"
 esperar "sin ejecutar nada" "nada" "$(marca)"
 rm -f "$HOME/.bashrc" "$HOME/.bashrc.rutasjump.bak"
 

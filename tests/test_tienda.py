@@ -2,7 +2,7 @@
 política da en sus tres partes el correo de contacto de la web y enlaza la web de su idioma, y cada descripción de la
 ficha manda a la página de rutas-jump de su idioma en harness-jump.dev, no al repo. Y la extensión, publicada, se
 instala desde la tienda: lo dicen, con su enlace, la portada de la web, el README de rutas-jump y la guía de instalación
-con un agente."""
+con un agente, que además hace que el agente la ofrezca al elegir los módulos."""
 
 import json
 import os
@@ -78,6 +78,24 @@ class Tienda(unittest.TestCase):
             for sufijo in ("", ".es", ".pt-PT"):
                 with self.subTest(documento=base + sufijo):
                     self.assertIn(f"]({FICHA_PUBLICA})", leer(f"{base}{sufijo}.md"))
+
+    def test_la_guia_ofrece_la_extension_en_la_entrevista_y_dice_como_verla_conectada(self):
+        # Con rutas-jump, el agente la recomienda al elegir los módulos (paso 2) y la pone en el plan (paso 3); en el
+        # informe final (paso 7), con el enlace, dice cómo se ve que funciona: lo que pone su panel lateral, en el
+        # idioma de la guía, tal como lo escribe la extensión.
+        for sufijo, locale in (("", "en"), (".es", "es"), (".pt-PT", "pt_PT")):
+            with self.subTest(guia=sufijo or "en"):
+                guia = leer(f"docs/install-with-an-agent{sufijo}.md")
+                entrevista = guia[guia.index("\n## 2. "):guia.index("\n## 3. ")]
+                plan = guia[guia.index("\n## 3. "):guia.index("\n## 4. ")]
+                informe = guia[guia.index("\n## 7. "):]
+                mensajes = json.loads(leer(f"modules/rutas-jump/extension/_locales/{locale}/messages.json"))
+                conectado = mensajes["estado_conectado"]["message"].replace("$HOST$", "127.0.0.1:7777")
+                self.assertIn("Phidi · harness-jump", entrevista)
+                self.assertIn(f"]({FICHA_PUBLICA})", entrevista)
+                self.assertRegex(plan, r"(?i)extensi(on|ón)|extensão")
+                self.assertIn(f"]({FICHA_PUBLICA})", informe)
+                self.assertIn(conectado, informe)
 
 
 if __name__ == "__main__":
