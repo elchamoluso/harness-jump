@@ -1,8 +1,10 @@
-"""El kit en las otras máquinas: los agentes que se permiten (G-3), ~/.claude en la Drive y launchd en la Mac."""
+"""El kit en las otras máquinas: los agentes que se permiten (G-3), ~/.claude en la Drive, launchd en la Mac y el
+systemd de usuario en Linux."""
 
 import json
 import os
 import plistlib
+from unittest import mock
 
 from apoyo import Entorno, escribir
 from agentes import doctor, ficha, generar, hook, instalar, maquina
@@ -193,3 +195,97 @@ class Launchd(Entorno):
         with open(self.registro, encoding="utf-8") as fh:
             self.assertIn(f"bootout gui/{os.getuid()}/com.agentes-global.mantener", fh.read())
         self.assertIsNone(instalar.temporizador())
+
+
+class Systemd(Entorno):
+    """El timer del systemd de usuario, con un systemctl de mentira: apunta las órdenes, recuerda si el timer está
+    activado y contesta «show» con lo que le dejen en un archivo."""
+
+    def setUp(self):
+        super().setUp()
+        del os.environ["AGENTES_SIN_TEMPORIZADOR"]
+        os.environ["AGENTES_PLATAFORMA"] = "linux"
+        os.environ["AGENTES_SYSTEMD_DIR"] = os.path.join(self.home, ".config", "systemd", "user")
+        posible = mock.patch.object(instalar, "temporizador_posible", return_value=True)    # haya o no systemd aquí
+        posible.start()
+        self.addCleanup(posible.stop)
+        self.registro = os.path.join(self.tmp, "systemctl.log")
+        self.activado = os.path.join(self.tmp, "activado")
+        self.estado = os.path.join(self.tmp, "timer.show")              # lo que contesta «systemctl --user show»
+        self.en_marcha = os.path.join(self.tmp, "en-marcha.show")       # un timer que espera su próxima vez
+        escribir(self.en_marcha, "ActiveState=active\nSubState=waiting\nNextElapseUSecMonotonic=8h 17min\n"
+                                 "NextElapseUSecRealtime=\n")
+        bin_ = os.path.join(self.tmp, "bin")
+        escribir(os.path.join(bin_, "systemctl"),
+                 f'#!/bin/sh\nshift\necho "$@" >> "{self.registro}"\ncase $1 in\n'
+                 f'  is-enabled) if [ -f "{self.activado}" ]; then echo enabled; else echo disabled; exit 1; fi ;;\n'
+                 f'  enable) touch "{self.activado}"; [ "$2" = --now ] && cp "{self.en_marcha}" "{self.estado}" ;;\n'
+                 f'  start|restart) cp "{self.en_marcha}" "{self.estado}" ;;\n'
+                 f'  show) cat "{self.estado}" 2>/dev/null || printf "ActiveState=inactive\\nSubState=dead\\n" ;;\n'
+                 f'esac\nexit 0\n')
+        os.chmod(os.path.join(bin_, "systemctl"), 0o755)
+        os.environ["PATH"] = bin_ + ":/usr/bin:/bin"
+
+    def ordenes(self):
+        """Las órdenes a systemctl que cambian algo, por orden."""
+        with open(self.registro, encoding="utf-8") as fh:
+            return [o for o in fh.read().splitlines() if not o.startswith(("is-enabled", "show"))]
+
+    def atascar(self, **cambios):
+        """Lo que da systemd de un timer activado de nuevo con el arranque ya pasado y sin una pasada del servicio de
+        la que contar: en marcha, pero «elapsed» y sin próxima vez."""
+        v = {"ActiveState": "active", "SubState": "elapsed", "NextElapseUSecMonotonic": "infinity",
+             "NextElapseUSecRealtime": ""}
+        v.update(cambios)
+        escribir(self.estado, "".join(f"{k}={x}\n" for k, x in v.items()))
+
+    def instalado(self):
+        que, ruta, aplicar = instalar.temporizador()
+        aplicar()
+        return ruta
+
+    def test_el_timer_cuenta_desde_que_se_pone_en_marcha(self):
+        """OnActiveSec, y no OnBootSec: activado con la máquina ya encendida (al reinstalar, o tras un «disable --now»),
+        tiene así su primera vuelta a los 5 min. Con OnBootSec ya pasado, systemd lo dejaba sin próxima vez."""
+        with open(self.instalado(), encoding="utf-8") as fh:
+            timer = fh.read()
+        self.assertIn("OnActiveSec=5min", timer)
+        self.assertNotIn("OnBootSec", timer)
+        self.assertIn("OnUnitActiveSec=2h", timer)
+        self.assertEqual(self.ordenes(), ["daemon-reload", "enable agentes-mantener.timer",
+                                          "restart agentes-mantener.timer"])
+        self.assertIsNone(instalar.temporizador())          # escrito, activado y con próxima vez: nada que hacer
+        self.assertIsNone(instalar.temporizador_atascado())
+
+    def test_sin_proxima_vez_se_vuelve_a_poner_en_marcha(self):
+        self.instalado()
+        self.atascar()
+        cambio = instalar.temporizador()
+        self.assertIsNotNone(cambio, "un timer sin próxima vez no se puede quedar así")
+        self.assertIn("sin próxima vez", cambio[0])
+        cambio[2]()
+        self.assertEqual(self.ordenes()[-1], "restart agentes-mantener.timer")
+        self.assertIsNone(instalar.temporizador())
+
+    def test_parado_tambien(self):
+        self.instalado()
+        self.atascar(ActiveState="inactive", SubState="dead")
+        cambio = instalar.temporizador()
+        self.assertIsNotNone(cambio, "un timer activado pero parado no se puede quedar así")
+        self.assertIn("parado", cambio[0])
+
+    def test_mientras_corre_el_mantenimiento_no_se_toca(self):
+        """Con el servicio en marcha, lanzado por el timer, systemd tampoco le da próxima vez (SubState=running). No es
+        un atasco: «agentes mantener» pasa por temporizador(), y reiniciarlo ahí adelantaría la vuelta siguiente."""
+        self.instalado()
+        self.atascar(SubState="running")
+        self.assertIsNone(instalar.temporizador())
+        self.assertIsNone(instalar.temporizador_atascado())
+
+    def test_el_doctor_avisa_del_timer_sin_proxima_vez(self):
+        self.instalado()
+        self.atascar()
+        lineas = [x for _, ls in doctor.comprobar(maquina.cargar()) for x in ls]
+        avisos = [x.texto for x in lineas if x.simbolo == "⚠" and "agentes-mantener" in x.texto]
+        self.assertEqual(len(avisos), 1, avisos)
+        self.assertIn("sin próxima vez", avisos[0])
