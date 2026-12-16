@@ -126,6 +126,14 @@ If step 1 found an earlier `maquina.conf`, propose the same values and ask only 
    | `gws-cuentas` | The right Google account for each folder with `gws`, `gcloud` and `clasp` | Linux or ChromeOS, bash 4 or later |
    | `graphify-global` | Code graphs of their projects, without LLM calls, kept outside the Drive | Linux or ChromeOS, bash 4 or later, graphify |
 
+   With `rutas-jump`, ask whether they open their projects' folders on the Google Drive website, in Chrome or another
+   Chromium browser such as Edge, Brave or a Chromebook's (Dropbox and OneDrive too, as experimental). If they do,
+   recommend its extension, "Phidi · harness-jump", free in the
+   [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed): on the folder they
+   have open, it copies the command that opens their agent in the local copy, and it talks only to rutas-jump, on
+   their own computer. If they want it, it goes in the plan, and they add it to their browser at the end, because the
+   store asks for their click.
+
 5. **The machine's name** (`--maquina`). If it changes from an earlier install, the old card stays in
    `Cerebro/maquinas/`: offer to carry its hand-written notes to the new one. **And whether this machine maintains
    the shared folders** (`mantenedora|si`). Every 2 hours, the maintainer creates a draft `AGENTS.md`, which lists up
@@ -182,6 +190,7 @@ Tell them too:
 - a hand-written `~/.gemini/AGENTS.md` or `~/.codex/AGENTS.md` is replaced, with a copy beside it;
 - after the first `agentes sincronizar`, the timer applies the brain to their agents every 2 hours and at login,
   without asking again;
+- if they want rutas-jump's extension, that they add it to their browser themselves, from the store, at the end;
 - the kit's own blocks of rules and its messages are in Spanish for now.
 
 Wait for a clear yes.
@@ -309,8 +318,12 @@ One report, in their language: what you did, what failed, what you did not check
   claude plugin install agy@agy-marketplace --scope user
   ```
 
-- rutas-jump: `rutas-help` and `rutas-jump` in a new terminal, and its Chrome extension, from the
-  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed) (to try changes, load
-  `~/dev/harness-jump/modules/rutas-jump/extension/` unpacked instead);
+- rutas-jump: `rutas-help` and `rutas-jump` in a new terminal;
+- with the extension, if they wanted it: the link to the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed) and its
+  "Add to Chrome" button. With `rutas-jump` running, the extension's side panel, which opens from its icon in the
+  toolbar, says "Connected to 127.0.0.1:7777" (on some Chromebooks, `localhost:7777`). If they did not want it, just
+  where it is, for later. To try changes to the extension, load `~/dev/harness-jump/modules/rutas-jump/extension/`
+  unpacked instead;
 - from now on, the timer brings the brain's changes to their agents by itself;
 - `UNDO.md`, the backup and the `harness-jump-old-<date>` folder: theirs to delete once everything works.

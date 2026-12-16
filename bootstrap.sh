@@ -50,6 +50,7 @@ set -euo pipefail
 
 REPO_DEFECTO=https://github.com/elchamoluso/harness-jump.git
 ORDEN_MODULOS="gws-cuentas graphify-global rutas-jump skillspector security-audit"   # security-audit usa skillspector
+TIENDA_EXTENSION="https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed"   # la de rutas-jump
 
 paso() { printf '→ %s\n' "$*"; }
 nota() { printf '  %s\n' "$*"; }
@@ -353,6 +354,11 @@ main() {
         *) [ "$ENSAYO" = si ] || nota "~/.local/bin no está en tu PATH: añádelo para llamar a «agentes» por su nombre" ;;
     esac
     if [ "$ENSAYO" != si ] && [ -z "${AGENTES_DESDE_ACTUALIZAR-}" ]; then
+        # La extensión de Chrome habla con rutas-jump, y la instala la persona (la tienda pide su clic): dónde está.
+        case " $MODULOS " in
+            *" rutas-jump "*)
+                nota "la extensión de Chrome de rutas-jump la instalas tú, desde la tienda: $TIENDA_EXTENSION" ;;
+        esac
         nota "para ponerlo al día más adelante: agentes actualizar"
     fi
 }

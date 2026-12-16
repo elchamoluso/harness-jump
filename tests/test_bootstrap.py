@@ -20,6 +20,7 @@ GIT = shutil.which("git")
 # Lo que apunta a la configuración de verdad de la máquina (o cambia cómo se comportan git y Python) no pasa.
 FUERA = ("AGENTES_", "GCUENTAS_", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GH_", "GIT_", "XDG_", "PYTHON")
 MODULO_FALSO = '#!/usr/bin/env bash\necho "$(basename "$(dirname "$0")")${*:+ $*}" >>"$HOME/modulos.log"\n'
+TIENDA_EXTENSION = "https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed"   # la de rutas-jump
 
 
 def git(*args, cwd=None):
@@ -310,6 +311,22 @@ class Bootstrap(unittest.TestCase):
         self.modulos_log(borrar=True)
         self.instalar()                                         # sin --modulos: los que tiene la máquina
         self.assertEqual(self.modulos_log(), [f"rutas-jump --yes --reiniciar --base {self.trabajo}", "skillspector"])
+
+    def test_con_rutas_jump_acaba_con_el_enlace_de_su_extension(self):
+        # La extensión de Chrome la instala la persona, porque la tienda pide su clic: el instalador le dice dónde, al
+        # final, después de doctor, y solo si instaló rutas-jump, que es con quien habla. Ni en el ensayo ni al
+        # actualizar.
+        self.con_modulos_falsos("rutas-jump", "skillspector")
+        sin = self.instalar("--modulos", "skillspector")
+        self.assertNotIn(TIENDA_EXTENSION, sin.stdout + sin.stderr)
+        ensayo = self.bootstrap("--ensayo", "--drive", self.trabajo, "--modulos", "rutas-jump")
+        self.assertNotIn(TIENDA_EXTENSION, ensayo.stdout + ensayo.stderr)
+        con = self.instalar("--modulos", "rutas-jump")
+        self.assertGreater(con.stdout.rfind(TIENDA_EXTENSION), con.stdout.rfind("→ agentes doctor"), con.stdout[-800:])
+        self.commit_en_origen("NUEVO.md", "algo nuevo\n")
+        r = self.actualizar("--si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(TIENDA_EXTENSION, r.stdout + r.stderr)
 
     def test_un_modulo_apuntado_que_ya_no_existe_se_salta(self):
         self.con_modulos_falsos("rutas-jump")

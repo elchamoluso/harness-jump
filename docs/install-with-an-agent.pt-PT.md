@@ -131,6 +131,13 @@ Se o passo 1 encontrou uma `maquina.conf` anterior, propõe os mesmos valores e 
    | `gws-cuentas` | A conta Google certa para cada pasta, com `gws`, `gcloud` e `clasp` | Linux ou ChromeOS, bash 4 ou mais recente |
    | `graphify-global` | Grafos do código dos seus projetos, sem chamadas a um LLM e guardados fora do Drive | Linux ou ChromeOS, bash 4 ou mais recente, graphify |
 
+   Com o `rutas-jump`, pergunta à pessoa se abre as pastas dos seus projetos no site do Google Drive, no Chrome ou
+   noutro navegador Chromium, como o Edge, o Brave ou o de um Chromebook (o Dropbox e o OneDrive também, como
+   experimentais). Se sim, recomenda-lhe a sua extensão, «Phidi · harness-jump», gratuita na
+   [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed): na pasta que tem
+   aberta, copia o comando que abre o seu agente na cópia local, e só fala com o rutas-jump, no próprio computador. Se
+   a quiser, vai no plano, e a pessoa adiciona-a ao navegador no fim, porque a loja pede o seu clique.
+
 5. **O nome da máquina** (`--maquina`). Se mudar em relação a uma instalação anterior, a ficha antiga fica em
    `Cerebro/maquinas/`: propõe passar as suas notas escritas à mão para a nova. **E se esta máquina mantém as pastas
    partilhadas** (`mantenedora|si`). De 2 em 2 horas, a mantenedora cria um rascunho de `AGENTS.md`, que enumera até
@@ -190,6 +197,7 @@ Diz-lhe também:
 - que um `~/.gemini/AGENTS.md` ou um `~/.codex/AGENTS.md` escrito à mão é substituído, com uma cópia ao lado;
 - que, depois do primeiro `agentes sincronizar`, o temporizador aplica o cérebro aos seus agentes de 2 em 2 horas e
   ao iniciar sessão, sem voltar a perguntar;
+- que, se quiser a extensão do rutas-jump, a adiciona ao navegador no fim, a partir da loja;
 - que os blocos de regras próprios do kit e as suas mensagens estão em espanhol, por agora.
 
 Espera por um sim claro.
@@ -324,9 +332,12 @@ Um só relatório, na língua da pessoa: o que fizeste, o que falhou, o que não
   claude plugin install agy@agy-marketplace --scope user
   ```
 
-- o rutas-jump: `rutas-help` e `rutas-jump` num terminal novo, e a sua extensão do Chrome, a partir da
-  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed)
-  (para experimentar alterações, carrega expandida a pasta `~/dev/harness-jump/modules/rutas-jump/extension/` em vez
-  disso);
+- o rutas-jump: `rutas-help` e `rutas-jump` num terminal novo;
+- com a extensão, se a quis: a ligação para a
+  [Chrome Web Store](https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed) e o seu botão
+  «Adicionar ao Chrome». Com o `rutas-jump` a correr, o painel lateral da extensão, que se abre a partir do seu ícone
+  na barra de ferramentas, diz «Ligado a 127.0.0.1:7777» (em alguns Chromebooks, `localhost:7777`). Se não a quis, só
+  onde está, para mais tarde. Para experimentar alterações, carrega expandida a pasta
+  `~/dev/harness-jump/modules/rutas-jump/extension/` em vez disso;
 - a partir de agora, o temporizador leva sozinho as alterações do cérebro aos seus agentes;
 - `UNDO.md`, a cópia e a pasta `harness-jump-old-<date>`: é a pessoa que os apaga quando tudo funcionar.

@@ -303,6 +303,10 @@ cat <<EOF
     cd-drive          # salta a la raíz de tu carpeta base
     rutas-jump         # abre el dashboard web en el navegador
 
+  La extensión de Chrome (también en Edge, Brave y ChromeOS) copia, desde la carpeta de Drive que tengas abierta en
+  el navegador, el comando que abre tu agente en ella. La instalas tú, desde la tienda:
+    https://chromewebstore.google.com/detail/jgcebcpemnbojnlnakmfjkchjpnhahed
+
   Atajos personales: copia custom-aliases.example.sh a custom-aliases.sh y edítalo.
   Mantén actualizado automáticamente (opcional) añadiendo a tu crontab:
     $CRON
