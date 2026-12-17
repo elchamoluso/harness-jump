@@ -166,4 +166,24 @@ EOF
 )
 esperar "gana la última definición en aliasByPath y en favorites; lo irreconocible y unalias anulan" "fin" "$salida"
 
+echo "== las Unidades compartidas con número («Norte (1)»): la Unidad entera no es un duplicado"
+GD="$T/mnt/GoogleDrive"
+mkdir -p "$GD/SharedDrives/Norte (1)/actas" "$GD/SharedDrives/Norte (1)/Copia (1)" "$GD/SharedDrives/Este" "$GD/SharedDrives/Este (1)" \
+    "$GD/SharedDrives/Oeste (1)" "$GD/SharedDrives/Oeste (2)" "$GD/SharedDrives/.oculta (1)" "$GD/MyDrive/Copia (1)" "$GD/MyDrive/Fotos"
+cat >"$R/rutas.config.sh" <<EOF
+RUTAS_ROOT_1="Mia|$GD/MyDrive||2|"
+RUTAS_ROOT_2="Unidades|$GD/SharedDrives|sd|2|"
+EOF
+bash "$R/regenerate-rutas.sh" >/dev/null 2>&1
+esperar "su alias va sin el número, salvo si hay otra que se llama igual; dentro y en My Drive, los duplicados se saltan" "cd-drive
+cd-fotos
+cd-sd
+cd-sd-este
+cd-sd-este-1
+cd-sd-norte
+cd-sd-norte-actas
+cd-sd-oeste-1
+cd-sd-oeste-2" "$(alias_que_hay)"
+esperar "y lleva a su carpeta" "$GD/SharedDrives/Norte (1)/actas" "$(adonde cd-sd-norte-actas)"
+
 resumen

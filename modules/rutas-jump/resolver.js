@@ -13,6 +13,8 @@
  *      carpetas cuya ruta acaba igual. Si ninguna carpeta del índice encaja, no está en él, y tampoco se adivina por el
  *      nombre.
  *   3. El nombre de la pestaña.
+ * Una Unidad compartida puede llevar en su carpeta local un número que la web no enseña («Norte (1)»): vale con él y sin
+ * él. Su raíz se conoce por su ID, así que, si no está por el ID, se busca por su nombre solo entre las Unidades.
  * Varias carpetas posibles = varias en la respuesta, y elige el usuario.
  *
  * Solo devuelve carpetas del índice (datos.json): nada que venga en la petición se usa como ruta ni se abre, y
@@ -34,6 +36,11 @@ const MARCA = {
 };
 const ATRIBUTO = 'com.google.drivefs.item-id#S';
 const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+// El ID de la raíz de una Unidad compartida (o de My Drive, que la web abre en /my-drive): 0A…Uk9PVA.
+const ID_UNIDAD = /^0A[A-Za-z0-9_-]+Uk9PVA$/;
+// La carpeta de My Drive: la de ChromeOS y las de la Mac en cada idioma (las mismas que install.sh y
+// regenerate-rutas.sh). Las Unidades cuelgan de su hermana, que también cambia de nombre con el idioma.
+const MY_DRIVE = /^(MyDrive|My Drive|Mi unidad|O meu disco|Meu Drive|Mon Drive|Il mio Drive|Mein Drive)$/;
 const TOPE = 50;
 
 const nfc = (s) => String(s).normalize('NFC');
@@ -125,9 +132,23 @@ function indiceDe(data, nube) {
   }
   return [...porAbs.values()].map((c) => {
     const partes = partesDe(nfc(c.abs));
-    return { ...c, partes, nombre: partes[partes.length - 1] || '' };
+    return { ...c, partes, ...unidadDe({ ...c, partes }, nube) };
   });
 }
+
+// La Unidad compartida de una carpeta: dónde va su nombre en la ruta (`enUnidad`, -1 si no es de ninguna) y ese nombre
+// como lo enseña la web (`unidad`). Google Drive añade « (1)», « (2)»… a la carpeta local de una Unidad cuando hay otra que
+// se llama igual, y lo deja aunque la otra ya no esté.
+function unidadDe(c, nube) {
+  const rel = nube === 'gdrive' ? rutaEnNube(c, nube) : null;
+  if (!rel || rel.length < 2 || MY_DRIVE.test(rel[0])) return { enUnidad: -1, unidad: '' };
+  return { enUnidad: c.partes.length - rel.length + 1, unidad: rel[1].replace(/ \(\d+\)$/, '') };
+}
+
+// ¿Se llama así la parte `i` de la ruta de una carpeta? La de su Unidad, con su número o sin él.
+const seLlama = (c, i, nombre) => c.partes[i] === nombre || (i === c.enUnidad && c.unidad === nombre);
+const conNombre = (indice, nombre) => indice.filter((c) => seLlama(c, c.partes.length - 1, nfc(nombre)));
+const esRaizDeUnidad = (c) => c.enUnidad !== -1 && c.enUnidad === c.partes.length - 1;
 
 // La ruta de una carpeta dentro de su nube: lo que va tras la carpeta de la nube, la primera de su raíz con la marca (una
 // carpeta de dentro que se llame «Dropbox Paper» no lo es). En una biblioteca de SharePoint sincronizada
@@ -146,10 +167,10 @@ function rutaEnNube(c, nube) {
 // lo que cuelga de su raíz no es más largo que él.
 function porRastro(rastro, indice, nube, { completo = false, minimo = 1 } = {}) {
   const r = rastro.map(nfc);
-  const cands = indice.filter((c) => c.nombre === r[r.length - 1]);
+  const cands = conNombre(indice, r[r.length - 1]);
   const comun = (c) => {
     let k = 0;
-    while (k < r.length && k < c.partes.length && c.partes[c.partes.length - 1 - k] === r[r.length - 1 - k]) k++;
+    while (k < r.length && k < c.partes.length && seLlama(c, c.partes.length - 1 - k, r[r.length - 1 - k])) k++;
     return k;
   };
   if (completo) {
@@ -173,7 +194,7 @@ function raices(data, nube, nombre) {
     const n = c.partes.length;
     return nube === 'gdrive' ? n >= 2 && MARCA.gdrive.test(c.partes[n - 2]) : MARCA[nube].test(c.partes[n - 1] || '');
   });
-  const iguales = nombre ? cands.filter((c) => suelto(c.nombre) === suelto(nombre)) : [];
+  const iguales = nombre ? cands.filter((c) => suelto(c.partes[c.partes.length - 1]) === suelto(nombre)) : [];
   return cands.length > 1 && iguales.length ? iguales : cands;
 }
 
@@ -225,12 +246,12 @@ function crearResolutor({ archivo, env = process.env } = {}) {
   }
 
   async function porId(id, nombre, indice, version) {
-    const conNombre = nombre ? indice.filter((c) => c.nombre === nfc(nombre)) : [];
-    let ids = await leerIds(conNombre.map((c) => c.abs), version);
-    const hits = conNombre.filter((c) => ids.get(c.abs) === id);
-    if (hits.length) return { hits, concluyente: true };
+    const iguales = nombre ? conNombre(indice, nombre) : [];
+    let ids = await leerIds(iguales.map((c) => c.abs), version);
+    const hits = iguales.filter((c) => ids.get(c.abs) === id);
+    if (hits.length) return { hits, concluyente: true, ids };
     ids = await leerIds(indice.map((c) => c.abs), version);
-    return { hits: indice.filter((c) => ids.get(c.abs) === id), concluyente: indice.some((c) => ids.get(c.abs)) };
+    return { hits: indice.filter((c) => ids.get(c.abs) === id), concluyente: indice.some((c) => ids.get(c.abs)), ids };
   }
 
   async function resolver(entrada) {
@@ -243,13 +264,24 @@ function crearResolutor({ archivo, env = process.env } = {}) {
     if (!p.nube) return salida([], '', false, 'no-es-nube');
     if (p.tipo === 'otra') return salida([], '', false, 'no-es-carpeta');
     const { data, version } = cargar();
-    const indice = indiceDe(data, p.nube);
+    let indice = indiceDe(data, p.nube);
     if (!indice.length) return salida([], '', false, 'sin-raices');
 
     if (p.tipo === 'raiz') return salida(raices(data, p.nube, p.nombre), 'raiz', false, 'no-encontrada');
     if (p.id) {
-      const { hits, concluyente } = await porId(p.id, p.nombre, indice, version);
-      if (hits.length || concluyente) return salida(hits, 'id', true, 'no-encontrada');
+      const { hits, concluyente, ids } = await porId(p.id, p.nombre, indice, version);
+      if (hits.length) return salida(hits, 'id', true);
+      if (ID_UNIDAD.test(p.id)) {
+        // La raíz de una Unidad. Las que tienen ID no son esta; de una raíz con RUTAS_NUBE_ y sin la marca en su ruta no se
+        // sabe si cuelga de las Unidades, y vale solo si no hay otra.
+        const c = (p.nombre ? conNombre(indice, p.nombre) : []).filter((x) => !ids.get(x.abs));
+        const raicesU = c.filter(esRaizDeUnidad);
+        return salida(raicesU.length ? raicesU : c.filter((x) => !rutaEnNube(x, p.nube)), 'titulo', false, 'no-encontrada');
+      }
+      if (concluyente) return salida([], 'id', true, 'no-encontrada');
+      // No es la raíz de una Unidad: si hay otra que encaje, la raíz de una Unidad que se llama igual sobra.
+      const sinRaices = indice.filter((c) => !esRaizDeUnidad(c));
+      if (p.nombre && conNombre(sinRaices, p.nombre).length) indice = sinRaices;
     }
     if (p.ruta && p.ruta.length) {
       return salida(porRastro(p.ruta, indice, p.nube, { completo: true }), 'ruta', false, 'no-encontrada');
@@ -262,7 +294,7 @@ function crearResolutor({ archivo, env = process.env } = {}) {
       if (c.length || p.migas.length > 1) return salida(c, 'migas', false, 'no-encontrada');
     }
     if (p.nombre) {
-      const c = indice.filter((x) => x.nombre === nfc(p.nombre));
+      const c = conNombre(indice, p.nombre);
       if (c.length) return salida(c, 'titulo', false);
     }
     return salida([], '', false, 'no-encontrada');

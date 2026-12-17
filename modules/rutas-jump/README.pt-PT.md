@@ -310,9 +310,10 @@ agente aí, com a CLI, o modo e os modificadores de sempre:
   botão diz porquê e abre o painel. Desliga-se nas opções.
 
 A pasta é encontrada pelo ID do Google Drive no macOS (exata) e, onde não existe (ChromeOS), pelo trilho de navegação
-da página ou pelo nome. Se várias pastas encaixarem, escolhes tu e a extensão recorda a escolha nesse navegador. Se a
-pasta não estiver no índice (mais funda do que o `maxdepth` da respetiva raiz, ou fora das tuas raízes), avisa-te e
-propõe-te pesquisá-la.
+da página ou pelo nome. Se várias pastas encaixarem, escolhes tu e a extensão recorda a escolha nesse navegador. Uma
+unidade partilhada que o Google Drive monta com um número («Equipa (1)») é encontrada pelo nome que a Web mostra,
+«Equipa». Se a pasta não estiver no índice (mais funda do que o `maxdepth` da respetiva raiz, ou fora das tuas raízes),
+avisa-te e propõe-te pesquisá-la.
 
 **Instalá-la:**
 

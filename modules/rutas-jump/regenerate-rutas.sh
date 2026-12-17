@@ -73,6 +73,25 @@ should_skip() {
     return 1
 }
 
+# ¿Es $1 la carpeta de las Unidades compartidas? Cuelga de la de Google Drive (GoogleDrive o GoogleDrive-<correo>), como
+# My Drive, y su nombre cambia con el idioma: es la que no se llama como My Drive (los nombres de install.sh).
+es_de_unidades() {
+    local padre="${1%/*}"
+    case "${padre##*/}" in GoogleDrive | GoogleDrive-*) ;; *) return 1 ;; esac
+    case "${1##*/}" in
+        MyDrive | "My Drive" | "Mi unidad" | "O meu disco" | "Meu Drive" | "Mon Drive" | "Il mio Drive" | "Mein Drive") return 1 ;;
+    esac
+    return 0
+}
+con_numero='^(.+) \([0-9]+\)$'
+
+# ¿Hay en $1 más de una Unidad que se llame $2, con número o sin él?
+varias_unidades() {
+    local u n=0
+    for u in "$1/$2"/ "$1/$2 ("[0-9]*")"/; do [ -d "$u" ] && n=$((n + 1)); done
+    [ "$n" -gt 1 ]
+}
+
 # Escapa un nombre para el interior de comillas dobles (\, $, `, ").
 esc_dq() {
     local s="$1"
@@ -174,11 +193,19 @@ trap 'rm -f "$TMP"' EXIT
         for root in "$r_base"/*/; do
             [ -d "$root" ] || continue
             root_name="${root%/}"; root_name="${root_name##*/}"
-            should_skip "$root_name" && continue
+            # Una Unidad compartida con número, «Norte (1)», no es un duplicado: Google Drive se lo pone a su carpeta cuando
+            # hay otra que se llama igual, y lo deja aunque ya no esté. Su alias va sin él, salvo si hay otra montada.
+            alias_de=$root_name
+            if es_de_unidades "$r_base" && [[ "$root_name" =~ $con_numero ]]; then
+                should_skip "${BASH_REMATCH[1]}" && continue
+                varias_unidades "$r_base" "${root_name% (*}" || alias_de=${root_name% (*}
+            else
+                should_skip "$root_name" && continue
+            fi
             if tiene_control "$root_name"; then avisar_control "${root%/}"; continue; fi
             [ -n "$wl" ] && { in_csv "$root_name" "$wl" || continue; }
             [ -n "$bl" ] && { in_csv "$root_name" "$bl" && continue; }
-            alias_root=$(normalize "$root_name")
+            alias_root=$(normalize "$alias_de")
             [ -z "$alias_root" ] && continue
             emit_alias "cd-${aprefix}${alias_root}" "$var" "$(esc_dq "$root_name")"
             for sub in "$root"*/; do

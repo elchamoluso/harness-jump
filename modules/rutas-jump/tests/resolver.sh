@@ -256,6 +256,52 @@ esperar "solo con el título, las dos del mismo nombre" "titulo|-|$ga/My Drive/a
 kill "$srv" 2>/dev/null
 wait "$srv" 2>/dev/null
 
+echo "== una Unidad compartida montada con un número, «Norte (1)» (la web dice «Norte»)"
+# Google Drive añade « (1)» al nombre local de la segunda Unidad que se llama igual, y lo deja aunque la otra ya no esté.
+# unidad <índice> <ids> <id de la página> <título> [miga…]: las carpetas, sin la de Google Drive delante, o el motivo.
+CR="/mnt/chromeos/GoogleDrive"
+MAC="/x/CloudStorage/GoogleDrive-ana@example.com"
+printf '{"sections": [{"id": "md", "base": "%s", "nube": "gdrive", "roots": ["Norte", "Sur (1)"], "folders": [{"abs": "%s"}]},
+    {"id": "sd", "base": "%s", "nube": "gdrive", "roots": ["Norte (1)", "Este", "Este (1)"], "folders": [{"abs": "%s"}, {"abs": "%s"}, {"abs": "%s"}, {"abs": "%s"}, {"abs": "%s"}]}]}\n' \
+    "$CR/MyDrive" "$CR/MyDrive/Norte/actas" "$CR/SharedDrives" "$CR/SharedDrives/Norte (1)/planos" "$CR/SharedDrives/Norte (1)/actas" "$CR/SharedDrives/Norte (1)/actas/Copia (1)" \
+    "$CR/SharedDrives/Este/fotos" "$CR/SharedDrives/Este (1)/fotos" >"$T/datos-unidades.json"
+printf '{"sections": [{"id": "md", "base": "%s", "nube": "gdrive", "roots": ["Norte"], "folders": []},
+    {"id": "n", "base": "%s", "nube": "gdrive", "roots": ["actas"], "folders": []}]}\n' \
+    "$MAC/O meu disco" "$MAC/Discos partilhados/Norte (1)" >"$T/datos-unidades-mac.json"
+printf '%s\t%s\n' "$MAC/O meu disco/Norte" 1NorteMioxxxxxxxxxxx "$MAC/Discos partilhados/Norte (1)/actas" 1ActasNortexxxxxxxxx >"$T/ids-mac.tsv"
+{ cat "$T/ids-mac.tsv"; printf '%s\t%s\n' "$MAC/Discos partilhados/Norte (1)" 0AOtraUnidadxxUk9PVA; } >"$T/ids-mac-otra.tsv"
+unidad() {
+    XATTR_IDS=$2 PATH="$T/bin:$PATH" node -e '
+        const [, resolver, archivo, id, titulo, ...migas] = process.argv;
+        require(resolver).crearResolutor({ archivo }).resolver({ url: "https://drive.google.com/drive/folders/" + id, titulo: titulo + " - Google Drive", migas })
+            .then((r) => console.log(r.carpetas.map((c) => c.abs.replace(/^.*\/GoogleDrive[^/]*\//, "")).join(",") || r.motivo));' \
+        "$R/resolver.js" "$T/$1" "${@:3}"
+}
+nada="$T/vacio.tsv"
+esperar "su raíz, y no la carpeta de My Drive que se llama igual" "SharedDrives/Norte (1)" \
+    "$(unidad datos-unidades.json "$nada" 0ANorteIDxxxxxUk9PVA Norte "Unidades compartidas" Norte)"
+esperar "también sin migas" "SharedDrives/Norte (1)" "$(unidad datos-unidades.json "$nada" 0ANorteIDxxxxxUk9PVA Norte)"
+esperar "una carpeta de dentro" "SharedDrives/Norte (1)/planos" \
+    "$(unidad datos-unidades.json "$nada" 1PlanosNortexxxxxxxx planos "Unidades compartidas" Norte planos)"
+esperar "si My Drive tiene otra con el mismo padre, las dos, y elige el usuario" "MyDrive/Norte/actas,SharedDrives/Norte (1)/actas" \
+    "$(unidad datos-unidades.json "$nada" 1ActasNortexxxxxxxxx actas "Unidades compartidas" Norte actas)"
+esperar "la carpeta de My Drive que se llama igual, en su página" "MyDrive/Norte" \
+    "$(unidad datos-unidades.json "$nada" 1NorteMioxxxxxxxxxxx Norte "Mi unidad" Norte)"
+esperar "dos Unidades que se llaman igual: las dos, y elige el usuario" "SharedDrives/Este,SharedDrives/Este (1)" \
+    "$(unidad datos-unidades.json "$nada" 0AEsteIDxxxxxxUk9PVA Este "Unidades compartidas" Este)"
+esperar "y una carpeta que está en las dos, también" "SharedDrives/Este/fotos,SharedDrives/Este (1)/fotos" \
+    "$(unidad datos-unidades.json "$nada" 1FotosEstexxxxxxxxxx fotos "Unidades compartidas" Este fotos)"
+esperar "una Unidad sin montar: no encontrada, sin dar la de My Drive" "no-encontrada" \
+    "$(unidad datos-unidades.json "$nada" 0ASurIDxxxxxxxUk9PVA Sur "Unidades compartidas" Sur)"
+esperar "el número solo se quita a una Unidad: «Copia» no es «Copia (1)»" "no-encontrada" \
+    "$(unidad datos-unidades.json "$nada" 1CopiaIDxxxxxxxxxxxx Copia "Unidades compartidas" Norte actas Copia)"
+esperar "y con su número en la web, sí" "SharedDrives/Norte (1)/actas/Copia (1)" \
+    "$(unidad datos-unidades.json "$nada" 1CopiaIDxxxxxxxxxxxx "Copia (1)" "Unidades compartidas" Norte actas "Copia (1)")"
+esperar "en la Mac, si la raíz de la Unidad no tiene ID" "Discos partilhados/Norte (1)" \
+    "$(unidad datos-unidades-mac.json "$T/ids-mac.tsv" 0ANorteIDxxxxxUk9PVA Norte "Discos partilhados" Norte)"
+esperar "y si tiene otro ID, no es esa" "no-encontrada" \
+    "$(unidad datos-unidades-mac.json "$T/ids-mac-otra.tsv" 0ANorteIDxxxxxUk9PVA Norte "Discos partilhados" Norte)"
+
 echo "== una nube sin raíces"
 printf '{"sections": [{"id": "md", "base": "%s", "nube": "dropbox", "roots": [], "folders": []}]}\n' "$NUBE/Dropbox" >"$T/datos-solo-dropbox.json"
 esperar "Google Drive, sin raíces de Google Drive" "sin-raices" "$(node -e '
