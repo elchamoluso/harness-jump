@@ -70,6 +70,7 @@ carpeta del repo (la exporta `loader.sh`).
 | Espacios / `_` | guión | `Mi Carpeta` → `mi-carpeta` |
 | Punto inicial | omitir la carpeta | `.git`, `.cache` → SKIP |
 | `screencast-YYYY-MM-DD…`, `Icon\r` (el de macOS, exacto), duplicados `(N)` | omitir | — |
+| Una Unidad compartida con número | su nombre sin él, salvo si hay otra montada que se llama igual | `Norte (1)` → `norte` |
 | Salto de línea u otro carácter de control | omitir **con un aviso** | `a⏎b` → SKIP |
 | Otros caracteres | eliminar | salvo `a-z 0-9 -` |
 
@@ -139,6 +140,8 @@ alias y su ruta real (`tests/alias.sh`). No lo rompas.
 - `resolver.js` solo devuelve carpetas del índice (`datos.json`): nada de la petición se usa como ruta ni se abre, y
   `xattr` solo recibe rutas del índice. No adivina: si en la Mac hay IDs y el de la página no está, o si la ruta de la
   URL o las migas dicen otro padre, contesta «no encontrada».
+- Una Unidad compartida vale con el número de su carpeta local y sin él («Norte (1)» es «Norte» en la web). Su raíz se
+  conoce por su ID (`0A…Uk9PVA`) y se busca solo entre las Unidades, nunca en My Drive. Si dos encajan, van las dos.
 - La nube de cada raíz (`section.nube`) sale de su ruta o de `RUTAS_NUBE_<ID>` (el prefijo en mayúsculas; `MD`, la raíz
   sin prefijo).
 

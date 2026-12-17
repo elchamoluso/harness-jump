@@ -309,9 +309,10 @@ agent there, with your usual CLI, mode and modifiers:
   copy, the button explains why and opens the panel. You can turn it off in the options.
 
 The folder is matched by Google Drive ID on macOS (exact) and, where that is unavailable (ChromeOS), by the page's
-breadcrumbs or by its name. If several folders match, you pick one and the extension remembers it in that browser. If
-the folder is not in the index (deeper than its root's `maxdepth`, or outside your roots), it tells you and offers to
-search for it.
+breadcrumbs or by its name. If several folders match, you pick one and the extension remembers it in that browser. A
+shared drive that Google Drive mounts with a number ("Team (1)") is matched by the name the web shows, "Team". If the
+folder is not in the index (deeper than its root's `maxdepth`, or outside your roots), it tells you and offers to search
+for it.
 
 **Installing it:**
 

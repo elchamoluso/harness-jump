@@ -308,8 +308,10 @@ con la CLI, el modo y los modificadores de siempre:
   botón dice por qué y abre el panel. Se apaga en las opciones.
 
 La carpeta se encuentra por el ID de Google Drive en macOS (exacta) y, donde no lo hay (ChromeOS), por las migas de la
-página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Si la carpeta
-no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus raíces), te lo dice y te ofrece buscarla.
+página o por su nombre. Si varias carpetas encajan, eliges tú y la extensión se acuerda en ese navegador. Una Unidad
+compartida que Google Drive monta con un número («Equipo (1)») se encuentra por el nombre que enseña la web, «Equipo». Si
+la carpeta no está en el índice (más honda que el `maxdepth` de su raíz, o fuera de tus raíces), te lo dice y te ofrece
+buscarla.
 
 **Instalarla:**
 
